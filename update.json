@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.5.apk",
-  "notes": "Descărcare din memoria brățării, temperatura pielii, dashboard nou."
+  "versionCode": 7,
+  "versionName": "1.6",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.6.apk",
+  "notes": "Reconectare automată la brățară după repornire sau actualizare."
 }

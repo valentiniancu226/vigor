@@ -161,8 +161,13 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             if (!started) { try { ctx.unregisterReceiver(rcv) } catch (_: Exception) {}; openGatt(address, autoConnect = false) }
             return
         }
-        openGatt(address, autoConnect = false)
+        // brățara deja asociată folosește adrese private care se schimbă: autoConnect lasă Android să o recunoască
+        openGatt(address, autoConnect = bond == BluetoothDevice.BOND_BONDED)
     }
+
+    private fun isBonded(address: String): Boolean = try {
+        btManager?.adapter?.getRemoteDevice(address)?.bondState == BluetoothDevice.BOND_BONDED
+    } catch (_: SecurityException) { false }
 
     private var generation = 0
     private var attempts = 0
@@ -178,7 +183,8 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         val device = btManager?.adapter?.getRemoteDevice(address) ?: return
         gatt = try { device.connectGatt(ctx, autoConnect, gattCb, BluetoothDevice.TRANSPORT_LE) } catch (e: SecurityException) { log("lipsă permisiune Bluetooth"); null }
         if (gatt == null) { state.value = ConnState.IDLE; return }
-        if (!autoConnect) main.postDelayed(watchdog, 25_000)
+        log(if (autoConnect) "aștept brățara (conectare automată)" else "conectare directă")
+        main.postDelayed(watchdog, if (autoConnect) 120_000 else 25_000)
     }
 
     /** Dacă rămâne blocat la „Se conectează”, reîncearcă de la zero (și golește cache-ul de servicii). */
@@ -189,7 +195,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         log("conectarea durează prea mult, reîncerc (#$attempts)")
         gatt?.let { refreshCache(it) }
         state.value = ConnState.RECONNECTING
-        openGatt(addr, autoConnect = attempts % 3 == 0)
+        openGatt(addr, autoConnect = isBonded(addr) || attempts % 3 == 0)
     }
 
     private fun refreshCache(g: BluetoothGatt) {
@@ -382,7 +388,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 // reconectare automată: întâi direct, apoi cu autoConnect (așteaptă până brățara e în raza de acțiune)
                 attempts++
                 main.postAtTime({
-                    if (!userDisconnect && gen == generation) openGatt(addr, autoConnect = attempts > 2)
+                    if (!userDisconnect && gen == generation) openGatt(addr, autoConnect = isBonded(addr) || attempts > 2)
                 }, RECONNECT_TOKEN, android.os.SystemClock.uptimeMillis() + 2000)
             }
         }
