@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "1.12",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.12.apk",
-  "notes": "Grafică nouă: inele animate, monitor de puls cu inimă, grafice pe care le atingi (7 zile / 30 zile / 3 luni), hipnogramă și cerc cu fazele somnului, fundal nuanțat după recuperare, widget pe ecran."
+  "versionCode": 14,
+  "versionName": "2.0",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-2.0.apk",
+  "notes": "O singură pagină: HRV, somn, stres, efort 1–13, energie, minute active, alarmă blândă cu vibrație, vârsta corpului. Setări refăcute."
 }
