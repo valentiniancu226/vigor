@@ -71,6 +71,7 @@ object WhoopProtocol {
     private fun putLe16(b: ByteArray, at: Int, v: Int) { b[at] = v.toByte(); b[at + 1] = (v shr 8).toByte() }
     private fun putLe32(b: ByteArray, at: Int, v: Long) { for (k in 0..3) b[at + k] = (v shr (8 * k)).toByte() }
     private fun le16(b: ByteArray, at: Int) = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
+    private fun f32(b: ByteArray, at: Int): Float = java.lang.Float.intBitsToFloat(le32(b, at).toInt())
     private fun le32(b: ByteArray, at: Int): Long = (0..3).fold(0L) { a, k -> a or ((b[at + k].toLong() and 0xFF) shl (8 * k)) }
 
     // ---------- construire comenzi ----------
@@ -107,7 +108,8 @@ object WhoopProtocol {
         data class Realtime(val bpm: Int, val rrMs: List<Int>) : Parsed()
         data class Battery(val percent: Int) : Parsed()
         /** Înregistrare din memoria brățării (o secundă). hr = 0 dacă formatul nu e cunoscut. */
-        class History(val version: Int, val unix: Long, val hr: Int, val rr: List<Int>, val tempRaw: Int?) : Parsed()
+        class History(val version: Int, val unix: Long, val hr: Int, val rr: List<Int>, val tempRaw: Int?,
+            val grav: FloatArray? = null, val contact: Int? = null, val light: Int? = null) : Parsed()
         class Meta(val kind: Int, val ack: ByteArray?) : Parsed()
     }
 
@@ -176,7 +178,11 @@ object WhoopProtocol {
                     val n = (f[22].toInt() and 0xFF).coerceAtMost(4)
                     val rr = ArrayList<Int>()
                     for (i in 0 until n) { val v = le16(f, 23 + 2 * i); if (v > 0) rr.add(v) }
-                    return Parsed.History(version, unix, f[21].toInt() and 0xFF, rr, le16(f, 72))
+                    // vector de gravitație (f32 la 40/44/48), contact cu pielea (55), lumină ambientală brută (74)
+                    val g = floatArrayOf(f32(f, 40), f32(f, 44), f32(f, 48))
+                    val gOk = g.all { !it.isNaN() && kotlin.math.abs(it) < 8f }
+                    return Parsed.History(version, unix, f[21].toInt() and 0xFF, rr, le16(f, 72),
+                        if (gOk) g else null, f[55].toInt() and 0xFF, le16(f, 74))
                 }
                 return Parsed.History(version, unix, 0, emptyList(), null)
             }

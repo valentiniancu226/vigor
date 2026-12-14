@@ -583,6 +583,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private var lastOffloadStart = 0L
     private val histBuf = ArrayList<Triple<Long, Int, List<Int>>>()
     private val tempBuf = ArrayList<Pair<Long, Int>>()
+    private val envBuf = ArrayList<ro.vigor.app.data.EnvSample>()
     private var histTotal = 0
     private var histSkippedVersion = -1
 
@@ -593,7 +594,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         lastOffloadStart = System.currentTimeMillis()
         lastHistoryFrame = lastOffloadStart
         histTotal = 0
-        synchronized(histBuf) { histBuf.clear(); tempBuf.clear() }
+        synchronized(histBuf) { histBuf.clear(); tempBuf.clear(); envBuf.clear() }
         syncStatus.value = "Descarc datele din brățară…"
         log("pornesc descărcarea istoricului")
         whoopCmd(WhoopProtocol.CMD_SEND_HISTORY, byteArrayOf(0))
@@ -601,6 +602,12 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
 
     private fun onHistory(p: WhoopProtocol.Parsed.History) {
         lastHistoryFrame = System.currentTimeMillis()
+        if (p.grav != null && p.unix > 0) {
+            val ts = p.unix * 1000
+            val now = System.currentTimeMillis()
+            if (ts in (now - 30L * 24 * 3600_000)..(now + 10 * 60_000))
+                synchronized(histBuf) { envBuf.add(ro.vigor.app.data.EnvSample(ts, p.grav[0], p.grav[1], p.grav[2], p.contact ?: 0, p.light ?: 0)) }
+        }
         if (p.hr == 0) {
             if (histSkippedVersion != p.version) { histSkippedVersion = p.version; log("format istoric necunoscut v${p.version}, îl sar") }
             return
@@ -621,11 +628,12 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             WhoopProtocol.META_END -> {
                 val recs: List<Triple<Long, Int, List<Int>>>
                 val temps: List<Pair<Long, Int>>
-                synchronized(histBuf) { recs = ArrayList(histBuf); temps = ArrayList(tempBuf); histBuf.clear(); tempBuf.clear() }
+                val envs: List<ro.vigor.app.data.EnvSample>
+                synchronized(histBuf) { recs = ArrayList(histBuf); temps = ArrayList(tempBuf); envs = ArrayList(envBuf); histBuf.clear(); tempBuf.clear(); envBuf.clear() }
                 val ack = m.ack
                 // salvăm întâi local, abia apoi confirmăm brățării (ca să nu piardă date)
                 io.execute {
-                    val ok = try { repo.db.importHistory(recs, temps); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
+                    val ok = try { repo.db.importHistory(recs, temps); repo.db.importEnv(envs); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
                     if (ok) {
                         histTotal += recs.size
                         syncStatus.value = "Descarc datele din brățară… ${histTotal / 60} min de date"

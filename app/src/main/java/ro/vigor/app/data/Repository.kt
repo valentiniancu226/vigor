@@ -17,7 +17,7 @@ class Repository(context: Context) {
     private val sleepCache = ConcurrentHashMap<Long, SleepResult>()
     private val hrvCache = ConcurrentHashMap<Long, HrvReading?>()
 
-    fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear() }
+    fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear(); respCache.clear(); respNone.clear() }
 
     fun sleepNeedFor(prevStrain: Double): Int = prefs.sleepNeedMin + (prevStrain * 3).roundToInt()
 
@@ -128,6 +128,57 @@ class Repository(context: Context) {
         return s?.let { analyzeSleep(it, prefs.sleepNeedMin).restingHr }?.takeIf { it in 30..100 } ?: 60
     }
 
+    // ---------- senzori suplimentari ----------
+    private val respCache = ConcurrentHashMap<Long, Double>()
+    private val respNone = HashSet<Long>()
+
+    fun respFor(s: Session): Double? {
+        val end = s.end ?: return null
+        respCache[s.id]?.let { return it }
+        if (s.id in respNone) return null
+        val r = Metrics.respRate(db.rrBetween(s.start, end))
+        if (r == null) respNone += s.id else respCache[s.id] = r
+        return r
+    }
+
+    data class Extras(
+        val resp: Double?, val respBase: Double?,
+        val restless: Int?, val restlessPerH: Double?,
+        val nightLightPct: Double?,
+        val wornMin: Int?, val activeMin: Int?, val hasEnv: Boolean,
+    )
+
+    fun extras(d: DaySummary): Extras {
+        val now = System.currentTimeMillis()
+        val s = d.sleep?.session
+        val resp = s?.let { respFor(it) }
+        val prevResp = (1..14).mapNotNull { k ->
+            db.sessionsEndingBetween(SessionType.SLEEP, d.dayStart - k * DAY, d.dayStart - (k - 1) * DAY).maxByOrNull { (it.end ?: 0) - it.start }?.let { respFor(it) }
+        }
+        val respBase = if (prevResp.size >= 3) prevResp.average() else null
+
+        val dayEnv = db.envBetween(d.dayStart, minOf(now, d.dayStart + DAY))
+        var restless: Int? = null; var perH: Double? = null; var lightPct: Double? = null
+        if (s?.end != null) {
+            val night = db.envBetween(s.start, s.end)
+            if (night.size >= 60) {
+                // episoade de mișcare: minute consecutive peste prag = un episod
+                var ep = 0; var prevMoving = false
+                for (m in night) { val mv = m.move > MOVE_SLEEP; if (mv && !prevMoving) ep++; prevMoving = mv }
+                restless = ep; perH = ep / (night.size / 60.0)
+                val dayLight = db.envBetween(s.end, s.end + 14 * 3600_000L).filter { it.contact > 0 }.map { it.light }
+                    .ifEmpty { db.envBetween(s.start - 14 * 3600_000L, s.start).map { it.light } }
+                val nightLight = night.map { it.light }.average()
+                val dayMed = dayLight.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
+                if (dayMed > 0.5) lightPct = 100.0 * nightLight / dayMed
+            }
+        }
+        val sleepRange = s?.let { it.start..(it.end ?: now) }
+        val worn = if (dayEnv.isEmpty()) null else dayEnv.count { it.n > 0 && it.contact * 2 >= it.n }
+        val active = if (dayEnv.isEmpty()) null else dayEnv.count { it.move > MOVE_ACTIVE && (sleepRange == null || it.minute !in sleepRange) }
+        return Extras(resp, respBase, restless, perH, lightPct, worn, active, dayEnv.isNotEmpty() || restless != null)
+    }
+
     fun history(days: Int): List<DaySummary> {
         val today = startOfDay(System.currentTimeMillis())
         return (days - 1 downTo 0).map { daySummary(today - it * DAY) }
@@ -207,12 +258,31 @@ class Repository(context: Context) {
                 db.addSession(SessionType.WORKOUT, workoutStart, workoutStart + workoutLen)
             db.bulkInsert(hr, rr)
             db.importHistory(emptyList(), temps)
+            // senzori de mediu: mișcare, contact, lumină, la fiecare minut
+            val env = ArrayList<EnvMin>()
+            var mt = sleepStart / 60_000 * 60_000
+            while (mt < dayEnd) {
+                val asleep = mt in sleepStart until sleepEnd
+                val inWorkout = hasWorkout && mt in workoutStart until workoutStart + workoutLen
+                val move = when {
+                    asleep -> if (rnd.nextDouble() < 0.03) 0.08 + rnd.nextDouble() * 0.1 else 0.004 + rnd.nextDouble() * 0.006
+                    inWorkout -> 0.35 + rnd.nextDouble() * 0.2
+                    else -> if (rnd.nextDouble() < 0.25) 0.1 + rnd.nextDouble() * 0.2 else 0.01 + rnd.nextDouble() * 0.04
+                }
+                val light = if (asleep) 1.0 + rnd.nextDouble() * 3 else 150.0 + rnd.nextDouble() * 500
+                env += EnvMin(mt, move, 60, light, 60)
+                mt += 60_000
+            }
+            db.insertEnvMin(env)
         }
         invalidate(); strainCache.clear()
     }
 
     companion object {
         const val DAY = 24 * 3600_000L
+        /** Praguri provizorii de mișcare (variația gravitației, g pe secundă) */
+        const val MOVE_SLEEP = 0.05
+        const val MOVE_ACTIVE = 0.08
         /** Pantă provizorie pentru senzorul WHOOP 4.0 (°C pe unitate ADC); valoarea absolută nu e calibrată. */
         const val TEMP_C_PER_RAW = 0.05
         fun startOfDay(ts: Long): Long = Calendar.getInstance().apply {

@@ -262,4 +262,65 @@ object Metrics {
         if (awakeAfter < 4) return null
         return (from + a * epochMs) to (from + (b + 1) * epochMs)
     }
+
+    /**
+     * Frecvența respiratorie (respirații/min) din aritmia sinusală respiratorie: pulsul crește la inspir și scade la expir.
+     * Seria RR se reeșantionează la 4 Hz în ferestre de 5 minute; vârful spectrului între 6 și 30 respirații/min dă frecvența.
+     */
+    fun respRate(rr: List<RrSample>): Double? {
+        if (rr.size < 300) return null
+        val est = ArrayList<Double>()
+        var i = 0
+        val win = 5 * 60_000L
+        while (i < rr.size) {
+            val start = rr[i].ts
+            var j = i
+            while (j < rr.size && rr[j].ts < start + win) j++
+            val clean = cleanRr(rr.subList(i, j).map { it.ms })
+            if (clean.size >= 150) windowResp(clean)?.let { est += it }
+            i = j
+        }
+        if (est.size < 3) return null
+        est.sort()
+        return est[est.size / 2]
+    }
+
+    private fun windowResp(rr: List<Int>): Double? {
+        // timpii bătăilor (s) și valoarea RR la fiecare bătaie
+        val t = DoubleArray(rr.size); var acc = 0.0
+        for (k in rr.indices) { acc += rr[k] / 1000.0; t[k] = acc }
+        val fs = 4.0
+        val n = ((t.last() - t.first()) * fs).toInt()
+        if (n < 400) return null
+        val x = DoubleArray(n)
+        var k = 0
+        for (m in 0 until n) {
+            val tm = t.first() + m / fs
+            while (k + 1 < t.size - 1 && t[k + 1] < tm) k++
+            val f = ((tm - t[k]) / (t[k + 1] - t[k])).coerceIn(0.0, 1.0)
+            x[m] = rr[k] + (rr[k + 1] - rr[k]) * f
+        }
+        // eliminăm media și tendința liniară, apoi fereastră Hann
+        val mx = x.average(); val mi = (n - 1) / 2.0
+        var num = 0.0; var den = 0.0
+        for (m in 0 until n) { num += (m - mi) * (x[m] - mx); den += (m - mi) * (m - mi) }
+        val slope = num / den
+        for (m in 0 until n) x[m] = (x[m] - mx - slope * (m - mi)) * (0.5 - 0.5 * Math.cos(2 * Math.PI * m / (n - 1)))
+        var bestF = 0.0; var bestP = 0.0
+        val powers = ArrayList<Double>()
+        var f = 0.1
+        while (f <= 0.5) {
+            var re = 0.0; var im = 0.0
+            val w = 2 * Math.PI * f / fs
+            for (m in 0 until n) { re += x[m] * Math.cos(w * m); im -= x[m] * Math.sin(w * m) }
+            val pw = re * re + im * im
+            powers += pw
+            if (pw > bestP) { bestP = pw; bestF = f }
+            f += 0.005
+        }
+        powers.sort()
+        val median = powers[powers.size / 2]
+        if (bestP < median * 4) return null   // fără un vârf clar (mișcare, aritmie)
+        return bestF * 60
+    }
 }

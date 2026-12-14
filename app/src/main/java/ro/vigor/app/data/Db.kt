@@ -7,13 +7,17 @@ import android.database.sqlite.SQLiteOpenHelper
 
 data class HrSample(val ts: Long, val bpm: Int)
 data class RrSample(val ts: Long, val ms: Int)
+/** O secundă din memoria brățării: gravitație (g), contact cu pielea, lumină brută. */
+data class EnvSample(val ts: Long, val gx: Float, val gy: Float, val gz: Float, val contact: Int, val light: Int)
+/** Un minut agregat: mișcare medie (g/s), secunde cu contact, lumină medie, număr de secunde. */
+data class EnvMin(val minute: Long, val move: Double, val contact: Int, val light: Double, val n: Int)
 
 enum class SessionType { SLEEP, MORNING, WORKOUT }
 
 data class Session(val id: Long, val type: SessionType, val start: Long, val end: Long?)
 
 /** Stocare locală simplă în SQLite: puls, intervale RR și sesiuni (somn / măsurare dimineață / antrenament). */
-class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 2) {
+class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE hr(ts INTEGER NOT NULL, bpm INTEGER NOT NULL)")
@@ -22,6 +26,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 2) {
         db.execSQL("CREATE INDEX rr_ts ON rr(ts)")
         db.execSQL("CREATE TABLE session(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, start INTEGER NOT NULL, end_ts INTEGER)")
         createTemp(db)
+        createEnv(db)
+    }
+
+    private fun createEnv(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS env(minute INTEGER PRIMARY KEY, move REAL NOT NULL, contact INTEGER NOT NULL, light REAL NOT NULL, n INTEGER NOT NULL)")
     }
 
     private fun createTemp(db: SQLiteDatabase) {
@@ -31,6 +40,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 2) {
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createTemp(db)
+        if (oldVersion < 3) createEnv(db)
     }
 
     /** Importă înregistrări descărcate din brățară; sare peste secundele deja înregistrate live. */
@@ -64,6 +74,59 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 2) {
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         return n
+    }
+
+    /** Agregă pe minute mișcarea (variația vectorului de gravitație de la o secundă la alta), contactul și lumina. */
+    fun importEnv(samples: List<EnvSample>) {
+        if (samples.isEmpty()) return
+        val sorted = samples.sortedBy { it.ts }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val st = db.compileStatement("INSERT OR REPLACE INTO env(minute,move,contact,light,n) VALUES(?,?,?,?,?)")
+            var i = 0
+            while (i < sorted.size) {
+                val minute = sorted[i].ts / 60_000 * 60_000
+                var j = i
+                var moveSum = 0.0; var moveN = 0; var contact = 0; var light = 0.0
+                while (j < sorted.size && sorted[j].ts / 60_000 * 60_000 == minute) {
+                    val a = sorted[j]
+                    if (a.contact > 0) contact++
+                    light += a.light
+                    if (j > 0) {
+                        val b = sorted[j - 1]
+                        if (a.ts - b.ts in 1..3000) {
+                            val dx = a.gx - b.gx; val dy = a.gy - b.gy; val dz = a.gz - b.gz
+                            moveSum += Math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()); moveN++
+                        }
+                    }
+                    j++
+                }
+                val n = j - i
+                st.bindLong(1, minute); st.bindDouble(2, if (moveN > 0) moveSum / moveN else 0.0)
+                st.bindLong(3, contact.toLong()); st.bindDouble(4, light / n); st.bindLong(5, n.toLong())
+                st.executeInsert()
+                i = j
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun insertEnvMin(list: List<EnvMin>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val st = db.compileStatement("INSERT OR REPLACE INTO env(minute,move,contact,light,n) VALUES(?,?,?,?,?)")
+            for (e in list) { st.bindLong(1, e.minute); st.bindDouble(2, e.move); st.bindLong(3, e.contact.toLong()); st.bindDouble(4, e.light); st.bindLong(5, e.n.toLong()); st.executeInsert() }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun envBetween(from: Long, to: Long): List<EnvMin> {
+        val out = ArrayList<EnvMin>()
+        readableDatabase.rawQuery("SELECT minute,move,contact,light,n FROM env WHERE minute>=? AND minute<? ORDER BY minute", arrayOf(from.toString(), to.toString()))
+            .use { c -> while (c.moveToNext()) out.add(EnvMin(c.getLong(0), c.getDouble(1), c.getInt(2), c.getDouble(3), c.getInt(4))) }
+        return out
     }
 
     fun tempBetween(from: Long, to: Long): List<Int> {
@@ -164,6 +227,6 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 2) {
 
     fun clearAll() {
         val db = writableDatabase
-        db.execSQL("DELETE FROM hr"); db.execSQL("DELETE FROM rr"); db.execSQL("DELETE FROM session"); db.execSQL("DELETE FROM temp")
+        db.execSQL("DELETE FROM hr"); db.execSQL("DELETE FROM rr"); db.execSQL("DELETE FROM session"); db.execSQL("DELETE FROM temp"); db.execSQL("DELETE FROM env")
     }
 }
