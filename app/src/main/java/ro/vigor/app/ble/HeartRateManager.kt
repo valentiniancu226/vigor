@@ -296,10 +296,13 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     @Volatile private var lastAnyHr = 0L
     val familyName = Obs<String?>(null)
     /** Jurnal scurt pentru diagnostic (servicii găsite, comenzi trimise, primul puls). */
-    val diag = Obs<List<String>>(emptyList())
+    private val diagFile = java.io.File(ctx.filesDir, "diag.log")
+    val diag = Obs<List<String>>(try { diagFile.readLines().takeLast(200) } catch (_: Exception) { emptyList() })
     fun log(msg: String) {
-        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        diag.value = (diag.value + "$t $msg").takeLast(40)
+        val t = java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        val lines = (diag.value + "$t $msg").takeLast(200)
+        diag.value = lines
+        try { diagFile.writeText(lines.joinToString("\n")) } catch (_: Exception) {}
     }
 
     private fun whoopCmd(cmd: Int, payload: ByteArray) {
@@ -356,7 +359,6 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 WhoopProtocol.W4_NOTIFY.forEach { subscribe(WhoopProtocol.W4_SERVICE, it) }
                 if (hasStd) subscribe(HR_SERVICE, HR_MEASUREMENT)
                 whoopCmd(WhoopProtocol.CMD_STOP_RAW_REALTIME, byteArrayOf(0))
-                whoopCmd(WhoopProtocol.CMD_GENERIC_HR_PROFILE, byteArrayOf(0))  // readuce brățara la starea inițială (1.2 o schimbase)
                 armRealtime()
                 whoopCmd(WhoopProtocol.CMD_GET_BATTERY, byteArrayOf(0))
             }
@@ -384,7 +386,9 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             log("conexiune: ${if (newState == BluetoothProfile.STATE_CONNECTED) "conectat" else "deconectat"} (cod $status)")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 state.value = ConnState.CONNECTING
-                main.postDelayed({ g.discoverServices() }, 600)
+                // golim cache-ul GATT al telefonului ca să citim mereu tabela reală a brățării
+                refreshCache(g)
+                main.postDelayed({ if (g === gatt) g.discoverServices() }, 800)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 main.removeCallbacks(keepAlive)
                 main.post { ops.clear(); opBusy = false }
