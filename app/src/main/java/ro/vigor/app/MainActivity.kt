@@ -1,0 +1,157 @@
+package ro.vigor.app
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import ro.vigor.app.ui.BOLD
+import ro.vigor.app.ui.C
+import ro.vigor.app.ui.HomeScreen
+import ro.vigor.app.ui.HrvScreen
+import ro.vigor.app.ui.LiveScreen
+import ro.vigor.app.ui.Screen
+import ro.vigor.app.ui.SettingsScreen
+import ro.vigor.app.ui.SleepScreen
+import ro.vigor.app.ui.dp
+import ro.vigor.app.ui.label
+import ro.vigor.app.ui.vbox
+
+class MainActivity : Activity() {
+    private lateinit var screens: List<Screen>
+    private lateinit var content: FrameLayout
+    private val tabs = ArrayList<Pair<TabIcon, View>>()
+    private var current = -1
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = C.bg
+        window.navigationBarColor = C.card
+
+        screens = listOf(HomeScreen(this), HrvScreen(this), SleepScreen(this), LiveScreen(this), SettingsScreen(this) { requestPerms() })
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg) }
+        content = FrameLayout(this)
+        root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(C.card)
+            setPadding(0, dp(8), 0, dp(10))
+        }
+        val names = listOf("Acasă", "HRV", "Somn", "Live", "Setări")
+        names.forEachIndexed { i, n ->
+            val icon = TabIcon(this, i)
+            val lbl = label(n, 11f, C.sub, BOLD).apply { gravity = Gravity.CENTER }
+            val item = vbox(Gravity.CENTER_HORIZONTAL) {
+                addView(icon, LinearLayout.LayoutParams(dp(26), dp(26)))
+                addView(lbl)
+                isClickable = true
+                setOnClickListener { show(i) }
+            }
+            tabs += icon to lbl
+            nav.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        root.addView(nav)
+        setContentView(root)
+
+        show(savedInstanceState?.getInt("tab") ?: 0)
+        requestPerms()
+        VigorApp.instance.hr.reconnectLast()
+        VigorApp.instance.io.execute { try { Updater.check(this) } catch (_: Exception) {} }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", current)
+    }
+
+    private fun show(i: Int) {
+        if (i == current) return
+        if (current >= 0) screens[current].onHide()
+        current = i
+        content.removeAllViews()
+        content.addView(screens[i].root)
+        screens[i].onShow()
+        tabs.forEachIndexed { k, (icon, lbl) ->
+            val c = if (k == i) C.text else C.sub
+            icon.color = if (k == i) C.green else C.sub
+            (lbl as android.widget.TextView).setTextColor(c)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (current >= 0) screens[current].onShow()
+    }
+
+    override fun onDestroy() {
+        screens.forEach { it.onHide(); it.dispose() }
+        super.onDestroy()
+    }
+
+    fun requestPerms() {
+        val need = ArrayList<String>()
+        need += Manifest.permission.ACCESS_FINE_LOCATION
+        if (Build.VERSION.SDK_INT >= 31) {
+            need += "android.permission.BLUETOOTH_SCAN"; need += "android.permission.BLUETOOTH_CONNECT"
+        }
+        val missing = need.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        VigorApp.instance.hr.reconnectLast()
+    }
+}
+
+/** Pictograme simple desenate pentru bara de navigare. */
+class TabIcon(ctx: Context, private val kind: Int) : View(ctx) {
+    var color = C.sub; set(v) { field = v; invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val r = RectF()
+    private val path = Path()
+
+    override fun onDraw(c: Canvas) {
+        p.color = color; p.strokeWidth = width * 0.09f
+        val w = width.toFloat(); val h = height.toFloat()
+        path.reset()
+        when (kind) {
+            0 -> { r.set(w * .15f, h * .15f, w * .85f, h * .85f); c.drawArc(r, -90f, 290f, false, p) }   // inel
+            1 -> {                                                                                          // undă
+                path.moveTo(w * .08f, h * .55f); path.lineTo(w * .3f, h * .55f); path.lineTo(w * .4f, h * .25f)
+                path.lineTo(w * .55f, h * .8f); path.lineTo(w * .65f, h * .45f); path.lineTo(w * .92f, h * .45f)
+                c.drawPath(path, p)
+            }
+            2 -> {                                                                                          // lună
+                r.set(w * .15f, h * .15f, w * .85f, h * .85f); c.drawArc(r, 60f, 250f, false, p)
+                path.moveTo(w * .62f, h * .2f); path.quadTo(w * .3f, h * .5f, w * .75f, h * .76f); c.drawPath(path, p)
+            }
+            3 -> {                                                                                          // inimă
+                path.moveTo(w * .5f, h * .82f)
+                path.cubicTo(w * .05f, h * .5f, w * .15f, h * .1f, w * .5f, h * .32f)
+                path.cubicTo(w * .85f, h * .1f, w * .95f, h * .5f, w * .5f, h * .82f)
+                c.drawPath(path, p)
+            }
+            else -> {                                                                                       // setări
+                c.drawCircle(w / 2, h / 2, w * .14f, p)
+                for (k in 0 until 8) {
+                    val a = Math.toRadians(k * 45.0)
+                    c.drawLine(w / 2 + (w * .26f * Math.cos(a)).toFloat(), h / 2 + (h * .26f * Math.sin(a)).toFloat(),
+                        w / 2 + (w * .38f * Math.cos(a)).toFloat(), h / 2 + (h * .38f * Math.sin(a)).toFloat(), p)
+                }
+            }
+        }
+    }
+}

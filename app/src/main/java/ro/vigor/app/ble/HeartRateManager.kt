@@ -1,0 +1,588 @@
+package ro.vigor.app.ble
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
+import ro.vigor.app.Obs
+import ro.vigor.app.data.Metrics
+import java.util.concurrent.Executors
+import ro.vigor.app.data.Repository
+import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
+
+enum class ConnState { IDLE, SCANNING, CONNECTING, CONNECTED, RECONNECTING }
+
+data class FoundDevice(val name: String, val address: String, val rssi: Int, val hasHrService: Boolean)
+
+data class LiveData(
+    val bpm: Int = 0,
+    val ts: Long = 0,
+    val rmssd60s: Double = 0.0,
+    val hasRr: Boolean = false,
+    val battery: Int? = null,
+)
+
+@SuppressLint("MissingPermission")
+class HeartRateManager(private val ctx: Context, private val repo: Repository) {
+
+    companion object {
+        private val RECONNECT_TOKEN = Any()
+        val HR_SERVICE: UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
+        val HR_MEASUREMENT: UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
+        val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
+        val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
+        val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+        /** Decodează caracteristica standard Heart Rate Measurement (0x2A37). */
+        fun parseHr(v: ByteArray): Pair<Int, List<Int>>? {
+            if (v.isEmpty()) return null
+            val flags = v[0].toInt() and 0xFF
+            var i = 1
+            val bpm: Int
+            if (flags and 0x01 != 0) {
+                if (v.size < 3) return null
+                bpm = (v[1].toInt() and 0xFF) or ((v[2].toInt() and 0xFF) shl 8); i = 3
+            } else {
+                if (v.size < 2) return null
+                bpm = v[1].toInt() and 0xFF; i = 2
+            }
+            if (flags and 0x08 != 0) i += 2 // energy expended
+            val rr = ArrayList<Int>()
+            if (flags and 0x10 != 0) {
+                while (i + 1 < v.size) {
+                    val raw = (v[i].toInt() and 0xFF) or ((v[i + 1].toInt() and 0xFF) shl 8)
+                    rr.add((raw * 1000L / 1024L).toInt()); i += 2
+                }
+            }
+            return bpm to rr
+        }
+    }
+
+    val state = Obs(ConnState.IDLE)
+    val devices = Obs<List<FoundDevice>>(emptyList())
+    val live = Obs(LiveData())
+    val deviceName = Obs(repo.prefs.lastDeviceName)
+    val simulating = Obs(false)
+    /** ultimele ~10 minute de puls pentru graficul live */
+    val recent = Obs<List<Pair<Long, Int>>>(emptyList())
+    private val recentRr = ArrayDeque<Pair<Long, Int>>()
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val btManager = ctx.getSystemService(BluetoothManager::class.java)
+    private var gatt: BluetoothGatt? = null
+    private var userDisconnect = false
+    private var simThread: Thread? = null
+
+    fun bluetoothOn(): Boolean = btManager?.adapter?.isEnabled == true
+
+    // ---------- scanare ----------
+    private val scanCb = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val name = result.scanRecord?.deviceName ?: result.device.name ?: return
+            val uuids = result.scanRecord?.serviceUuids ?: emptyList()
+            val hasHr = uuids.contains(ParcelUuid(HR_SERVICE)) || uuids.contains(ParcelUuid(WhoopProtocol.W4_SERVICE)) ||
+                uuids.contains(ParcelUuid(WhoopProtocol.W5_SERVICE)) || name.contains("WHOOP", ignoreCase = true)
+            val d = FoundDevice(name, result.device.address, result.rssi, hasHr)
+            val list = devices.value.filter { it.address != d.address } + d
+            devices.value = list.sortedWith(compareByDescending<FoundDevice> { it.hasHrService }.thenByDescending { it.rssi })
+        }
+    }
+
+    fun startScan() {
+        val scanner = btManager?.adapter?.bluetoothLeScanner ?: return
+        devices.value = emptyList()
+        state.value = ConnState.SCANNING
+        try {
+            scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb)
+        } catch (e: SecurityException) { state.value = ConnState.IDLE; return }
+        main.postDelayed({ stopScan() }, 20_000)
+    }
+
+    fun stopScan() {
+        try { btManager?.adapter?.bluetoothLeScanner?.stopScan(scanCb) } catch (_: Exception) {}
+        if (state.value == ConnState.SCANNING) state.value = ConnState.IDLE
+    }
+
+    /** Brățările deja asociate în setările telefonului */
+    fun bondedDevices(): List<FoundDevice> = try {
+        btManager?.adapter?.bondedDevices?.filter { it.type != BluetoothDevice.DEVICE_TYPE_CLASSIC }
+            ?.map { FoundDevice(it.name ?: it.address, it.address, 0, false) } ?: emptyList()
+    } catch (_: SecurityException) { emptyList() }
+
+    // ---------- conectare ----------
+    fun connect(address: String, name: String?) {
+        stopScan(); stopSimulation()
+        val adapter = btManager?.adapter ?: return
+        userDisconnect = false
+        repo.prefs.lastDeviceAddress = address
+        repo.prefs.lastDeviceName = name ?: address
+        deviceName.value = name ?: address
+        state.value = ConnState.CONNECTING
+        attempts = 0
+        log("conectare la ${name ?: address}")
+        startService()
+        val dev = adapter.getRemoteDevice(address)
+        val bond = try { dev.bondState } catch (_: SecurityException) { BluetoothDevice.BOND_NONE }
+        if (bond == BluetoothDevice.BOND_NONE && (name ?: "").contains("WHOOP", true)) {
+            // ca atunci când ai asociat-o din setările Android: întâi asocierea (Android afișează cererea), apoi conexiunea
+            log("asociez brățara (acceptă cererea de asociere)")
+            val gen = generation
+            val rcv = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+                    if (d.address != address) return
+                    val st = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)
+                    if (st == BluetoothDevice.BOND_BONDED || st == BluetoothDevice.BOND_NONE) {
+                        log(if (st == BluetoothDevice.BOND_BONDED) "asociere reușită" else "asocierea nu a reușit, încerc oricum conexiunea")
+                        try { ctx.unregisterReceiver(this) } catch (_: Exception) {}
+                        if (!userDisconnect && gen == generation) openGatt(address, autoConnect = false)
+                    }
+                }
+            }
+            ctx.registerReceiver(rcv, android.content.IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+            val started = try { dev.createBond() } catch (_: SecurityException) { false }
+            if (!started) { try { ctx.unregisterReceiver(rcv) } catch (_: Exception) {}; openGatt(address, autoConnect = false) }
+            return
+        }
+        openGatt(address, autoConnect = false)
+    }
+
+    private var generation = 0
+    private var attempts = 0
+
+    /** Închide orice conexiune veche (o brățară acceptă un singur client) și deschide una nouă. */
+    private fun openGatt(address: String, autoConnect: Boolean) {
+        generation++
+        main.removeCallbacks(watchdog)
+        main.removeCallbacksAndMessages(RECONNECT_TOKEN)
+        gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
+        gatt = null
+        ops.clear(); opBusy = false
+        val device = btManager?.adapter?.getRemoteDevice(address) ?: return
+        gatt = try { device.connectGatt(ctx, autoConnect, gattCb, BluetoothDevice.TRANSPORT_LE) } catch (e: SecurityException) { log("lipsă permisiune Bluetooth"); null }
+        if (gatt == null) { state.value = ConnState.IDLE; return }
+        if (!autoConnect) main.postDelayed(watchdog, 25_000)
+    }
+
+    /** Dacă rămâne blocat la „Se conectează”, reîncearcă de la zero (și golește cache-ul de servicii). */
+    private val watchdog = Runnable {
+        if (userDisconnect || state.value == ConnState.CONNECTED) return@Runnable
+        val addr = repo.prefs.lastDeviceAddress ?: return@Runnable
+        attempts++
+        log("conectarea durează prea mult, reîncerc (#$attempts)")
+        gatt?.let { refreshCache(it) }
+        state.value = ConnState.RECONNECTING
+        openGatt(addr, autoConnect = attempts % 3 == 0)
+    }
+
+    private fun refreshCache(g: BluetoothGatt) {
+        try { g.javaClass.getMethod("refresh").invoke(g) } catch (_: Exception) {}
+    }
+
+    fun reconnectLast() {
+        val a = repo.prefs.lastDeviceAddress ?: return
+        if (state.value == ConnState.IDLE && bluetoothOn()) connect(a, repo.prefs.lastDeviceName)
+    }
+
+    fun disconnect() {
+        userDisconnect = true
+        generation++
+        main.removeCallbacks(watchdog)
+        main.removeCallbacksAndMessages(RECONNECT_TOKEN)
+        gatt?.disconnect(); gatt?.close(); gatt = null
+        state.value = ConnState.IDLE
+        stopSimulation()
+        ctx.stopService(Intent(ctx, HrService::class.java))
+    }
+
+    fun forget() {
+        disconnect()
+        repo.prefs.lastDeviceAddress = null; repo.prefs.lastDeviceName = null; deviceName.value = null
+    }
+
+    private fun startService() {
+        try { ctx.startForegroundService(Intent(ctx, HrService::class.java)) } catch (_: Exception) {}
+    }
+
+    // ---------- coadă de operații GATT (Android permite o singură operație în curs) ----------
+    private val ops = ArrayDeque<(BluetoothGatt) -> Boolean>()
+    private var opBusy = false
+    private val opTimeout = Runnable { opBusy = false; nextOp() }
+
+    private fun enqueue(op: (BluetoothGatt) -> Boolean) { main.post { ops.addLast(op); if (!opBusy) nextOp() } }
+
+    private fun nextOp() {
+        main.removeCallbacks(opTimeout)
+        val g = gatt ?: run { ops.clear(); opBusy = false; return }
+        while (ops.isNotEmpty()) {
+            val op = ops.removeFirst()
+            val started = try { op(g) } catch (_: Exception) { false }
+            if (started) { opBusy = true; main.postDelayed(opTimeout, 4000); return }
+        }
+        opBusy = false
+    }
+
+    private fun opDone() { main.post { opBusy = false; nextOp() } }
+
+    private fun subscribe(service: UUID, ch: UUID) = enqueue { g ->
+        val c = g.getService(service)?.getCharacteristic(ch) ?: return@enqueue false
+        g.setCharacteristicNotification(c, true)
+        val d = c.getDescriptor(CCCD) ?: return@enqueue false
+        if (Build.VERSION.SDK_INT >= 33) {
+            g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            @Suppress("DEPRECATION")
+            g.writeDescriptor(d)
+        }
+    }
+
+    private fun write(service: UUID, ch: UUID, bytes: ByteArray) = enqueue { g ->
+        val c = g.getService(service)?.getCharacteristic(ch) ?: return@enqueue false
+        if (Build.VERSION.SDK_INT >= 33) {
+            g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothGatt.GATT_SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            @Suppress("DEPRECATION")
+            c.value = bytes
+            @Suppress("DEPRECATION")
+            g.writeCharacteristic(c)
+        }
+    }
+
+    private fun read(service: UUID, ch: UUID) = enqueue { g ->
+        val c = g.getService(service)?.getCharacteristic(ch) ?: return@enqueue false
+        g.readCharacteristic(c)
+    }
+
+    // ---------- WHOOP ----------
+    @Volatile private var family = Family.GENERIC
+    private var seq = 0
+    private var reassemblers = HashMap<UUID, WhoopProtocol.Reassembler>()
+    @Volatile private var lastStdHr = 0L
+    @Volatile private var lastAnyHr = 0L
+    val familyName = Obs<String?>(null)
+    /** Jurnal scurt pentru diagnostic (servicii găsite, comenzi trimise, primul puls). */
+    val diag = Obs<List<String>>(emptyList())
+    fun log(msg: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        diag.value = (diag.value + "$t $msg").takeLast(40)
+    }
+
+    private fun whoopCmd(cmd: Int, payload: ByteArray) {
+        seq = (seq + 1) and 0xFF
+        val bytes = WhoopProtocol.build(family, cmd, payload, seq)
+        if (family == Family.WHOOP5) write(WhoopProtocol.W5_SERVICE, WhoopProtocol.W5_CMD, bytes)
+        else write(WhoopProtocol.W4_SERVICE, WhoopProtocol.W4_CMD, bytes)
+    }
+
+    /** Pornește transmisia de puls + RR în timp real. O repetăm periodic dacă brățara tace. */
+    private fun armRealtime() {
+        if (family == Family.GENERIC) return
+        whoopCmd(WhoopProtocol.CMD_TOGGLE_REALTIME_HR, byteArrayOf(1))
+    }
+
+    private val keepAlive = object : Runnable {
+        override fun run() {
+            if (state.value == ConnState.CONNECTED && family != Family.GENERIC) {
+                if (System.currentTimeMillis() - lastAnyHr > 30_000) armRealtime()
+                if (offloading && System.currentTimeMillis() - lastHistoryFrame > 90_000) { offloading = false; syncStatus.value = "Descărcarea s-a întrerupt, reîncerc mai târziu" }
+                if (!offloading && System.currentTimeMillis() - lastOffloadStart > 30 * 60_000) startOffload()
+                whoopCmd(WhoopProtocol.CMD_GET_BATTERY, byteArrayOf(0))
+            }
+            main.postDelayed(this, 60_000)
+        }
+    }
+
+    private fun setupLink(g: BluetoothGatt) {
+        ops.clear(); opBusy = false
+        reassemblers.clear()
+        family = when {
+            g.getService(WhoopProtocol.W5_SERVICE) != null -> Family.WHOOP5
+            g.getService(WhoopProtocol.W4_SERVICE) != null -> Family.WHOOP4
+            else -> Family.GENERIC
+        }
+        log("servicii: " + g.services.joinToString(", ") { sv ->
+            val u = sv.uuid.toString(); if (u.endsWith("-0000-1000-8000-00805f9b34fb")) u.substring(4, 8) else u.substring(0, 8)
+        })
+        familyName.value = when (family) {
+            Family.WHOOP4 -> "WHOOP (protocol 3.0/4.0)"; Family.WHOOP5 -> "WHOOP 5.0 / MG"; Family.GENERIC -> "Senzor puls standard"
+        }
+        val hasStd = g.getService(HR_SERVICE)?.getCharacteristic(HR_MEASUREMENT) != null
+        log("familie: ${familyName.value}, profil puls standard: ${if (hasStd) "da" else "nu"}")
+        if (family == Family.GENERIC && !hasStd) {
+            log("nu am găsit niciun serviciu de puls")
+            state.value = ConnState.IDLE
+            g.disconnect()
+            return
+        }
+        when (family) {
+            Family.WHOOP4 -> {
+                // o scriere confirmată deschide legătura criptată (bond), apoi ne abonăm la notificări
+                whoopCmd(WhoopProtocol.CMD_GET_BATTERY, byteArrayOf(0))
+                WhoopProtocol.W4_NOTIFY.forEach { subscribe(WhoopProtocol.W4_SERVICE, it) }
+                if (hasStd) subscribe(HR_SERVICE, HR_MEASUREMENT)
+                whoopCmd(WhoopProtocol.CMD_STOP_RAW_REALTIME, byteArrayOf(0))
+                whoopCmd(WhoopProtocol.CMD_GENERIC_HR_PROFILE, byteArrayOf(0))  // readuce brățara la starea inițială (1.2 o schimbase)
+                armRealtime()
+                whoopCmd(WhoopProtocol.CMD_GET_BATTERY, byteArrayOf(0))
+            }
+            Family.WHOOP5 -> {
+                write(WhoopProtocol.W5_SERVICE, WhoopProtocol.W5_CMD, WhoopProtocol.W5_HELLO)
+                WhoopProtocol.W5_NOTIFY.forEach { subscribe(WhoopProtocol.W5_SERVICE, it) }
+                if (hasStd) subscribe(HR_SERVICE, HR_MEASUREMENT)
+                armRealtime()
+                whoopCmd(WhoopProtocol.CMD_GET_BATTERY, byteArrayOf(0))
+            }
+            Family.GENERIC -> {
+                subscribe(HR_SERVICE, HR_MEASUREMENT)
+                read(BATTERY_SERVICE, BATTERY_LEVEL)
+            }
+        }
+        enqueue { state.value = ConnState.CONNECTED; attempts = 0; main.removeCallbacks(watchdog); log("legătură gata"); false }
+        if (family == Family.WHOOP4) main.postDelayed({ startOffload() }, 4000)
+        main.removeCallbacks(keepAlive)
+        main.postDelayed(keepAlive, 20_000)
+    }
+
+    private val gattCb = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (g !== gatt) { try { g.close() } catch (_: Exception) {}; return }  // conexiune veche
+            log("conexiune: ${if (newState == BluetoothProfile.STATE_CONNECTED) "conectat" else "deconectat"} (cod $status)")
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                state.value = ConnState.CONNECTING
+                main.postDelayed({ g.discoverServices() }, 600)
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                main.removeCallbacks(keepAlive)
+                main.post { ops.clear(); opBusy = false }
+                if (userDisconnect) { g.close(); return }
+                state.value = ConnState.RECONNECTING
+                if (status == 133 || status == 8 || status == 62) refreshCache(g)
+                val addr = g.device.address
+                val gen = generation
+                // reconectare automată: întâi direct, apoi cu autoConnect (așteaptă până brățara e în raza de acțiune)
+                attempts++
+                main.postAtTime({
+                    if (!userDisconnect && gen == generation) openGatt(addr, autoConnect = attempts > 2)
+                }, RECONNECT_TOKEN, android.os.SystemClock.uptimeMillis() + 2000)
+            }
+        }
+
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (g !== gatt) return
+            if (status != BluetoothGatt.GATT_SUCCESS || g.services.isEmpty()) {
+                log("descoperirea serviciilor a eșuat (cod $status)")
+                refreshCache(g); main.postDelayed({ if (g === gatt) g.discoverServices() }, 1000); return
+            }
+            main.post { setupLink(g) }
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) log("abonare ${d.characteristic.uuid.toString().substring(0, 8)} eșuată (cod $status)")
+            opDone()
+        }
+
+        override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) log("scriere comandă eșuată (cod $status)")
+            opDone()
+        }
+
+        @Deprecated("API < 33")
+        override fun onCharacteristicRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT < 33 && ch.uuid == BATTERY_LEVEL && family == Family.GENERIC) ch.value?.firstOrNull()?.let { battery(it) }
+            opDone()
+        }
+
+        override fun onCharacteristicRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            if (ch.uuid == BATTERY_LEVEL && family == Family.GENERIC) value.firstOrNull()?.let { battery(it) }
+            opDone()
+        }
+
+        @Deprecated("API < 33")
+        override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT < 33) ch.value?.let { onNotify(ch.uuid, it) }
+        }
+
+        override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
+            onNotify(ch.uuid, value)
+        }
+    }
+
+    private fun onNotify(uuid: UUID, value: ByteArray) {
+        if (uuid == HR_MEASUREMENT) {
+            lastStdHr = System.currentTimeMillis()
+            onHr(value)
+            return
+        }
+        if (family == Family.GENERIC) return
+        val r = synchronized(reassemblers) { reassemblers.getOrPut(uuid) { WhoopProtocol.Reassembler(family) } }
+        val frames = synchronized(r) { r.feed(value) }
+        for (f in frames) {
+            when (val p = WhoopProtocol.parse(family, f)) {
+                is WhoopProtocol.Parsed.Realtime -> {
+                    // dacă vine deja puls pe profilul standard, nu dublăm datele
+                    if (System.currentTimeMillis() - lastStdHr > 3000 && p.bpm in 25..230)
+                        handleSample(System.currentTimeMillis(), p.bpm, p.rrMs)
+                }
+                is WhoopProtocol.Parsed.Battery -> live.value = live.value.copy(battery = p.percent)
+                is WhoopProtocol.Parsed.History -> onHistory(p)
+                is WhoopProtocol.Parsed.Meta -> onMeta(p)
+                null -> {}
+            }
+        }
+    }
+
+    // ---------- descărcarea istoricului din memoria brățării (WHOOP 4.0) ----------
+    /** Text de stare pentru sincronizare + momentul ultimei sincronizări reușite. */
+    val syncStatus = Obs<String?>(null)
+    val lastSync = Obs(repo.prefs.lastSync)
+    /** Crește după fiecare import, ca ecranele să se reîncarce. */
+    val imported = Obs(0)
+    @Volatile private var offloading = false
+    @Volatile private var lastHistoryFrame = 0L
+    private var lastOffloadStart = 0L
+    private val histBuf = ArrayList<Triple<Long, Int, List<Int>>>()
+    private val tempBuf = ArrayList<Pair<Long, Int>>()
+    private var histTotal = 0
+    private var histSkippedVersion = -1
+
+    fun startOffload() {
+        if (family != Family.WHOOP4 || state.value != ConnState.CONNECTED && state.value != ConnState.CONNECTING) return
+        if (offloading && System.currentTimeMillis() - lastHistoryFrame < 90_000) return
+        offloading = true
+        lastOffloadStart = System.currentTimeMillis()
+        lastHistoryFrame = lastOffloadStart
+        histTotal = 0
+        synchronized(histBuf) { histBuf.clear(); tempBuf.clear() }
+        syncStatus.value = "Descarc datele din brățară…"
+        log("pornesc descărcarea istoricului")
+        whoopCmd(WhoopProtocol.CMD_SEND_HISTORY, byteArrayOf(0))
+    }
+
+    private fun onHistory(p: WhoopProtocol.Parsed.History) {
+        lastHistoryFrame = System.currentTimeMillis()
+        if (p.hr == 0) {
+            if (histSkippedVersion != p.version) { histSkippedVersion = p.version; log("format istoric necunoscut v${p.version}, îl sar") }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val ts = p.unix * 1000
+        if (ts < now - 30L * 24 * 3600_000 || ts > now + 10 * 60_000) return   // ceas al brățării neplauzibil
+        synchronized(histBuf) {
+            if (p.hr in 25..230) histBuf.add(Triple(ts, p.hr, p.rr))
+            p.tempRaw?.let { if (it > 0) tempBuf.add(ts to it) }
+        }
+    }
+
+    private fun onMeta(m: WhoopProtocol.Parsed.Meta) {
+        lastHistoryFrame = System.currentTimeMillis()
+        when (m.kind) {
+            WhoopProtocol.META_START -> offloading = true
+            WhoopProtocol.META_END -> {
+                val recs: List<Triple<Long, Int, List<Int>>>
+                val temps: List<Pair<Long, Int>>
+                synchronized(histBuf) { recs = ArrayList(histBuf); temps = ArrayList(tempBuf); histBuf.clear(); tempBuf.clear() }
+                val ack = m.ack
+                // salvăm întâi local, abia apoi confirmăm brățării (ca să nu piardă date)
+                io.execute {
+                    val ok = try { repo.db.importHistory(recs, temps); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
+                    if (ok) {
+                        histTotal += recs.size
+                        syncStatus.value = "Descarc datele din brățară… ${histTotal / 60} min de date"
+                        if (ack != null) main.post { whoopCmd(WhoopProtocol.CMD_HISTORY_ACK, byteArrayOf(1) + ack) }
+                    }
+                }
+            }
+            WhoopProtocol.META_COMPLETE -> {
+                io.execute {
+                    offloading = false
+                    val now = System.currentTimeMillis()
+                    repo.prefs.lastSync = now
+                    lastSync.value = now
+                    log("descărcare completă: ${histTotal} secunde de date")
+                    syncStatus.value = if (histTotal > 0) "Sincronizat: ${histTotal / 60} minute noi din brățară" else "Sincronizat, nimic nou"
+                    repo.invalidate()
+                    imported.value = imported.value + 1
+                }
+            }
+        }
+    }
+
+    private fun battery(b: Byte) { live.value = live.value.copy(battery = b.toInt() and 0xFF) }
+
+    private fun onHr(value: ByteArray) {
+        val (bpm, rr) = parseHr(value) ?: return
+        if (bpm <= 0) return
+        handleSample(System.currentTimeMillis(), bpm, rr)
+    }
+
+    @Synchronized
+    private fun handleSample(now: Long, bpm: Int, rr: List<Int>) {
+        if (lastAnyHr == 0L || now - lastAnyHr > 60_000) log("puls primit: $bpm bpm, RR: ${if (rr.isEmpty()) "nu" else "da"}")
+        lastAnyHr = now
+        io.execute { repo.db.insertHr(now, bpm, rr) }
+        for (r in rr) recentRr.addLast(now to r)
+        while (recentRr.isNotEmpty() && recentRr.first().first < now - 60_000) recentRr.removeFirst()
+        val rm = Metrics.rmssd(Metrics.cleanRr(recentRr.map { it.second }))
+        live.value = live.value.copy(bpm = bpm, ts = now, rmssd60s = rm, hasRr = rr.isNotEmpty() || live.value.hasRr)
+        recent.value = (recent.value + (now to bpm)).dropWhile { it.first < now - 10 * 60_000 }
+    }
+
+    // ---------- simulator (pentru test fără brățară) ----------
+    fun startSimulation() {
+        if (simThread != null) return
+        simulating.value = true
+        state.value = ConnState.CONNECTED
+        deviceName.value = "Simulator"
+        familyName.value = "Simulator"
+        simThread = Thread {
+            val rnd = Random(System.nanoTime())
+            var t = 0.0
+            try {
+                while (!Thread.currentThread().isInterrupted) {
+                    t += 1.0
+                    val target = 68 + 10 * sin(t / 90.0) + rnd.nextDouble() * 3
+                    val rrs = ArrayList<Int>()
+                    var acc = 0
+                    while (acc < 1000) {
+                        val beat = (60000 / target + 40 * sin(2 * PI * (t + acc / 1000.0) / 4.5) + rnd.nextDouble() * 20 - 10).toInt()
+                        rrs.add(beat); acc += beat
+                    }
+                    handleSample(System.currentTimeMillis(), target.toInt(), rrs)
+                    Thread.sleep(1000)
+                }
+            } catch (_: InterruptedException) {}
+        }.also { it.start() }
+        startService()
+    }
+
+    fun stopSimulation() {
+        simThread?.interrupt(); simThread = null
+        if (simulating.value) {
+            simulating.value = false
+            state.value = ConnState.IDLE
+            deviceName.value = repo.prefs.lastDeviceName
+        }
+    }
+}

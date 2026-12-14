@@ -1,0 +1,223 @@
+package ro.vigor.app.data
+
+import android.content.Context
+import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+class Repository(context: Context) {
+    val db = Db(context)
+    val prefs = Prefs(context)
+
+    /** Sesiunile încheiate nu se mai schimbă, deci le putem păstra analizate în memorie. */
+    private val sleepCache = ConcurrentHashMap<Long, SleepResult>()
+    private val hrvCache = ConcurrentHashMap<Long, HrvReading?>()
+
+    fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear() }
+
+    fun sleepNeedFor(prevStrain: Double): Int = prefs.sleepNeedMin + (prevStrain * 3).roundToInt()
+
+    fun analyzeSleep(s: Session, needMin: Int): SleepResult {
+        if (s.end != null) sleepCache[s.id]?.let {
+            return if (it.needMin == needMin) it
+            else it.copy(needMin = needMin, performance = if (needMin > 0) (it.asleepMin * 100 / needMin).coerceIn(0, 100) else 0)
+        }
+        val end = s.end ?: System.currentTimeMillis()
+        val r = Metrics.analyzeSleep(s, db.hrBetween(s.start, end), db.rrBetween(s.start, end), needMin)
+        if (s.end != null) sleepCache[s.id] = r
+        return r
+    }
+
+    private fun morningHrv(s: Session): HrvReading? {
+        val end = s.end ?: return null
+        if (hrvCache.containsKey(s.id)) return hrvCache[s.id]
+        val r = Metrics.hrvFromRr(db.rrBetween(s.start, end), db.hrBetween(s.start, end), SessionType.MORNING)
+        hrvCache[s.id] = r
+        return r
+    }
+
+    /** Ziua D: somnul încheiat în ziua D dă recuperarea; efortul se adună din pulsul zilei, fără perioadele de somn. */
+    fun daySummary(dayStart: Long, withBaseline: Boolean = true): DaySummary {
+        val dayEnd = dayStart + DAY
+        val now = System.currentTimeMillis()
+
+        val need = if (withBaseline) sleepNeedFor(dayStrain(dayStart - DAY)) else prefs.sleepNeedMin
+        val sleepSession = db.sessionsEndingBetween(SessionType.SLEEP, dayStart, dayEnd)
+            .maxByOrNull { (it.end ?: 0) - it.start }
+        val sleep = sleepSession?.let { analyzeSleep(it, need) }
+        val morning = db.sessionsEndingBetween(SessionType.MORNING, dayStart, dayEnd).lastOrNull()?.let { morningHrv(it) }
+
+        val hrv: HrvReading? = when {
+            sleep != null && sleep.rmssd > 0 -> HrvReading(sleep.rmssd, sleep.restingHr, sleep.sdnn, SessionType.SLEEP)
+            morning != null -> morning
+            else -> null
+        }
+
+        var baseHrv: Double? = null
+        var baseRhr: Double? = null
+        if (withBaseline) {
+            val prev = (1..14).mapNotNull { daySummary(dayStart - it * DAY, withBaseline = false).hrv }
+            if (prev.size >= 3) {
+                baseHrv = prev.map { it.rmssd }.average()
+                baseRhr = prev.map { it.restingHr.toDouble() }.average()
+            }
+        }
+        val recovery = hrv?.let { Metrics.recovery(it, sleep, baseHrv, baseRhr) }
+
+        val tempRaw = sleepSession?.let { nightTemp(it) }
+        var tempDev: Double? = null
+        if (withBaseline && tempRaw != null) {
+            val prevT = (1..14).mapNotNull { k ->
+                db.sessionsEndingBetween(SessionType.SLEEP, dayStart - k * DAY, dayStart - (k - 1) * DAY)
+                    .maxByOrNull { (it.end ?: 0) - it.start }?.let { nightTemp(it) }
+            }
+            if (prevT.size >= 3) tempDev = (tempRaw - prevT.average()) * TEMP_C_PER_RAW
+        }
+
+        val dayHr = if (withBaseline) awakeHr(dayStart, minOf(dayEnd, now)) else emptyList()
+        return DaySummary(
+            dayStart = dayStart,
+            sleep = sleep,
+            hrv = hrv,
+            baselineHrv = baseHrv,
+            baselineRhr = baseRhr,
+            recovery = recovery,
+            strain = if (withBaseline) dayStrain(dayStart) else 0.0,
+            avgHr = if (dayHr.isNotEmpty()) dayHr.map { it.bpm }.average().toInt() else null,
+            maxHr = dayHr.maxOfOrNull { it.bpm },
+            tempRaw = tempRaw,
+            tempDev = tempDev,
+        )
+    }
+
+    private val tempCache = ConcurrentHashMap<Long, Double>()
+
+    /** Mediana temperaturii pielii (ADC brut) în timpul somnului; doar valori „purtat pe încheietură”. */
+    fun nightTemp(s: Session): Double? {
+        val end = s.end ?: return null
+        tempCache[s.id]?.let { return it }
+        val v = db.tempBetween(s.start, end).filter { it in 550..2040 }.sorted()
+        if (v.size < 30) return null
+        val m = v[v.size / 2].toDouble()
+        tempCache[s.id] = m
+        return m
+    }
+
+    private val strainCache = ConcurrentHashMap<Long, Double>()
+
+    fun dayStrain(dayStart: Long): Double {
+        val end = dayStart + DAY
+        val now = System.currentTimeMillis()
+        if (end < now) strainCache[dayStart]?.let { return it }
+        val v = Metrics.strain(awakeHr(dayStart, minOf(end, now)), restHr(), prefs.maxHr)
+        if (end < now) strainCache[dayStart] = v
+        return v
+    }
+
+    private fun awakeHr(from: Long, to: Long): List<HrSample> {
+        val sleeps = db.sessionsOverlapping(SessionType.SLEEP, from, to)
+        return db.hrBetween(from, to).filter { s -> sleeps.none { s.ts >= it.start && s.ts < (it.end ?: Long.MAX_VALUE) } }
+    }
+
+    fun restHr(): Int {
+        val s = db.sessionsEndingBetween(SessionType.SLEEP, System.currentTimeMillis() - 7 * DAY, Long.MAX_VALUE).lastOrNull()
+        return s?.let { analyzeSleep(it, prefs.sleepNeedMin).restingHr }?.takeIf { it in 30..100 } ?: 60
+    }
+
+    fun history(days: Int): List<DaySummary> {
+        val today = startOfDay(System.currentTimeMillis())
+        return (days - 1 downTo 0).map { daySummary(today - it * DAY) }
+    }
+
+    /** Creează automat sesiunea de somn a ultimei nopți dacă nu a fost pornită manual. */
+    fun autoDetectSleep(): Boolean {
+        val now = System.currentTimeMillis()
+        val from = now - 20 * 3600_000L
+        if (db.openSession(SessionType.SLEEP) != null) return false
+        val found = Metrics.detectSleep(db.hrBetween(from, now), from, now) ?: return false
+        if (db.sessionsOverlapping(SessionType.SLEEP, found.first - 3600_000L, found.second + 3600_000L).isNotEmpty()) return false
+        db.addSession(SessionType.SLEEP, found.first, found.second)
+        invalidate()
+        return true
+    }
+
+    fun clearAll() { db.clearAll(); invalidate(); strainCache.clear() }
+
+    /** Generează 14 zile de date demonstrative (somn, RR, puls zilnic, un antrenament la două zile). */
+    fun generateDemo() {
+        clearAll()
+        val rnd = Random(42)
+        val today = startOfDay(System.currentTimeMillis())
+        for (d in 14 downTo 0) {
+            val day = today - d * DAY
+            val hr = ArrayList<HrSample>()
+            val rr = ArrayList<RrSample>()
+            // somn: de la ~23:00 seara precedentă până la ~7:00
+            val sleepStart = day - DAY + (22 * 60 + 45 + rnd.nextInt(90)) * 60_000L
+            val sleepMin = 380 + rnd.nextInt(130)
+            val sleepEnd = sleepStart + sleepMin * 60_000L
+            val nightQuality = 0.7 + rnd.nextDouble() * 0.6   // influențează HRV
+            val baseRest = 52 + rnd.nextInt(6) - (nightQuality * 3).toInt()
+            var t = sleepStart
+            var lastHrTs = 0L
+            val temps = ArrayList<Pair<Long, Int>>()
+            val tempShift = (rnd.nextDouble() * 10 - 5) + (if (d == 3) 14.0 else 0.0)   // o noapte cu temperatură crescută
+            while (t < sleepEnd) {
+                val m = (t - sleepStart) / 60000.0
+                val cycle = (m % 95) / 95.0
+                // profund la începutul ciclului (mai ales în prima jumătate a nopții), REM spre final
+                val deep = if (cycle < 0.35 && m < sleepMin * 0.6) 1.0 else 0.0
+                val rem = if (cycle > 0.7 && m > 60) 1.0 else 0.0
+                val awake = if (rnd.nextDouble() < 0.0004) 1.0 else 0.0
+                val hrNow = baseRest + 6 * (1 - m / sleepMin) - 4 * deep + 5 * rem + 25 * awake + rnd.nextDouble() * 2
+                val amp = (55.0 * nightQuality) * (1 + 0.5 * deep - 0.4 * rem)
+                val meanRr = 60000.0 / hrNow
+                val resp = sin(2 * PI * (t / 1000.0) / 4.2)
+                val beat = (meanRr + amp * resp + rnd.nextDouble() * 25 - 12.5).toInt().coerceIn(350, 1900)
+                rr.add(RrSample(t, beat))
+                if (t - lastHrTs >= 5000) {
+                    hr.add(HrSample(t, (60000.0 / beat).roundToInt())); lastHrTs = t
+                    if ((t / 5000) % 12 == 0L) temps.add(t to (826 + tempShift + rnd.nextDouble() * 4 - 2).toInt())
+                }
+                t += beat
+            }
+            if (d > 0 || System.currentTimeMillis() > sleepEnd) db.addSession(SessionType.SLEEP, sleepStart, sleepEnd)
+            // zi: puls la fiecare 10 s; antrenament la două zile
+            val dayEnd = minOf(day + 22 * 3600_000L, System.currentTimeMillis())
+            val workoutStart = day + (17 * 60 + rnd.nextInt(60)) * 60_000L
+            val workoutLen = (35 + rnd.nextInt(50)) * 60_000L
+            val hasWorkout = d % 2 == 0
+            t = sleepEnd + 60_000
+            var walk = 0.0
+            while (t < dayEnd) {
+                walk = (walk + rnd.nextDouble() * 6 - 3).coerceIn(-10.0, 25.0)
+                var b = 72 + walk
+                if (hasWorkout && t in workoutStart until workoutStart + workoutLen) {
+                    val p = (t - workoutStart).toDouble() / workoutLen
+                    b = 125 + 45 * sin(PI * p) + rnd.nextDouble() * 8
+                }
+                hr.add(HrSample(t, max(45, b.toInt())))
+                t += 10_000
+            }
+            if (hasWorkout && workoutStart + workoutLen < System.currentTimeMillis())
+                db.addSession(SessionType.WORKOUT, workoutStart, workoutStart + workoutLen)
+            db.bulkInsert(hr, rr)
+            db.importHistory(emptyList(), temps)
+        }
+        invalidate(); strainCache.clear()
+    }
+
+    companion object {
+        const val DAY = 24 * 3600_000L
+        /** Pantă provizorie pentru senzorul WHOOP 4.0 (°C pe unitate ADC); valoarea absolută nu e calibrată. */
+        const val TEMP_C_PER_RAW = 0.05
+        fun startOfDay(ts: Long): Long = Calendar.getInstance().apply {
+            timeInMillis = ts
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+}

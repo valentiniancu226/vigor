@@ -1,0 +1,265 @@
+package ro.vigor.app.data
+
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.sqrt
+
+enum class Stage { AWAKE, LIGHT, DEEP, REM }
+
+data class SleepResult(
+    val session: Session,
+    val durationMin: Int,
+    val needMin: Int,
+    val performance: Int,
+    val restingHr: Int,
+    val avgHr: Int,
+    val rmssd: Double,
+    val sdnn: Double,
+    /** o etapă pe fiecare interval de 5 minute */
+    val hypnogram: List<Stage>,
+    /** pulsul mediu pe minut, pentru grafic */
+    val hrPerMinute: List<Int>,
+    /** RMSSD pe fiecare interval de 5 minute */
+    val hrvPerEpoch: List<Double>,
+) {
+    fun stageMin(s: Stage) = hypnogram.count { it == s } * 5
+    val asleepMin get() = durationMin - stageMin(Stage.AWAKE)
+    val efficiency get() = if (durationMin > 0) asleepMin * 100 / durationMin else 0
+}
+
+data class HrvReading(val rmssd: Double, val restingHr: Int, val sdnn: Double, val source: SessionType)
+
+data class DaySummary(
+    val dayStart: Long,
+    val sleep: SleepResult?,
+    val hrv: HrvReading?,
+    val baselineHrv: Double?,
+    val baselineRhr: Double?,
+    val recovery: Int?,
+    val strain: Double,
+    val avgHr: Int?,
+    val maxHr: Int?,
+    /** Valoarea brută (ADC) mediană a temperaturii pielii în noaptea respectivă */
+    val tempRaw: Double? = null,
+    /** Abaterea temperaturii pielii față de baza ta (°C, estimare) */
+    val tempDev: Double? = null,
+)
+
+object Metrics {
+
+    /** Elimină artefactele: valori în afara 300–2000 ms și salturi >20% față de valoarea anterioară acceptată. */
+    fun cleanRr(rr: List<Int>): List<Int> {
+        val out = ArrayList<Int>(rr.size)
+        var prev = -1
+        for (v in rr) {
+            if (v < 300 || v > 2000) continue
+            if (prev > 0 && abs(v - prev) > prev * 0.2) { prev = v; continue }
+            out.add(v); prev = v
+        }
+        return out
+    }
+
+    fun rmssd(rr: List<Int>): Double {
+        if (rr.size < 10) return 0.0
+        var s = 0.0
+        for (i in 1 until rr.size) { val d = (rr[i] - rr[i - 1]).toDouble(); s += d * d }
+        return sqrt(s / (rr.size - 1))
+    }
+
+    fun sdnn(rr: List<Int>): Double {
+        if (rr.size < 10) return 0.0
+        val m = rr.average()
+        return sqrt(rr.sumOf { (it - m) * (it - m) } / rr.size)
+    }
+
+    fun percentile(values: List<Int>, p: Double): Int {
+        if (values.isEmpty()) return 0
+        val s = values.sorted()
+        return s[((s.size - 1) * p).toInt().coerceIn(0, s.size - 1)]
+    }
+
+    fun analyzeSleep(session: Session, hr: List<HrSample>, rr: List<RrSample>, needMin: Int): SleepResult {
+        val end = session.end ?: System.currentTimeMillis()
+        val durationMin = ((end - session.start) / 60000).toInt().coerceAtLeast(0)
+        val epochs = (durationMin / 5).coerceAtLeast(1)
+        val epochMs = 5 * 60_000L
+
+        val perMin = IntArray(durationMin.coerceAtLeast(1))
+        val perMinN = IntArray(perMin.size)
+        for (s in hr) {
+            val i = ((s.ts - session.start) / 60000).toInt()
+            if (i in perMin.indices) { perMin[i] += s.bpm; perMinN[i]++ }
+        }
+        val hrPerMinute = perMin.indices.map { if (perMinN[it] > 0) perMin[it] / perMinN[it] else 0 }
+
+        val epochHr = DoubleArray(epochs) { Double.NaN }
+        val epochHrSd = DoubleArray(epochs) { Double.NaN }
+        val epochHrv = DoubleArray(epochs)
+        val byEpochHr = Array(epochs) { ArrayList<Int>() }
+        val byEpochRr = Array(epochs) { ArrayList<Int>() }
+        for (s in hr) { val i = ((s.ts - session.start) / epochMs).toInt(); if (i in 0 until epochs) byEpochHr[i].add(s.bpm) }
+        for (s in rr) { val i = ((s.ts - session.start) / epochMs).toInt(); if (i in 0 until epochs) byEpochRr[i].add(s.ms) }
+        for (i in 0 until epochs) {
+            val h = byEpochHr[i]
+            if (h.size >= 5) {
+                val m = h.average(); epochHr[i] = m
+                epochHrSd[i] = sqrt(h.sumOf { (it - m) * (it - m) } / h.size)
+            }
+            epochHrv[i] = rmssd(cleanRr(byEpochRr[i]))
+        }
+
+        val allHr = hr.map { it.bpm }
+        val cleanAll = cleanRr(rr.map { it.ms })
+        val restingHr = if (epochHr.any { !it.isNaN() })
+            epochHr.filter { !it.isNaN() }.sorted().let { it[(it.size * 0.1).toInt().coerceAtMost(it.size - 1)] }.toInt()
+        else percentile(allHr, 0.1)
+
+        // HRV de noapte: media RMSSD pe intervalele de 5 minute (ca la majoritatea trackerelor), fără intervale de veghe
+        val hypnogram = stageEpochs(epochHr, epochHrSd, epochHrv)
+        val sleepEpochHrv = epochHrv.indices.filter { hypnogram[it] != Stage.AWAKE && epochHrv[it] > 0 }.map { epochHrv[it] }
+        val nightRmssd = if (sleepEpochHrv.isNotEmpty()) sleepEpochHrv.average() else rmssd(cleanAll)
+
+        val asleep = durationMin - hypnogram.count { it == Stage.AWAKE } * 5
+        val performance = if (needMin > 0) (asleep * 100 / needMin).coerceIn(0, 100) else 0
+
+        return SleepResult(
+            session = session,
+            durationMin = durationMin,
+            needMin = needMin,
+            performance = performance,
+            restingHr = restingHr,
+            avgHr = if (allHr.isNotEmpty()) allHr.average().toInt() else 0,
+            rmssd = nightRmssd,
+            sdnn = sdnn(cleanAll),
+            hypnogram = hypnogram,
+            hrPerMinute = hrPerMinute,
+            hrvPerEpoch = epochHrv.toList(),
+        )
+    }
+
+    /**
+     * Estimare simplificată a etapelor somnului din puls și HRV (nu e un EEG!).
+     * Profund: puls scăzut, stabil, HRV ridicat. REM: puls mai mare și variabil, HRV scăzut. Veghe: puls mult peste nivelul nopții.
+     */
+    private fun stageEpochs(hr: DoubleArray, hrSd: DoubleArray, hrv: DoubleArray): List<Stage> {
+        val n = hr.size
+        val valid = hr.filter { !it.isNaN() }
+        if (valid.size < 3) return List(n) { Stage.LIGHT }
+        val hrMean = valid.average()
+        val hrStd = sqrt(valid.sumOf { (it - hrMean) * (it - hrMean) } / valid.size).coerceAtLeast(1.0)
+        val sdValid = hrSd.filter { !it.isNaN() }
+        val sdMean = sdValid.average()
+        val sdStd = sqrt(sdValid.sumOf { (it - sdMean) * (it - sdMean) } / sdValid.size).coerceAtLeast(0.3)
+        val lnHrv = hrv.filter { it > 0 }.map { ln(it) }
+        val hvMean = if (lnHrv.isNotEmpty()) lnHrv.average() else 0.0
+        val hvStd = if (lnHrv.size > 2) sqrt(lnHrv.sumOf { (it - hvMean) * (it - hvMean) } / lnHrv.size).coerceAtLeast(0.05) else 1.0
+
+        val raw = MutableList(n) { i ->
+            if (hr[i].isNaN()) return@MutableList Stage.LIGHT
+            val zHr = (hr[i] - hrMean) / hrStd
+            val zSd = (hrSd[i] - sdMean) / sdStd
+            val zHv = if (hrv[i] > 0) (ln(hrv[i]) - hvMean) / hvStd else 0.0
+            val minutesIn = i * 5
+            when {
+                zHr > 1.6 || (zHr > 1.0 && zSd > 1.2) -> Stage.AWAKE
+                zHr < -0.4 && zSd < 0.2 && zHv > 0.2 -> Stage.DEEP
+                minutesIn >= 60 && zHr > 0.3 && zHv < -0.2 && zSd > -0.2 -> Stage.REM
+                else -> Stage.LIGHT
+            }
+        }
+        // primele 10 minute: adormire
+        for (i in 0 until minOf(2, n)) if (raw[i] == Stage.DEEP) raw[i] = Stage.LIGHT
+        // netezire: un interval izolat ia valoarea vecinilor
+        for (i in 1 until n - 1) if (raw[i - 1] == raw[i + 1] && raw[i] != raw[i - 1]) raw[i] = raw[i - 1]
+        return raw
+    }
+
+    fun hrvFromRr(rr: List<RrSample>, hr: List<HrSample>, source: SessionType): HrvReading? {
+        val clean = cleanRr(rr.map { it.ms })
+        if (clean.size < 60) return null
+        return HrvReading(rmssd(clean), percentile(hr.map { it.bpm }, 0.2), sdnn(clean), source)
+    }
+
+    /** Efort zilnic pe scară 0–21, din TRIMP (Banister) cu saturare logaritmică. */
+    fun strain(hr: List<HrSample>, restHr: Int, maxHr: Int): Double {
+        if (hr.size < 2 || maxHr <= restHr) return 0.0
+        var trimp = 0.0
+        for (i in 1 until hr.size) {
+            val dt = ((hr[i].ts - hr[i - 1].ts) / 1000.0).coerceAtMost(10.0)
+            val x = ((hr[i].bpm - restHr).toDouble() / (maxHr - restHr)).coerceIn(0.0, 1.0)
+            if (x <= 0.0) continue
+            trimp += dt / 60.0 * x * 0.64 * exp(1.92 * x)
+        }
+        return 21.0 * (1 - exp(-trimp / 110.0))
+    }
+
+    fun recovery(hrv: HrvReading, sleep: SleepResult?, baseHrv: Double?, baseRhr: Double?): Int {
+        val hrvScore: Double
+        val rhrScore: Double
+        if (baseHrv != null && baseRhr != null) {
+            hrvScore = 55 + 110 * ln(hrv.rmssd / baseHrv)
+            rhrScore = 55 - 4.5 * (hrv.restingHr - baseRhr)
+        } else {
+            hrvScore = (ln(hrv.rmssd) - ln(15.0)) / (ln(110.0) - ln(15.0)) * 100
+            rhrScore = 100 - (hrv.restingHr - 40) * 2.2
+        }
+        val sleepScore = sleep?.performance?.toDouble() ?: 60.0
+        val r = 0.55 * hrvScore.coerceIn(0.0, 100.0) + 0.2 * rhrScore.coerceIn(0.0, 100.0) + 0.25 * sleepScore
+        return r.toInt().coerceIn(1, 99)
+    }
+
+    /**
+     * Detectare automată a somnului din puls: caută cea mai lungă perioadă (minimum 3 ore) în care pulsul
+     * stă aproape de minimul zilei și e stabil, permițând scurte treziri sau pierderi de semnal.
+     * Returnează (început, sfârșit) doar dacă după perioadă urmează deja câteva minute de veghe.
+     */
+    fun detectSleep(hr: List<HrSample>, from: Long, to: Long): Pair<Long, Long>? {
+        val epochMs = 5 * 60_000L
+        val n = ((to - from) / epochMs).toInt()
+        if (n < 40) return null
+        val sum = DoubleArray(n); val sq = DoubleArray(n); val cnt = IntArray(n)
+        for (s in hr) {
+            val i = ((s.ts - from) / epochMs).toInt()
+            if (i in 0 until n) { sum[i] += s.bpm.toDouble(); sq[i] += s.bpm.toDouble() * s.bpm; cnt[i]++ }
+        }
+        val mean = DoubleArray(n) { if (cnt[it] >= 10) sum[it] / cnt[it] else Double.NaN }
+        val valid = mean.filter { !it.isNaN() }
+        if (valid.size < 36) return null
+        val rest = valid.sorted()[(valid.size * 0.1).toInt()]
+        val limit = rest + maxOf(7.0, rest * 0.15)
+        // 1 = somn, 0 = veghe, -1 = fără date
+        val state = IntArray(n) { i ->
+            if (mean[i].isNaN()) -1
+            else {
+                val sd = sqrt((sq[i] / cnt[i] - mean[i] * mean[i]).coerceAtLeast(0.0))
+                if (mean[i] <= limit && sd <= 7.0) 1 else 0
+            }
+        }
+        var best: Pair<Int, Int>? = null
+        var i = 0
+        while (i < n) {
+            if (state[i] != 1) { i++; continue }
+            val start = i
+            var lastSleep = i
+            var j = i + 1
+            while (j < n) {
+                if (state[j] == 1) lastSleep = j
+                else {
+                    val gap = j - lastSleep
+                    val maxGap = if (state[j] == -1) 6 else 4
+                    if (gap > maxGap) break
+                }
+                j++
+            }
+            if (best == null || lastSleep - start > best.second - best.first) best = start to lastSleep
+            i = lastSleep + 1
+        }
+        val (a, b) = best ?: return null
+        if ((b - a + 1) * 5 < 180) return null
+        // trezire confirmată: cel puțin 4 intervale de veghe cu date după final
+        val awakeAfter = (b + 1 until n).count { state[it] == 0 }
+        if (awakeAfter < 4) return null
+        return (from + a * epochMs) to (from + (b + 1) * epochMs)
+    }
+}

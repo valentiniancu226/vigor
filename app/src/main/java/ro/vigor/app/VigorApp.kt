@@ -1,0 +1,123 @@
+package ro.vigor.app
+
+import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import ro.vigor.app.ble.HeartRateManager
+import ro.vigor.app.data.Repository
+import ro.vigor.app.data.SessionType
+import java.util.concurrent.Executors
+
+class VigorApp : Application() {
+    lateinit var repo: Repository
+    lateinit var hr: HeartRateManager
+
+    val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Crește la fiecare schimbare de date (somn pornit/oprit, măsurare încheiată etc.) ca ecranele să se reîncarce. */
+    val dataVersion = Obs(0)
+
+    /** Sesiuni în curs (id, start) */
+    val openSleep = Obs<Pair<Long, Long>?>(null)
+    val openWorkout = Obs<Pair<Long, Long>?>(null)
+    val openMeasurement = Obs<Pair<Long, Long>?>(null)
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        repo = Repository(this)
+        hr = HeartRateManager(this, repo)
+        var first = true
+        hr.imported.observe { if (first) first = false else { io.execute { repo.autoDetectSleep() }; main.postDelayed({ bump() }, 500) } }
+        io.execute {
+            repo.db.openSession(SessionType.SLEEP)?.let { openSleep.value = it.id to it.start }
+            repo.db.openSession(SessionType.WORKOUT)?.let { openWorkout.value = it.id to it.start }
+            // o măsurare HRV întreruptă (aplicația închisă) se închide acum
+            repo.db.openSession(SessionType.MORNING)?.let { repo.db.endSession(it.id, minOf(System.currentTimeMillis(), it.start + MEASURE_MS)) }
+        }
+        main.postDelayed(autoSleep, 5_000)
+    }
+
+    private val autoSleep = object : Runnable {
+        override fun run() {
+            io.execute { if (repo.autoDetectSleep()) main.post { bump() } }
+            main.postDelayed(this, 15 * 60_000L)
+        }
+    }
+
+    fun bump() { dataVersion.value = dataVersion.value + 1 }
+
+    fun <T> bg(work: () -> T, done: (T) -> Unit) {
+        io.execute {
+            val r = try { work() } catch (e: Exception) { e.printStackTrace(); null }
+            @Suppress("UNCHECKED_CAST")
+            if (r != null) main.post { done(r as T) }
+        }
+    }
+
+    fun toggleSleep() {
+        val open = openSleep.value
+        val now = System.currentTimeMillis()
+        io.execute {
+            if (open == null) {
+                val id = repo.db.startSession(SessionType.SLEEP, now)
+                openSleep.value = id to now
+            } else {
+                if (now - open.second < 15 * 60_000) repo.db.deleteSession(open.first)  // prea scurt: anulăm
+                else repo.db.endSession(open.first, now)
+                openSleep.value = null
+                repo.invalidate()
+            }
+            main.post { bump() }
+        }
+    }
+
+    fun toggleWorkout() {
+        val open = openWorkout.value
+        val now = System.currentTimeMillis()
+        io.execute {
+            if (open == null) {
+                val id = repo.db.startSession(SessionType.WORKOUT, now)
+                openWorkout.value = id to now
+            } else {
+                repo.db.endSession(open.first, now)
+                openWorkout.value = null
+            }
+            main.post { bump() }
+        }
+    }
+
+    private val endMeasurement = Runnable { finishMeasurement() }
+
+    fun startMeasurement() {
+        if (openMeasurement.value != null) return
+        val now = System.currentTimeMillis()
+        io.execute {
+            val id = repo.db.startSession(SessionType.MORNING, now)
+            openMeasurement.value = id to now
+        }
+        main.postDelayed(endMeasurement, MEASURE_MS)
+    }
+
+    fun cancelMeasurement() {
+        val m = openMeasurement.value ?: return
+        main.removeCallbacks(endMeasurement)
+        io.execute { repo.db.deleteSession(m.first); openMeasurement.value = null }
+    }
+
+    private fun finishMeasurement() {
+        val m = openMeasurement.value ?: return
+        io.execute {
+            repo.db.endSession(m.first, m.second + MEASURE_MS)
+            openMeasurement.value = null
+            repo.invalidate()
+            main.post { bump() }
+        }
+    }
+
+    companion object {
+        lateinit var instance: VigorApp
+        const val MEASURE_MS = 3 * 60_000L
+    }
+}
