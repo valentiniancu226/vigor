@@ -142,7 +142,7 @@ class AgeOrbView(ctx: Context) : View(ctx) {
             val r = pr[i] * R * 0.97f
             val tw = 0.45f + 0.55f * ((kotlin.math.sin(t * 1.7f + ph[i]) + 1f) / 2f)
             p.color = C.alpha(if (i % 5 == 0) 0xFFB8FFD6.toInt() else color, tw)
-            c.drawCircle(cx + r * cos(a.toDouble()).toFloat(), cy + r * sin(a.toDouble()).toFloat(), ps[i] * unit * (if (big != null) 0.6f else 1.1f), p)
+            c.drawCircle(cx + r * cos(a.toDouble()).toFloat(), cy + r * sin(a.toDouble()).toFloat(), ps[i] * unit * (if (big != null) 0.42f else 1.1f), p)
         }
         big?.let { txt ->
             p.color = C.text; p.textAlign = Paint.Align.CENTER
