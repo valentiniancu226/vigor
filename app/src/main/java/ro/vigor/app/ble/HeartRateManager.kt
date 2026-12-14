@@ -319,7 +319,13 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     }
 
     fun forget() {
+        val addr = repo.prefs.lastDeviceAddress
         disconnect()
+        // ștergem și asocierea din Android, ca următoarea asociere să pornească curat
+        if (addr != null) try {
+            val dev = btManager?.adapter?.getRemoteDevice(addr)
+            if (dev != null && dev.bondState == BluetoothDevice.BOND_BONDED) dev.javaClass.getMethod("removeBond").invoke(dev)
+        } catch (_: Exception) {}
         repo.prefs.lastDeviceAddress = null; repo.prefs.lastDeviceName = null; deviceName.value = null
     }
 
@@ -402,6 +408,31 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         val bytes = WhoopProtocol.build(family, cmd, payload, seq)
         if (family == Family.WHOOP5) write(WhoopProtocol.W5_SERVICE, WhoopProtocol.W5_CMD, bytes)
         else write(WhoopProtocol.W4_SERVICE, WhoopProtocol.W4_CMD, bytes)
+    }
+
+    // ---------- vibrație și alarmă pe brățară (WHOOP 4) ----------
+    val canBuzz: Boolean get() = family == Family.WHOOP4 && state.value == ConnState.CONNECTED
+
+    /** Vibrație scurtă, presetul cel mai blând documentat (2, de 3 ori). */
+    fun buzz() {
+        if (!canBuzz) return
+        main.post {
+            whoopCmd(79, byteArrayOf(2, 3, 0, 0, 0))
+            whoopCmd(68, byteArrayOf(1))
+            log("vibrație trimisă")
+        }
+    }
+
+    /** Programează alarma internă a brățării (sună chiar dacă telefonul nu e lângă ea). */
+    fun setStrapAlarm(epochSec: Long) {
+        if (!canBuzz) return
+        val b = byteArrayOf(1, (epochSec and 0xFF).toByte(), ((epochSec shr 8) and 0xFF).toByte(), ((epochSec shr 16) and 0xFF).toByte(), ((epochSec shr 24) and 0xFF).toByte(), 0, 0, 0, 0)
+        main.post { whoopCmd(66, b); log("alarmă programată în brățară: " + java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale("ro")).format(java.util.Date(epochSec * 1000))) }
+    }
+
+    fun clearStrapAlarm() {
+        if (!canBuzz) return
+        main.post { whoopCmd(69, byteArrayOf(1)); log("alarma din brățară oprită") }
     }
 
     /** Pornește transmisia de puls + RR în timp real. O repetăm periodic dacă brățara tace. */

@@ -30,5 +30,28 @@ class Prefs(context: Context) {
         get() = sp.getLong("lastSync", 0L)
         set(v) = sp.edit().putLong("lastSync", v).apply()
 
+    // ---- alarmă blândă ----
+    var alarmOn: Boolean
+        get() = sp.getBoolean("alarmOn", false)
+        set(v) = sp.edit().putBoolean("alarmOn", v).apply()
+    /** minutul din zi (ex. 7:00 = 420) */
+    var alarmMin: Int
+        get() = sp.getInt("alarmMin", 420)
+        set(v) = sp.edit().putInt("alarmMin", v).apply()
+    /** fereastra de trezire blândă înainte de oră, în minute */
+    var alarmWindow: Int
+        get() = sp.getInt("alarmWin", 30)
+        set(v) = sp.edit().putInt("alarmWin", v).apply()
+    /** zilele: bit 0 = luni … bit 6 = duminică */
+    var alarmDays: Int
+        get() = sp.getInt("alarmDays", 0b0011111)
+        set(v) = sp.edit().putInt("alarmDays", v).apply()
+    var alarmArmedFor: Long
+        get() = sp.getLong("alarmArmed", 0L)
+        set(v) = sp.edit().putLong("alarmArmed", v).apply()
+    var alarmFiredFor: Long
+        get() = sp.getLong("alarmFired", 0L)
+        set(v) = sp.edit().putLong("alarmFired", v).apply()
+
     val maxHr: Int get() = if (maxHrOverride > 0) maxHrOverride else (208 - 0.7 * age).toInt()
 }

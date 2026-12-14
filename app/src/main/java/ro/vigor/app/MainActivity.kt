@@ -38,31 +38,12 @@ class MainActivity : Activity() {
         window.statusBarColor = C.bg
         window.navigationBarColor = C.card
 
-        screens = listOf(HomeScreen(this), HrvScreen(this), SleepScreen(this), LiveScreen(this), SettingsScreen(this) { requestPerms() })
+        screens = listOf(ro.vigor.app.ui.TodayScreen(this) { show(1) }, SettingsScreen(this, { requestPerms() }, { show(0) }))
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg) }
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(C.card)
-            setPadding(0, dp(8), 0, dp(10))
-        }
-        val names = listOf("Acasă", "HRV", "Somn", "Live", "Setări")
-        names.forEachIndexed { i, n ->
-            val icon = TabIcon(this, i)
-            val lbl = label(n, 11f, C.sub, BOLD).apply { gravity = Gravity.CENTER }
-            val item = vbox(Gravity.CENTER_HORIZONTAL) {
-                addView(icon, LinearLayout.LayoutParams(dp(26), dp(26)))
-                addView(lbl)
-                isClickable = true
-                setOnClickListener { show(i) }
-            }
-            tabs += icon to lbl
-            nav.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        root.addView(nav)
+        window.navigationBarColor = C.bg
         setContentView(root)
         // fundal nuanțat discret după recuperarea de azi (verde / galben / roșu)
         unsubTint = VigorApp.instance.todayRecovery.observe { rec ->
@@ -73,7 +54,7 @@ class MainActivity : Activity() {
             window.statusBarColor = top
         }
 
-        show(savedInstanceState?.getInt("tab") ?: 0)
+        show(savedInstanceState?.getInt("tab")?.coerceIn(0, 1) ?: 0)
         requestPerms()
         VigorApp.instance.hr.reconnectLast()
         VigorApp.instance.io.execute { try { Updater.check(this) } catch (_: Exception) {} }
@@ -91,11 +72,12 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(screens[i].root)
         screens[i].onShow()
-        tabs.forEachIndexed { k, (icon, lbl) ->
-            val c = if (k == i) C.text else C.sub
-            icon.color = if (k == i) C.green else C.sub
-            (lbl as android.widget.TextView).setTextColor(c)
-        }
+
+    }
+
+    @Deprecated("Activity simplă, fără AndroidX")
+    override fun onBackPressed() {
+        if (current == 1) show(0) else super.onBackPressed()
     }
 
     override fun onResume() {

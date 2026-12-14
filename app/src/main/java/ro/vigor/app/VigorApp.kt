@@ -11,6 +11,7 @@ import java.util.concurrent.Executors
 class VigorApp : Application() {
     lateinit var repo: Repository
     lateinit var hr: HeartRateManager
+    lateinit var alarm: SmartAlarm
 
     val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -39,6 +40,7 @@ class VigorApp : Application() {
             repo.db.openSession(SessionType.MORNING)?.let { repo.db.endSession(it.id, minOf(System.currentTimeMillis(), it.start + MEASURE_MS)) }
         }
         main.postDelayed(autoSleep, 5_000)
+        alarm = SmartAlarm(this).also { it.start() }
     }
 
     private val autoSleep = object : Runnable {

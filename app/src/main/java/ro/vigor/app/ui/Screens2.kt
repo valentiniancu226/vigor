@@ -135,185 +135,170 @@ class LiveScreen(ctx: Context) : Screen(ctx) {
 // =====================================================================
 // SETĂRI
 // =====================================================================
-class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit) : Screen(ctx) {
-    private val conn = ctx.vbox()
-    private val scanList = ctx.vbox()
+class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private val back: () -> Unit = {}) : Screen(ctx) {
+    private val strap = ctx.vbox()
     private val profile = ctx.vbox()
-    private var confirmClear = false
+    private val night = ctx.vbox()
     private val updBox = ctx.vbox()
+    private val advanced = ctx.vbox()
+    private var advOpen = false
     private val diagText = ctx.label("", 11f, C.sub).apply { typeface = android.graphics.Typeface.MONOSPACE }
 
-    init {
-        col.addView(header("Setări", "BRĂȚARĂ, PROFIL, DATE"))
-        gap(14)
-        col.add(ctx.card("Brățara") { addView(conn) })
-        gap()
-        col.add(ctx.card("Dispozitive găsite") {
-            addView(ctx.label("Brățările WHOOP și senzorii de puls apar primele. Nu ai nevoie de aplicația sau abonamentul WHOOP.", 12f, C.sub))
-            add(scanList, top = 8)
-        })
-        gap()
-        col.add(ctx.card("Profil") { addView(profile) })
-        gap()
-        col.add(ctx.card("Date") {
-            addView(ctx.label("Toate datele rămân doar pe telefon. Datele demo umplu aplicația cu 14 zile de exemple, ca să vezi cum arată.", 12f, C.sub))
-            add(ctx.button("Încarcă date demo (14 zile)", C.hrv, filled = false) {
-                Toast.makeText(ctx, "Generez datele…", Toast.LENGTH_SHORT).show()
-                app.bg({ app.repo.generateDemo(); true }) { app.bump(); Toast.makeText(ctx, "Gata", Toast.LENGTH_SHORT).show() }
-            }, top = 12)
-            add(ctx.button("Șterge toate datele", C.red, filled = false) {
-                AlertDialog.Builder(ctx)
-                    .setTitle("Ștergi toate datele?")
-                    .setMessage("Pulsul, somnul și măsurările salvate vor fi șterse definitiv.")
-                    .setPositiveButton("Șterge") { _, _ -> app.bg({ app.repo.clearAll(); true }) { app.bump() } }
-                    .setNegativeButton("Renunță", null).show()
-            }, top = 10)
-        })
-        gap()
-        col.add(ctx.card("Funcționare peste noapte") {
-            addView(ctx.label("Ca Android să nu oprească aplicația noaptea, scoate-o din optimizarea bateriei.", 12f, C.sub))
-            add(ctx.button("Dezactivează optimizarea bateriei", C.yellow, filled = false) { batteryOpt() }, top = 12)
-        })
-        gap()
-        col.add(ctx.card("Diagnostic conexiune") {
-            addView(diagText)
-            add(ctx.button("Copiază diagnosticul", C.sub, filled = false) {
-                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Vigor", app.hr.diag.value.joinToString("\n")))
-                Toast.makeText(ctx, "Copiat. Lipește-l în chat.", Toast.LENGTH_SHORT).show()
-            }, top = 10)
-        })
-        gap()
-        col.add(ctx.card("Actualizări") { addView(updBox) })
-        gap()
-        col.add(ctx.card("Despre") {
-            addView(ctx.label(
-                "Vigor se conectează direct la WHOOP 4.0 și 5.0/MG și pornește transmisia de puls și intervale RR, din care calculează HRV, somnul, recuperarea și efortul. Funcționează și cu orice centură sau brățară cu profil Bluetooth standard de puls. Datele se înregistrează doar cât timp brățara e conectată la telefon. Valorile sunt orientative și nu reprezintă sfaturi medicale. Vigor nu este afiliată cu WHOOP.",
-                12f, C.sub))
-        })
+    private fun divider() = android.view.View(ctx).apply { setBackgroundColor(0xFF1E252F.toInt()); layoutParams = android.widget.LinearLayout.LayoutParams(-1, 1) }
+    private fun icon(e: String, onClick: (() -> Unit)? = null) = ctx.label(e, 17f).apply {
+        gravity = Gravity.CENTER; background = rounded(C.card2, ctx.dp(12).toFloat())
+        if (onClick != null) setOnClickListener { onClick() }
+    }
+    private fun section(e: String, title: String, sub: String? = null, right: android.view.View? = null, onIcon: (() -> Unit)? = null) = ctx.hbox {
+        add(icon(e, onIcon), dp(36), dp(36))
+        add(ctx.vbox {
+            setPadding(dp(10), 0, 0, 0)
+            addView(ctx.label(title, 14f, C.text, BOLD))
+            if (sub != null) addView(ctx.label(sub, 12f, C.sub))
+        }, 0, weight = 1f)
+        if (right != null) addView(right)
+    }
+    private fun block(v: android.view.View) = ctx.vbox { setPadding(0, dp(12), 0, dp(14)); addView(v) }
 
-        watch(app.hr.state.observe { renderConn() })
-        watch(app.hr.familyName.observe { renderConn() })
-        watch(app.hr.live.observe { if (it.battery != null) renderConnLight() })
-        watch(app.hr.devices.observe { renderScan() })
-        watch(app.hr.simulating.observe { renderConn() })
-        renderProfile()
+    init {
+        col.add(ctx.hbox(Gravity.BOTTOM) {
+            add(ctx.label("‹", 30f, C.text, BOLD).apply { setPadding(0, 0, dp(14), dp(2)); setOnClickListener { back() } })
+            add(ctx.vbox {
+                addView(ctx.label("VIGOR", 12f, C.sub, BOLD).apply { letterSpacing = 0.08f })
+                addView(ctx.label("Setări", 30f, C.text, BLACK))
+            }, 0, weight = 1f)
+        })
+        gap(12)
+        col.addView(ctx.vbox {
+            background = rounded(C.card, dp(20).toFloat())
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+            addView(block(strap)); addView(divider())
+            addView(block(profile)); addView(divider())
+            addView(block(night)); addView(divider())
+            addView(block(updBox)); addView(divider())
+            addView(block(advanced))
+        })
+        gap(10)
+        col.add(ctx.label("Vigor citește direct brățara WHOOP 4.0 / 5.0 sau orice senzor de puls Bluetooth. Datele rămân doar pe telefon. Valorile sunt orientative, nu sfaturi medicale. Vigor nu este afiliată cu WHOOP.", 11f, C.sub).apply { gravity = Gravity.CENTER })
+
+        watch(app.hr.state.observe { renderStrap() })
+        watch(app.hr.familyName.observe { renderStrap() })
+        watch(app.hr.live.observe { if (it.battery != lastBattery) renderStrap() })
+        watch(app.hr.devices.observe { renderStrap() })
+        watch(app.hr.simulating.observe { renderStrap() })
         watch(app.hr.diag.observe { diagText.text = if (it.isEmpty()) "Nicio conexiune încă." else it.takeLast(12).joinToString("\n") })
         watch(ro.vigor.app.Updater.available.observe { renderUpdate() })
         watch(ro.vigor.app.Updater.status.observe { renderUpdate() })
+        renderProfile(); renderNight(); renderAdvanced()
     }
 
-    private fun renderUpdate() {
-        updBox.removeAllViews()
-        val U = ro.vigor.app.Updater
-        updBox.addView(ctx.label("Versiunea instalată: ${U.currentName(ctx)}", 13f, C.sub))
-        U.status.value?.let { updBox.add(ctx.label(it, 13f, C.text, BOLD), top = 6) }
-        val a = U.available.value
-        if (a != null) {
-            updBox.add(ctx.label("Versiune nouă: ${a.versionName}" + if (a.notes.isNotEmpty()) "\n${a.notes}" else "", 13f, C.green), top = 6)
-            updBox.add(ctx.button("Instalează ${a.versionName}", C.green) { U.downloadAndInstall(ctx as android.app.Activity, a) }, top = 12)
-        } else {
-            updBox.add(ctx.button("Verifică actualizări", C.green, filled = false) {
-                U.status.value = "Verific…"
-                app.bg({ try { U.check(ctx); if (U.available.value == null) "Ai ultima versiune ✓" else null } catch (e: Exception) { "Nu am putut verifica: ${e.message}" } ?: "" }) {
-                    U.status.value = it.ifEmpty { null }
-                }
-            }, top = 12)
-        }
-    }
-
+    // ---------------------------------------------------------------- brățara
     private var lastBattery: Int? = null
-    private fun renderConnLight() { if (app.hr.live.value.battery != lastBattery) renderConn() }
 
-    private fun renderConn() {
-        conn.removeAllViews()
+    private fun renderStrap() {
+        strap.removeAllViews()
         val hr = app.hr
         lastBattery = hr.live.value.battery
         val st = hr.state.value
+        val known = app.repo.prefs.lastDeviceAddress != null && hr.deviceName.value != null
         val (txt, col) = when (st) {
-            ConnState.CONNECTED -> "Conectat" to C.green
-            ConnState.CONNECTING -> "Se conectează…" to C.yellow
-            ConnState.RECONNECTING -> "Se reconectează…" to C.yellow
-            ConnState.SCANNING -> "Caut dispozitive…" to C.strain
-            ConnState.IDLE -> "Deconectat" to C.sub
+            ConnState.CONNECTED -> "conectată" to C.green
+            ConnState.CONNECTING -> "se conectează…" to C.yellow
+            ConnState.RECONNECTING -> "se reconectează…" to C.yellow
+            ConnState.SCANNING -> "caut…" to C.strain
+            ConnState.IDLE -> "neconectată" to C.sub
         }
-        conn.addView(ctx.hbox {
-            add(ctx.vbox {
-                addView(ctx.label(hr.deviceName.value ?: "Nicio brățară aleasă", 17f, C.text, BLACK))
-                addView(ctx.label(listOfNotNull(hr.familyName.value, hr.live.value.battery?.let { "baterie $it%" }).joinToString(" · "), 12f, C.sub))
-            }, 0, weight = 1f)
-            addView(ctx.pill(txt, col))
-        })
-        if (!hr.bluetoothOn()) conn.add(ctx.label("Bluetooth este oprit. Pornește-l din setările telefonului.", 13f, C.yellow), top = 10)
-        when (st) {
-            ConnState.IDLE -> {
-                conn.add(ctx.button("Caută brățara", C.green) { requestPerms(); hr.startScan() }, top = 14)
-                if (hr.deviceName.value != null && app.repo.prefs.lastDeviceAddress != null)
-                    conn.add(ctx.button("Reconectează ${hr.deviceName.value}", C.green, filled = false) { requestPerms(); hr.reconnectLast() }, top = 10)
-                conn.add(ctx.button("Simulator (fără brățară)", C.sub, filled = false) { hr.startSimulation() }, top = 10)
+        val sub = listOfNotNull(if (known) hr.deviceName.value else "nicio brățară aleasă", hr.live.value.battery?.let { "baterie $it%" }).joinToString(" · ")
+        strap.addView(section("⌚", "Brățara", sub, ctx.pill(txt, col)))
+        if (!hr.bluetoothOn()) strap.add(ctx.label("Bluetooth e oprit. Pornește-l din setările telefonului.", 13f, C.yellow), top = 10)
+
+        when {
+            st == ConnState.CONNECTED || st == ConnState.CONNECTING || st == ConnState.RECONNECTING -> {
+                strap.add(ctx.label(if (st == ConnState.CONNECTED) "Totul e în regulă. Aplicația se reconectează singură după repornire sau actualizare." else "Aștept brățara. Dacă durează peste un minut, bate de 2 ori pe ea.", 12f, C.sub), top = 10)
+                if (!hr.simulating.value) strap.add(ctx.button("Nu se conectează? Reasociază brățara", C.sub, filled = false) { confirmRepair() }, top = 12)
+                else strap.add(ctx.button("Oprește simulatorul", C.sub, filled = false) { hr.disconnect() }, top = 12)
             }
-            ConnState.SCANNING -> conn.add(ctx.button("Oprește căutarea", C.sub, filled = false) { hr.stopScan() }, top = 14)
+            st == ConnState.SCANNING -> {
+                strap.add(ctx.label("Caut brățări WHOOP și senzori de puls în apropiere…", 12f, C.sub), top = 10)
+                deviceList()
+                strap.add(ctx.button("Oprește căutarea", C.sub, filled = false) { hr.stopScan() }, top = 12)
+            }
+            known -> {
+                strap.add(ctx.button("Conectează ${hr.deviceName.value}", C.green) { requestPerms(); hr.reconnectLast() }, top = 12)
+                strap.add(ctx.button("Folosește altă brățară", C.sub, filled = false) { requestPerms(); hr.startScan() }, top = 10)
+            }
             else -> {
-                conn.add(ctx.button("Deconectează", C.sub, filled = false) { hr.disconnect() }, top = 14)
-                if (!hr.simulating.value) conn.add(ctx.button("Uită brățara", C.red, filled = false) { hr.forget() }, top = 10)
+                strap.add(ctx.label("Pune brățara aproape de telefon și bate de 2 ori pe ea până clipește albastru.", 12f, C.sub), top = 10)
+                strap.add(ctx.button("Caută brățara", C.green) { requestPerms(); hr.startScan() }, top = 12)
+                deviceList()
             }
         }
-        renderScan()
     }
 
-    private fun renderScan() {
-        scanList.removeAllViews()
-        val found = (app.hr.devices.value + app.hr.bondedDevices().filter { b -> app.hr.devices.value.none { it.address == b.address } })
-        if (found.isEmpty()) {
-            scanList.addView(ctx.label("Apasă „Caută brățara”. Ține WHOOP-ul aproape de telefon.", 13f, C.sub)); return
-        }
-        for (d in found.take(12)) scanList.add(deviceRow(d), top = 8)
+    /** Doar brățări WHOOP și senzori de puls compatibili (fără căști, mașină etc.). */
+    private fun deviceList() {
+        val found = app.hr.devices.value.filter { it.hasHrService }
+        for (d in found.take(6)) strap.add(ctx.hbox {
+            background = rounded(C.card2, dp(14).toFloat())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            add(ctx.vbox {
+                addView(ctx.label(d.name, 15f, C.text, BOLD))
+                addView(ctx.label(if (d.rssi != 0) "semnal ${if (d.rssi > -65) "bun" else if (d.rssi > -80) "mediu" else "slab"}" else "", 12f, C.sub))
+            }, 0, weight = 1f)
+            addView(ctx.pill("Alege", C.green))
+            isClickable = true
+            setOnClickListener { requestPerms(); app.hr.connect(d.address, d.name) }
+        }, top = 8)
     }
 
-    private fun deviceRow(d: FoundDevice) = ctx.hbox {
-        background = rounded(C.card2, dp(14).toFloat())
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        add(ctx.vbox {
-            addView(ctx.label(d.name, 15f, C.text, BOLD))
-            addView(ctx.label((if (d.rssi != 0) "semnal ${d.rssi} dBm" else "asociat cu telefonul") +
-                if (d.hasHrService) " · compatibil" else "", 12f, if (d.hasHrService) C.green else C.sub))
-        }, 0, weight = 1f)
-        addView(ctx.label("CONECTEAZĂ", 12f, C.green, BOLD))
-        isClickable = true
-        setOnClickListener { requestPerms(); app.hr.connect(d.address, d.name) }
+    private fun confirmRepair() {
+        AlertDialog.Builder(ctx)
+            .setTitle("Reasociezi brățara?")
+            .setMessage("Folosește asta doar dacă brățara nu se mai conectează.\n\n1. Apasă Reasociază.\n2. Bate de 2 ori pe brățară până clipește albastru.\n3. Alege brățara din listă și acceptă cererea de asociere.\n\nDatele tale nu se șterg.")
+            .setPositiveButton("Reasociază") { _, _ -> app.hr.forget(); requestPerms(); app.hr.startScan() }
+            .setNegativeButton("Renunță", null).show()
     }
 
+    // ---------------------------------------------------------------- profil
     private fun renderProfile() {
         profile.removeAllViews()
         val p = app.repo.prefs
-        profile.addView(stepper("Vârstă", "${p.age} ani", { p.age = (p.age - 1).coerceAtLeast(12); renderProfile() }, { p.age = (p.age + 1).coerceAtMost(99); renderProfile() }))
-        profile.add(stepper("Puls maxim", "${p.maxHr} bpm" + if (p.maxHrOverride == 0) " (auto)" else "",
-            { p.maxHrOverride = (p.maxHr - 1).coerceAtLeast(120); renderProfile() },
-            { p.maxHrOverride = (p.maxHr + 1).coerceAtMost(230); renderProfile() }), top = 10)
+        profile.addView(section("👤", "Profil", "folosit pentru zone de puls, somn și vârsta corpului"))
+        profile.add(stepper("Vârstă", "${p.age} ani", { p.age = (p.age - 1).coerceAtLeast(12); renderProfile(); app.bump() }, { p.age = (p.age + 1).coerceAtMost(99); renderProfile(); app.bump() }), top = 12)
+        profile.add(stepper("Puls maxim", "${p.maxHr}" + if (p.maxHrOverride == 0) " auto" else "",
+            { p.maxHrOverride = (p.maxHr - 1).coerceAtLeast(120); renderProfile(); app.bump() },
+            { p.maxHrOverride = (p.maxHr + 1).coerceAtMost(230); renderProfile(); app.bump() }), top = 8)
         profile.add(stepper("Somn necesar", hm(p.sleepNeedMin),
             { p.sleepNeedMin = (p.sleepNeedMin - 15).coerceAtLeast(300); renderProfile(); app.bump() },
-            { p.sleepNeedMin = (p.sleepNeedMin + 15).coerceAtMost(660); renderProfile(); app.bump() }), top = 10)
+            { p.sleepNeedMin = (p.sleepNeedMin + 15).coerceAtMost(660); renderProfile(); app.bump() }), top = 8)
     }
 
     private fun stepper(name: String, value: String, minus: () -> Unit, plus: () -> Unit) = ctx.hbox {
-        add(ctx.label(name, 14f, C.text, BOLD), 0, weight = 1f)
+        add(ctx.label(name, 13f, C.text), 0, weight = 1f)
         addView(roundBtn("−", minus))
-        add(ctx.label(value, 14f, C.text, BOLD).apply { gravity = Gravity.CENTER }, dp(110))
+        add(ctx.label(value, 14f, C.text, BOLD).apply { gravity = Gravity.CENTER }, dp(90))
         addView(roundBtn("+", plus))
     }
 
     private fun roundBtn(t: String, f: () -> Unit) = ctx.label(t, 18f, C.text, BOLD).apply {
         gravity = Gravity.CENTER
         background = rounded(C.card2, dp(18).toFloat())
-        layoutParams = android.widget.LinearLayout.LayoutParams(dp(36), dp(36))
+        layoutParams = android.widget.LinearLayout.LayoutParams(dp(34), dp(34))
         setOnClickListener { f() }
     }
 
-    private fun batteryOpt() {
+    // ---------------------------------------------------------------- noaptea
+    private fun renderNight() {
+        night.removeAllViews()
         val pm = ctx.getSystemService(PowerManager::class.java)
-        if (pm != null && pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
-            Toast.makeText(ctx, "Deja dezactivată ✓", Toast.LENGTH_SHORT).show(); return
-        }
+        val ok = pm != null && pm.isIgnoringBatteryOptimizations(ctx.packageName)
+        night.addView(section("🌙", "Funcționare peste noapte",
+            if (ok) "pregătit: Android nu oprește aplicația noaptea" else "Android poate opri aplicația noaptea (somn și alarmă ratate)",
+            ctx.pill(if (ok) "✓ gata" else "de făcut", if (ok) C.green else C.yellow)))
+        if (!ok) night.add(ctx.button("Permite rularea noaptea", C.yellow) { batteryOpt() }, top = 12)
+    }
+
+    private fun batteryOpt() {
         try {
             ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
         } catch (_: Exception) {
@@ -321,5 +306,54 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit) : Scree
         }
     }
 
-    override fun onShow() { renderConn() }
+    // ---------------------------------------------------------------- actualizări
+    private fun renderUpdate() {
+        updBox.removeAllViews()
+        val U = ro.vigor.app.Updater
+        val a = U.available.value
+        updBox.addView(section("⬆", "Actualizări", "versiunea ${U.currentName(ctx)}" + (U.status.value?.let { " · $it" } ?: ""),
+            if (a != null) ctx.pill("nouă: ${a.versionName}", C.green) else null))
+        if (a != null) {
+            if (a.notes.isNotEmpty()) updBox.add(ctx.label(a.notes, 12f, C.sub), top = 8)
+            updBox.add(ctx.button("Instalează ${a.versionName}", C.green) { U.downloadAndInstall(ctx as android.app.Activity, a) }, top = 12)
+        } else {
+            updBox.add(ctx.button("Verifică acum", C.green, filled = false) {
+                U.status.value = "verific…"
+                app.bg({ try { U.check(ctx); if (U.available.value == null) "ai ultima versiune ✓" else null } catch (e: Exception) { "nu am putut verifica" } ?: "" }) {
+                    U.status.value = it.ifEmpty { null }
+                }
+            }, top = 12)
+        }
+    }
+
+    // ---------------------------------------------------------------- avansat
+    private fun renderAdvanced() {
+        advanced.removeAllViews()
+        val chev = ctx.label(if (advOpen) "⌃" else "⌄", 15f, C.sub, BOLD).apply { setPadding(dp(10), dp(6), 0, dp(6)); setOnClickListener { advOpen = !advOpen; renderAdvanced() } }
+        advanced.addView(section("🛠", "Avansat", "diagnostic, date demo, ștergere date", chev) { advOpen = !advOpen; renderAdvanced() })
+        if (!advOpen) return
+        (diagText.parent as? android.widget.LinearLayout)?.removeView(diagText)
+        advanced.add(ctx.label("Jurnal conexiune", 12f, C.sub, BOLD), top = 12)
+        advanced.add(diagText, top = 4)
+        advanced.add(ctx.button("Copiază jurnalul (pentru ajutor)", C.sub, filled = false) {
+            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Vigor", app.hr.diag.value.joinToString("\n")))
+            Toast.makeText(ctx, "Copiat", Toast.LENGTH_SHORT).show()
+        }, top = 10)
+        advanced.add(ctx.button("Încarcă date demo (14 zile)", C.hrv, filled = false) {
+            AlertDialog.Builder(ctx).setTitle("Încarci date demo?")
+                .setMessage("Datele demo ÎNLOCUIESC datele tale reale (se șterg). Folosește doar ca să vezi cum arată aplicația.")
+                .setPositiveButton("Încarcă") { _, _ -> app.bg({ app.repo.generateDemo(); true }) { app.bump() } }
+                .setNegativeButton("Renunță", null).show()
+        }, top = 10)
+        if (app.hr.state.value == ConnState.IDLE) advanced.add(ctx.button("Simulator (fără brățară)", C.sub, filled = false) { app.hr.startSimulation() }, top = 10)
+        advanced.add(ctx.button("Șterge toate datele", C.red, filled = false) {
+            AlertDialog.Builder(ctx).setTitle("Ștergi toate datele?")
+                .setMessage("Pulsul, somnul și măsurările salvate se șterg definitiv. Brățara rămâne asociată.")
+                .setPositiveButton("Șterge") { _, _ -> app.bg({ app.repo.clearAll(); true }) { app.bump() } }
+                .setNegativeButton("Renunță", null).show()
+        }, top = 10)
+    }
+
+    override fun onShow() { renderStrap(); renderNight(); renderUpdate() }
 }
