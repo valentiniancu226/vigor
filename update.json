@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.7.apk",
-  "notes": "Reconectare stabilă după update/repornire (nu mai schimbă profilul brățării, golește cache-ul Bluetooth la fiecare conectare). Diagnostic păstrat între reporniri."
+  "versionCode": 9,
+  "versionName": "1.8",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.8.apk",
+  "notes": "Se atașează direct la brățara rămasă conectată în Bluetooth; caută activ brățara dacă nu răspunde."
 }

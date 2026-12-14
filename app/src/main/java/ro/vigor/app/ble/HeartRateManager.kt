@@ -140,6 +140,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         startService()
         val dev = adapter.getRemoteDevice(address)
         val bond = try { dev.bondState } catch (_: SecurityException) { BluetoothDevice.BOND_NONE }
+        log("asociată în telefon: ${if (bond == BluetoothDevice.BOND_BONDED) "da" else "nu"}")
         if (bond == BluetoothDevice.BOND_NONE && (name ?: "").contains("WHOOP", true)) {
             // ca atunci când ai asociat-o din setările Android: întâi asocierea (Android afișează cererea), apoi conexiunea
             log("asociez brățara (acceptă cererea de asociere)")
@@ -161,9 +162,23 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             if (!started) { try { ctx.unregisterReceiver(rcv) } catch (_: Exception) {}; openGatt(address, autoConnect = false) }
             return
         }
+        // dacă telefonul o ține deja conectată (rămâne conectată în Bluetooth), brățara nu mai emite semnal,
+        // deci autoConnect ar aștepta degeaba: ne atașăm direct la conexiunea existentă
+        systemConnected(address, name)?.let { d ->
+            log("brățara e deja conectată la telefon, mă atașez direct")
+            openGatt(d.address, autoConnect = false, dev = d)
+            return
+        }
         // brățara deja asociată folosește adrese private care se schimbă: autoConnect lasă Android să o recunoască
         openGatt(address, autoConnect = bond == BluetoothDevice.BOND_BONDED)
     }
+
+    /** Brățara, dacă Android o ține deja conectată (după adresă sau nume). */
+    private fun systemConnected(address: String, name: String?): BluetoothDevice? = try {
+        val list = btManager?.getConnectedDevices(BluetoothProfile.GATT) ?: emptyList()
+        log("conectate la telefon: " + (if (list.isEmpty()) "niciuna" else list.joinToString { (it.name ?: "?") + " " + it.address }))
+        list.firstOrNull { it.address == address } ?: list.firstOrNull { n -> name != null && (n.name ?: "").equals(name, true) }
+    } catch (_: SecurityException) { null }
 
     private fun isBonded(address: String): Boolean = try {
         btManager?.adapter?.getRemoteDevice(address)?.bondState == BluetoothDevice.BOND_BONDED
@@ -173,18 +188,63 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private var attempts = 0
 
     /** Închide orice conexiune veche (o brățară acceptă un singur client) și deschide una nouă. */
-    private fun openGatt(address: String, autoConnect: Boolean) {
+    private fun openGatt(address: String, autoConnect: Boolean, dev: BluetoothDevice? = null) {
         generation++
         main.removeCallbacks(watchdog)
         main.removeCallbacksAndMessages(RECONNECT_TOKEN)
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
         ops.clear(); opBusy = false
-        val device = btManager?.adapter?.getRemoteDevice(address) ?: return
+        val device = dev ?: btManager?.adapter?.getRemoteDevice(address) ?: return
         gatt = try { device.connectGatt(ctx, autoConnect, gattCb, BluetoothDevice.TRANSPORT_LE) } catch (e: SecurityException) { log("lipsă permisiune Bluetooth"); null }
         if (gatt == null) { state.value = ConnState.IDLE; return }
         log(if (autoConnect) "aștept brățara (conectare automată)" else "conectare directă")
         main.postDelayed(watchdog, if (autoConnect) 120_000 else 25_000)
+        if (autoConnect) startHunt(address)
+    }
+
+    // ---------- căutare activă a brățării asociate ----------
+    // autoConnect singur poate aștepta la nesfârșit; scanăm în paralel și, când o vedem, ne conectăm direct.
+    private var huntTarget: String? = null
+    private var huntSeen = false
+    private val huntCb = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val target = huntTarget ?: return
+            val name = result.scanRecord?.deviceName ?: try { result.device.name } catch (_: SecurityException) { null }
+            val savedName = repo.prefs.lastDeviceName
+            val match = result.device.address == target ||
+                (name != null && savedName != null && name.equals(savedName, true))
+            if (!match) return
+            stopHunt()
+            huntSeen = true
+            log("brățara văzută (${result.device.address}, semnal ${result.rssi} dBm), mă conectez direct")
+            if (state.value == ConnState.CONNECTED || userDisconnect) return
+            openGatt(result.device.address, autoConnect = false, dev = result.device)
+        }
+        override fun onScanFailed(errorCode: Int) { log("scanare eșuată (cod $errorCode)") }
+    }
+
+    private fun startHunt(address: String) {
+        if (huntTarget != null) return
+        val scanner = btManager?.adapter?.bluetoothLeScanner ?: return
+        huntTarget = address; huntSeen = false
+        try {
+            scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), huntCb)
+            log("caut brățara prin scanare…")
+        } catch (e: Exception) { huntTarget = null; return }
+        main.postDelayed(huntTimeout, 45_000)
+    }
+
+    private val huntTimeout = Runnable {
+        if (huntTarget != null && !huntSeen) log("brățara nu emite semnal; atinge-o de 2 ori ca s-o trezești")
+        stopHunt()
+    }
+
+    private fun stopHunt() {
+        main.removeCallbacks(huntTimeout)
+        if (huntTarget == null) return
+        huntTarget = null
+        try { btManager?.adapter?.bluetoothLeScanner?.stopScan(huntCb) } catch (_: Exception) {}
     }
 
     /** Dacă rămâne blocat la „Se conectează”, reîncearcă de la zero (și golește cache-ul de servicii). */
@@ -195,7 +255,9 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         log("conectarea durează prea mult, reîncerc (#$attempts)")
         gatt?.let { refreshCache(it) }
         state.value = ConnState.RECONNECTING
-        openGatt(addr, autoConnect = isBonded(addr) || attempts % 3 == 0)
+        val sys = systemConnected(addr, repo.prefs.lastDeviceName)
+        if (sys != null) openGatt(sys.address, autoConnect = false, dev = sys)
+        else openGatt(addr, autoConnect = isBonded(addr) || attempts % 3 == 0)
     }
 
     private fun refreshCache(g: BluetoothGatt) {
@@ -209,6 +271,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
 
     fun disconnect() {
         userDisconnect = true
+        stopHunt()
         generation++
         main.removeCallbacks(watchdog)
         main.removeCallbacksAndMessages(RECONNECT_TOKEN)
@@ -385,6 +448,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             if (g !== gatt) { try { g.close() } catch (_: Exception) {}; return }  // conexiune veche
             log("conexiune: ${if (newState == BluetoothProfile.STATE_CONNECTED) "conectat" else "deconectat"} (cod $status)")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
+                main.post { stopHunt() }
                 state.value = ConnState.CONNECTING
                 // golim cache-ul GATT al telefonului ca să citim mereu tabela reală a brățării
                 refreshCache(g)
