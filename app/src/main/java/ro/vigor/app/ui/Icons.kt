@@ -1,0 +1,103 @@
+package ro.vigor.app.ui
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.view.View
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Pictograma brățării: verde cu „unde” = conectată, galben = se conectează, gri tăiat = deconectată. */
+class StrapIcon(ctx: Context) : View(ctx) {
+    enum class S { ON, BUSY, OFF }
+    var state = S.OFF; set(v) { field = v; invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val col = when (state) { S.ON -> C.green; S.BUSY -> C.yellow; S.OFF -> C.sub }
+        // fundal rotund
+        p.style = Paint.Style.FILL; p.color = C.alpha(col, 0.16f)
+        c.drawCircle(w / 2, h / 2, minOf(w, h) / 2, p)
+        val u = minOf(w, h) / 24f
+        val cx = w / 2 - u * 2; val cy = h / 2
+        // cureaua
+        p.color = col
+        r.set(cx - u * 2.2f, cy - u * 8f, cx + u * 2.2f, cy + u * 8f); c.drawRoundRect(r, u * 2f, u * 2f, p)
+        // corpul brățării
+        r.set(cx - u * 4f, cy - u * 4f, cx + u * 4f, cy + u * 4f); c.drawRoundRect(r, u * 1.6f, u * 1.6f, p)
+        p.color = C.card; c.drawCircle(cx, cy, u * 1.6f, p)
+        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = u * 1.5f; p.color = col
+        if (state == S.OFF) {
+            c.drawLine(cx + u * 5.5f, cy - u * 3f, cx + u * 10.5f, cy + u * 3f, p)
+            c.drawLine(cx + u * 10.5f, cy - u * 3f, cx + u * 5.5f, cy + u * 3f, p)
+        } else {
+            for (k in 1..2) {
+                val rr = u * (3.5f + 3f * k)
+                if (state == S.BUSY && k == 2) p.alpha = 110
+                r.set(cx - rr, cy - rr, cx + rr, cy + rr); c.drawArc(r, -38f, 76f, false, p)
+                p.alpha = 255
+            }
+        }
+    }
+}
+
+/** Baterie desenată, umplută și colorată după nivel. */
+class BatteryIcon(ctx: Context) : View(ctx) {
+    var level: Int? = null; set(v) { field = v; invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val bh = h * 0.5f; val top = (h - bh) / 2; val nub = w * 0.09f
+        val lv = level
+        val col = when { lv == null -> C.sub; lv <= 15 -> C.red; lv <= 35 -> C.yellow; else -> C.green }
+        p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.6f).toFloat().coerceAtLeast(2f); p.color = C.alpha(C.text, 0.75f)
+        val s = p.strokeWidth
+        r.set(s, top, w - nub - s, top + bh); c.drawRoundRect(r, bh * 0.25f, bh * 0.25f, p)
+        p.style = Paint.Style.FILL
+        r.set(w - nub - s, top + bh * 0.3f, w - s * 0.5f, top + bh * 0.7f); c.drawRoundRect(r, nub / 2, nub / 2, p)
+        if (lv != null) {
+            p.color = col
+            val inner = (w - nub - s * 2) - s * 2.4f
+            r.set(s * 2.2f, top + s * 1.2f, s * 2.2f + inner * (lv.coerceIn(0, 100) / 100f).coerceAtLeast(0.06f), top + bh - s * 1.2f)
+            c.drawRoundRect(r, bh * 0.15f, bh * 0.15f, p)
+        }
+    }
+}
+
+/** Rotița de setări colorată (gradient verde → albastru → mov). */
+class GearIcon(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val cx = w / 2; val cy = h / 2; val R = minOf(w, h) / 2
+        // fundal
+        p.shader = null; p.style = Paint.Style.FILL; p.color = C.card2
+        c.drawCircle(cx, cy, R, p)
+        // roata dințată
+        val outer = R * 0.72f; val inner = R * 0.54f; val teeth = 8
+        path.reset()
+        val steps = teeth * 4
+        for (i in 0 until steps) {
+            val a = Math.PI * 2 * i / steps - Math.PI / 2
+            val rad = if (i % 4 == 0 || i % 4 == 1) outer else inner
+            val x = cx + (rad * cos(a)).toFloat(); val y = cy + (rad * sin(a)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        p.shader = LinearGradient(cx - R, cy - R, cx + R, cy + R, intArrayOf(C.green, C.strain, C.sleep), null, Shader.TileMode.CLAMP)
+        c.drawPath(path, p)
+        c.drawCircle(cx, cy, inner * 1.02f, p)
+        p.shader = null; p.color = C.card2
+        c.drawCircle(cx, cy, R * 0.22f, p)
+    }
+}

@@ -151,7 +151,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val liveBpm = ctx.label("–", 26f, C.text, BLACK)
     private val liveSub = ctx.label("", 12f, C.sub)
     private val miniMonitor = PulseMonitorView(ctx)
-    private val liveBattery = ctx.label("", 12f, C.sub)
+    private val strapIcon = StrapIcon(ctx)
+    private val batteryIcon = BatteryIcon(ctx)
+    private val batteryPct = ctx.label("", 13f, C.text, BOLD)
     private val pulseDetail = ctx.vbox()
     private var pulseOpen = false
     private val pulseChev = ctx.label("⌄", 15f, C.sub, BOLD)
@@ -180,17 +182,25 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val updateBanner = ctx.vbox()
 
     init {
-        col.add(ctx.hbox(Gravity.BOTTOM) {
+        col.add(ctx.hbox(Gravity.CENTER_VERTICAL) {
             add(ctx.vbox {
                 addView(ctx.label(dateLong(System.currentTimeMillis()).uppercase(RO), 12f, C.sub, BOLD).apply { letterSpacing = 0.08f })
                 addView(ctx.label("Azi", 30f, C.text, BLACK))
             }, 0, weight = 1f)
-            add(ctx.label("⚙", 24f, C.sub).apply {
-                gravity = Gravity.CENTER; setPadding(dp(12), dp(8), dp(4), dp(8))
-                setOnClickListener { openSettings() }
-            })
+            // pictograma de conexiune + bateria + rotița colorată, în dreapta sus
+            add(strapIcon, dp(34), dp(34))
+            add(batteryIcon, dp(26), dp(26)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
+            add(batteryPct.apply { setPadding(dp(4), 0, 0, 0) })
+            add(GearIcon(ctx).apply { setOnClickListener { openSettings() } }, dp(40), dp(40)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
         })
-        col.add(status, top = 2)
+        strapIcon.setOnClickListener {
+            android.widget.Toast.makeText(ctx, when (app.hr.state.value) {
+                ConnState.CONNECTED -> "Brățară conectată" + app.hr.lastSync.value.let { if (it > 0) " · sincronizat la ${clock(it)}" else "" }
+                ConnState.CONNECTING, ConnState.RECONNECTING -> "Se conectează…"
+                else -> "Brățara nu e conectată · intră în setări"
+            }, android.widget.Toast.LENGTH_SHORT).show()
+        }
+        col.add(status, top = 4)
         col.add(updateBanner)
         gap(12)
 
@@ -212,7 +222,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                     addView(liveSub)
                 })
                 add(miniMonitor, 0, dp(34), weight = 1f)
-                addView(liveBattery)
                 addView(pulseChev)
             })
             add(pulseDetail)
@@ -280,14 +289,18 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     }
 
     private fun renderStatus() {
-        val ls = app.hr.lastSync.value
-        status.text = app.hr.syncStatus.value?.takeIf { it.startsWith("Descarc") }
-            ?: when (app.hr.state.value) {
-                ConnState.CONNECTED -> if (ls > 0) "Brățară conectată · sincronizat la ${clock(ls)}" else "Brățară conectată"
-                ConnState.CONNECTING -> "Se conectează…"
-                ConnState.RECONNECTING -> "Se reconectează…"
-                else -> "Brățara nu e conectată · apasă ⚙ ca s-o conectezi"
-            }
+        val st = app.hr.state.value
+        strapIcon.state = when (st) {
+            ConnState.CONNECTED -> StrapIcon.S.ON
+            ConnState.CONNECTING, ConnState.RECONNECTING -> StrapIcon.S.BUSY
+            else -> StrapIcon.S.OFF
+        }
+        // textul apare doar când e ceva de spus: descărcare din memorie sau brățară deconectată
+        val msg = app.hr.syncStatus.value?.takeIf { it.startsWith("Descarc") }
+            ?: if (st == ConnState.CONNECTED || st == ConnState.CONNECTING || st == ConnState.RECONNECTING) null
+            else "Brățara nu e conectată · apasă rotița ca s-o conectezi"
+        status.text = msg ?: ""
+        status.visibility = if (msg == null) View.GONE else View.VISIBLE
     }
 
     // ------------------------------------------------------------- puls
@@ -300,7 +313,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         bigMonitor.bpm = miniMonitor.bpm
         val rest = t?.day?.hrv?.restingHr
         liveSub.text = listOfNotNull("acum", rest?.let { "repaus $it" }).joinToString(" · ")
-        liveBattery.text = l.battery?.let { "  🔋$it%" } ?: ""
+        batteryIcon.level = l.battery
+        batteryPct.text = l.battery?.let { "$it%" } ?: "–"
     }
 
     private fun renderPulseDetail() {

@@ -25,7 +25,7 @@ fun clock(ts: Long): String = SimpleDateFormat("HH:mm", RO).format(Date(ts))
 /** Un ecran = o coloană care se poate derula + o metodă de reîncărcare a datelor. */
 abstract class Screen(val ctx: Context) {
     val app = VigorApp.instance
-    val col: LinearLayout = ctx.vbox().apply { setPadding(ctx.dp(16), ctx.dp(12), ctx.dp(16), ctx.dp(110)) }
+    val col: LinearLayout = ctx.vbox().apply { setPadding(ctx.dp(16), ctx.dp(8), ctx.dp(16), ctx.dp(40)) }
     val root: View = ScrollView(ctx).apply { isFillViewport = true; addView(col) }
     private val unsub = ArrayList<() -> Unit>()
 

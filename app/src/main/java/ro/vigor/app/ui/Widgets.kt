@@ -99,8 +99,11 @@ fun Context.space(h: Int) = View(this).apply { layoutParams = LinearLayout.Layou
 fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, weight: Float = 0f, top: Int = 0) =
     LinearLayout.LayoutParams(w, h, weight).apply { topMargin = top }
 
-fun LinearLayout.add(v: View, w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, weight: Float = 0f, top: Int = 0): View {
-    addView(v, LinearLayout.LayoutParams(w, h, weight).apply { topMargin = v.dp(top) })
+/** Lățimea implicită: tot rândul într-o coloană, cât conținutul într-un rând orizontal. */
+const val AUTO = -100
+fun LinearLayout.add(v: View, w: Int = AUTO, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, weight: Float = 0f, top: Int = 0): View {
+    val ww = if (w != AUTO) w else if (orientation == LinearLayout.HORIZONTAL) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+    addView(v, LinearLayout.LayoutParams(ww, h, weight).apply { topMargin = v.dp(top) })
     return v
 }
 
