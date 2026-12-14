@@ -225,6 +225,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     // autoConnect singur poate aștepta la nesfârșit; scanăm în paralel și, când o vedem, ne conectăm direct.
     private var huntTarget: String? = null
     private var huntSeen = false
+    private var lastHuntStart = 0L
     private val huntCb = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val target = huntTarget ?: return
@@ -247,17 +248,24 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
 
     private fun startHunt(address: String) {
         if (huntTarget != null) return
+        // Android blochează în tăcere aplicația dacă pornește scanarea de peste 5 ori în 30 s
+        val now = System.currentTimeMillis()
+        if (now - lastHuntStart < 8_000) {
+            main.postDelayed({ if (!userDisconnect && state.value != ConnState.CONNECTED && gatt != null) startHunt(address) }, 8_000 - (now - lastHuntStart))
+            return
+        }
+        lastHuntStart = now
         val scanner = btManager?.adapter?.bluetoothLeScanner ?: return
         huntTarget = address; huntSeen = false
         try {
             scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), huntCb)
             log("caut brățara prin scanare…")
         } catch (e: Exception) { huntTarget = null; return }
-        main.postDelayed(huntTimeout, 45_000)
+        main.postDelayed(huntTimeout, 90_000)
     }
 
     private val huntTimeout = Runnable {
-        if (huntTarget != null && !huntSeen) log("brățara nu emite semnal; atinge-o de 2 ori ca s-o trezești")
+        if (huntTarget != null && !huntSeen) log("nu am văzut brățara în 90 s; atinge-o de 2 ori ca s-o trezești")
         stopHunt()
     }
 
