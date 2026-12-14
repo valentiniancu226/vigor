@@ -17,6 +17,8 @@ class VigorApp : Application() {
 
     /** Crește la fiecare schimbare de date (somn pornit/oprit, măsurare încheiată etc.) ca ecranele să se reîncarce. */
     val dataVersion = Obs(0)
+    /** Recuperarea de azi (pentru nuanța fundalului). */
+    val todayRecovery = Obs<Int?>(null)
 
     /** Sesiuni în curs (id, start) */
     val openSleep = Obs<Pair<Long, Long>?>(null)
@@ -46,7 +48,7 @@ class VigorApp : Application() {
         }
     }
 
-    fun bump() { dataVersion.value = dataVersion.value + 1 }
+    fun bump() { dataVersion.value = dataVersion.value + 1; VigorWidget.updateAll(this) }
 
     fun <T> bg(work: () -> T, done: (T) -> Unit) {
         io.execute {

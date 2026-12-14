@@ -21,6 +21,7 @@ class LiveScreen(ctx: Context) : Screen(ctx) {
     private val zone = ctx.label("", 15f, C.sub, BOLD).apply { gravity = Gravity.CENTER }
     private val dev = ctx.label("", 13f, C.sub).apply { gravity = Gravity.CENTER }
     private val chart = LineChartView(ctx).apply { color = C.heart }
+    private val monitor = PulseMonitorView(ctx)
     private val stats = ctx.hbox()
     private val workout = ctx.vbox()
     private val workoutStats = ctx.label("", 14f, C.text, BOLD)
@@ -29,15 +30,15 @@ class LiveScreen(ctx: Context) : Screen(ctx) {
     init {
         col.addView(header("Live", "PULS ÎN TIMP REAL"))
         gap(20)
+        col.add(monitor, h = ctx.dp(96))
         col.add(ctx.vbox(Gravity.CENTER_HORIZONTAL) {
-            addView(ctx.label("♥", 22f, C.heart).apply { gravity = Gravity.CENTER })
             addView(bpm)
             addView(ctx.label("BPM", 12f, C.sub, BOLD).apply { gravity = Gravity.CENTER })
             add(zone, top = 8)
             add(dev, top = 4)
         })
         gap(16)
-        col.add(ctx.card("Ultimele 10 minute") { add(chart, h = dp(150)) })
+        col.add(ctx.card("Ultimele 10 minute · atinge pentru detalii") { add(chart, h = dp(150)) })
         gap()
         col.add(ctx.card { addView(stats) })
         gap()
@@ -59,7 +60,10 @@ class LiveScreen(ctx: Context) : Screen(ctx) {
 
         watch(app.hr.live.observe { render() })
         watch(app.hr.state.observe { render() })
-        watch(app.hr.recent.observe { r -> chart.values = r.map { it.second.toFloat() } })
+        watch(app.hr.recent.observe { r ->
+            chart.values = r.map { it.second.toFloat() }
+            chart.scrub.tip = { i -> r.getOrNull(i)?.let { "${clock(it.first)}\n${it.second} bpm" } }
+        })
         watch(app.openWorkout.observe { renderWorkout() })
     }
 
@@ -80,6 +84,7 @@ class LiveScreen(ctx: Context) : Screen(ctx) {
         val s = app.hr.state.value
         val connected = s == ConnState.CONNECTED && l.bpm > 0 && System.currentTimeMillis() - l.ts < 15_000
         bpm.text = if (connected) l.bpm.toString() else "–"
+        monitor.bpm = if (connected) l.bpm else 0
         val (zn, zc) = zoneOf(l.bpm)
         zone.text = if (connected) zn else when (s) {
             ConnState.CONNECTING -> "Se conectează…"

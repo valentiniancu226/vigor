@@ -56,6 +56,7 @@ class HrvScreen(ctx: Context) : Screen(ctx) {
     private val rhrChart = LineChartView(ctx).apply { color = C.heart; dots = true }
     private val sdnnLabel = ctx.label("", 13f, C.sub)
     private var tick: Runnable? = null
+    private var days = 30
 
     init {
         col.addView(header("HRV", "VARIABILITATEA RITMULUI CARDIAC"))
@@ -77,9 +78,11 @@ class HrvScreen(ctx: Context) : Screen(ctx) {
             add(measureBox, top = 12)
         })
         gap()
-        col.add(ctx.card("HRV · 30 de zile") { add(chart, h = dp(150)) })
+        col.add(ctx.segmented(RANGES.map { it.first }, 1, C.hrv) { i -> days = RANGES[i].second; load() })
+        gap(10)
+        col.add(ctx.card("HRV · atinge graficul pentru detalii") { add(chart, h = dp(160)) })
         gap()
-        col.add(ctx.card("Puls în repaus · 30 de zile") { add(rhrChart, h = dp(130)) })
+        col.add(ctx.card("Puls în repaus") { add(rhrChart, h = dp(140)) })
         gap()
         col.add(ctx.card("Ce înseamnă") {
             addView(ctx.label(
@@ -126,11 +129,12 @@ class HrvScreen(ctx: Context) : Screen(ctx) {
         }
     }
 
-    override fun onShow() = load()
+    override fun onShow() { ring.replay(); load() }
     override fun onHide() { tick?.let { root.removeCallbacks(it) } }
 
     private fun load() {
-        app.bg({ app.repo.history(30) }) { h -> render(h) }
+        val n = days
+        app.bg({ app.repo.history(n) }) { h -> render(h) }
     }
 
     private fun render(h: List<DaySummary>) {
@@ -156,11 +160,15 @@ class HrvScreen(ctx: Context) : Screen(ctx) {
         sdnnLabel.text = if (hrv != null) "SDNN: ${hrv.sdnn.roundToInt()} ms · Puls în repaus: ${hrv.restingHr} bpm" +
             (if (base == null) "\nBaza se formează după minimum 3 nopți măsurate." else "") else "Baza se formează după minimum 3 nopți măsurate."
 
+        chart.dots = h.size <= 31
+        rhrChart.dots = chart.dots
         chart.values = h.map { it.hrv?.rmssd?.toFloat() }
         chart.baseline = base?.toFloat()
-        chart.labels = h.mapIndexed { i, d -> if (i % 7 == 0 || i == h.size - 1) SimpleDateFormat("d.MM", RO).format(Date(d.dayStart)) else "" }
+        chart.labels = sparseLabels(h.map { it.dayStart })
+        chart.scrub.tip = { i -> h.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.hrv?.let { "HRV ${it.rmssd.roundToInt()} ms" } ?: "fără măsurare") } }
         rhrChart.values = h.map { it.hrv?.restingHr?.toFloat() }
         rhrChart.labels = chart.labels
+        rhrChart.scrub.tip = { i -> h.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.hrv?.let { "Repaus ${it.restingHr} bpm" } ?: "fără măsurare") } }
     }
 }
 
@@ -181,6 +189,8 @@ class SleepScreen(ctx: Context) : Screen(ctx) {
     private val tempChart = LineChartView(ctx).apply { color = C.yellow; dots = true; baseline = 0f }
     private var tick: Runnable? = null
     private var lastSleep: SleepResult? = null
+    private val donut = StageDonutView(ctx)
+    private var days = 7
 
     init {
         col.addView(header("Somn", "SOMN ȘI REFACERE"))
@@ -199,8 +209,11 @@ class SleepScreen(ctx: Context) : Screen(ctx) {
         })
         gap()
         col.add(ctx.card("Etapele somnului (estimate)") {
-            add(hyp, h = dp(120))
-            add(stages, top = 12)
+            add(hyp, h = dp(140))
+            add(ctx.hbox {
+                add(donut, dp(130), dp(130))
+                add(stages, 0, weight = 1f)
+            }, top = 14)
         })
         gap()
         col.add(ctx.card("Temperatura pielii") {
@@ -213,7 +226,9 @@ class SleepScreen(ctx: Context) : Screen(ctx) {
         gap()
         col.add(ctx.card("HRV în timpul nopții (la 5 minute)") { add(hrvChart, h = dp(130)) })
         gap()
-        col.add(ctx.card("Ore dormite · 14 nopți") { add(weekBars, h = dp(140)); add(ctx.label("Linia punctată = necesarul tău de somn", 12f, C.sub), top = 6) })
+        col.add(ctx.segmented(RANGES.map { it.first }, 0, C.sleep) { i -> days = RANGES[i].second; load() })
+        gap(10)
+        col.add(ctx.card("Ore dormite · atinge pentru detalii") { add(weekBars, h = dp(140)); add(ctx.label("Linia punctată = necesarul tău de somn", 12f, C.sub), top = 6) })
         gap()
         col.add(ctx.card("Cum funcționează") {
             addView(ctx.label("Somnul se detectează automat din puls. Brățara memorează noaptea chiar dacă telefonul nu e lângă ea; când se conectează, Vigor descarcă datele și calculează somnul, HRV-ul și temperatura. Etapele sunt estimate din puls și HRV, nu dintr-o electroencefalogramă, deci tratează-le orientativ. Necesarul de somn crește puțin după zilele cu efort mare.", 13f, C.sub))
@@ -263,11 +278,12 @@ class SleepScreen(ctx: Context) : Screen(ctx) {
             (if (ls > 0) "Ultima descărcare din brățară: ${clock(ls)}, ${dateLong(ls)}" else "Nicio descărcare din brățară încă. Se face automat la conectare.")
     }
 
-    override fun onShow() = load()
+    override fun onShow() { perfRing.replay(); load() }
     override fun onHide() { tick?.let { root.removeCallbacks(it) } }
 
     private fun load() {
-        app.bg({ app.repo.history(14) }) { h -> render(h) }
+        val n = maxOf(days, 14)
+        app.bg({ app.repo.history(n) }) { h -> render(h) }
     }
 
     private fun render(h: List<DaySummary>) {
@@ -286,20 +302,27 @@ class SleepScreen(ctx: Context) : Screen(ctx) {
             add(ctx.stat(s?.restingHr?.toString() ?: "–", "bpm", "Puls min."), 0, weight = 1f)
         }, top = 10)
 
+        hyp.startTs = s?.session?.start ?: 0L
+        hyp.endTs = s?.session?.end ?: 0L
         hyp.stages = s?.hypnogram ?: emptyList()
         stages.removeAllViews()
         if (s != null) {
             val total = s.durationMin.coerceAtLeast(1)
-            for (st in listOf(Stage.AWAKE, Stage.LIGHT, Stage.DEEP, Stage.REM)) {
+            donut.center = hm(s.asleepMin)
+            donut.minutes = Stage.values().associateWith { s.stageMin(it) }
+            for (st in listOf(Stage.DEEP, Stage.REM, Stage.LIGHT, Stage.AWAKE)) {
                 val m = s.stageMin(st)
                 stages.add(ctx.hbox {
-                    add(ctx.label(stageName(st), 13f, C.text, BOLD), dp(70))
-                    add(ProgressBarView(ctx).apply { color = stageColor(st); fraction = m.toFloat() / total }, 0, dp(8), weight = 1f)
-                    add(ctx.label("  ${hm(m)} · ${m * 100 / total}%", 12f, C.sub), dp(100))
-                }, top = 8)
+                    add(ctx.label("●", 14f, stageColor(st)), dp(18))
+                    add(ctx.vbox {
+                        addView(ctx.label(stageName(st), 13f, C.text, BOLD))
+                        addView(ctx.label("${hm(m)} · ${m * 100 / total}%", 12f, C.sub))
+                    }, 0, weight = 1f)
+                }, top = if (st == Stage.DEEP) 0 else 6)
             }
-            stages.add(ctx.label("HRV noapte: ${s.rmssd.roundToInt()} ms · Puls mediu: ${s.avgHr} bpm", 12f, C.sub), top = 10)
-        }
+            stages.setPadding(ctx.dp(12), 0, 0, 0)
+            stages.add(ctx.label("HRV noapte: ${s.rmssd.roundToInt()} ms\nPuls mediu: ${s.avgHr} bpm", 11f, C.sub), top = 8)
+        } else { donut.center = "–"; donut.minutes = emptyMap() }
         hrChart.values = s?.hrPerMinute?.map { if (it > 0) it.toFloat() else null } ?: emptyList()
         hrChart.labels = s?.let { listOf(clock(it.session.start)) + List(maxOf(0, it.hrPerMinute.size - 2)) { "" } + clock(it.session.end ?: 0) } ?: emptyList()
         hrvChart.values = s?.hrvPerEpoch?.map { if (it > 0) it.toFloat() else null } ?: emptyList()
@@ -312,13 +335,19 @@ class SleepScreen(ctx: Context) : Screen(ctx) {
             else -> "–"
         }
         tempLine.setTextColor(if (td == null) C.sub else if (td >= 0.5) C.red else if (td <= -0.5) C.strain else C.text)
-        tempChart.values = h.map { it.tempDev?.toFloat() }
-        tempChart.labels = h.map { dayLabel(it.dayStart) }
+        val t14 = h.takeLast(14)
+        tempChart.values = t14.map { it.tempDev?.toFloat() }
+        tempChart.labels = t14.map { dayLabel(it.dayStart) }
+        tempChart.scrub.tip = { i -> t14.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.tempDev?.let { "%+.1f °C".format(it) } ?: "fără date") } }
+        hrChart.scrub.tip = { i -> s?.let { r -> r.hrPerMinute.getOrNull(i)?.takeIf { it > 0 }?.let { "${clock(r.session.start + i * 60_000L)}\n$it bpm" } } }
+        hrvChart.scrub.tip = { i -> s?.let { r -> r.hrvPerEpoch.getOrNull(i)?.takeIf { it > 0 }?.let { "${clock(r.session.start + i * 300_000L)}\nHRV ${it.roundToInt()} ms" } } }
 
-        weekBars.values = h.map { d -> d.sleep?.asleepMin?.let { it / 60f } }
-        weekBars.colors = h.map { d -> val p = d.sleep?.performance ?: 0; if (p >= 85) C.sleep else if (p >= 70) C.light else C.alpha(C.light, 0.55f) }
+        val hb = h.takeLast(days)
+        weekBars.values = hb.map { d -> d.sleep?.asleepMin?.let { it / 60f } }
+        weekBars.colors = hb.map { d -> val p = d.sleep?.performance ?: 0; if (p >= 85) C.sleep else if (p >= 70) C.light else C.alpha(C.light, 0.55f) }
         weekBars.maxY = 11f
         weekBars.target = (s?.needMin ?: app.repo.prefs.sleepNeedMin) / 60f
-        weekBars.labels = h.map { dayLabel(it.dayStart) }
+        weekBars.labels = sparseLabels(hb.map { it.dayStart })
+        weekBars.scrub.tip = { i -> hb.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.sleep?.let { "${hm(it.asleepMin)} dormit · ${it.performance}%" } ?: "fără somn") } }
     }
 }

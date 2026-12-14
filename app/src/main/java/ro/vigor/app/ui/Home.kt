@@ -85,7 +85,7 @@ class HomeScreen(ctx: Context) : Screen(ctx) {
         })
     }
 
-    override fun onShow() = load()
+    override fun onShow() { recRing.replay(); sleepRing.replay(); strainRing.replay(); load() }
 
     private fun renderStatus() {
         pill.removeAllViews()
@@ -131,6 +131,7 @@ class HomeScreen(ctx: Context) : Screen(ctx) {
 
     private fun render(d: DaySummary, week: List<DaySummary>, need: Int) {
         val rec = d.recovery
+        app.todayRecovery.value = rec
         recRing.color = C.recovery(rec)
         recRing.fraction = (rec ?: 0) / 100f
         recRing.value = rec?.let { "$it%" } ?: "–"
@@ -193,6 +194,7 @@ class HomeScreen(ctx: Context) : Screen(ctx) {
         combo.bars = week.map { it.recovery }
         combo.line = week.map { it.hrv?.rmssd?.toFloat() }
         combo.labels = week.map { dayLabel(it.dayStart) }
+        combo.scrub.tip = { i -> week.getOrNull(i)?.let { w -> tipDate(w.dayStart) + "\n" + (w.recovery?.let { "Recuperare $it%" } ?: "fără recuperare") + (w.hrv?.let { " · HRV ${it.rmssd.roundToInt()}" } ?: "") } }
 
         // recomandare
         advice.removeAllViews()

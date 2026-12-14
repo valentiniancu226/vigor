@@ -64,6 +64,14 @@ class MainActivity : Activity() {
         }
         root.addView(nav)
         setContentView(root)
+        // fundal nuanțat discret după recuperarea de azi (verde / galben / roșu)
+        unsubTint = VigorApp.instance.todayRecovery.observe { rec ->
+            val tint = if (rec == null) C.bg else C.recovery(rec)
+            val top = blend(C.bg, tint, if (rec == null) 0f else 0.16f)
+            val mid = blend(C.bg, tint, if (rec == null) 0f else 0.05f)
+            root.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, mid, C.bg, C.bg))
+            window.statusBarColor = top
+        }
 
         show(savedInstanceState?.getInt("tab") ?: 0)
         requestPerms()
@@ -95,7 +103,14 @@ class MainActivity : Activity() {
         if (current >= 0) screens[current].onShow()
     }
 
+    private var unsubTint: (() -> Unit)? = null
+    private fun blend(a: Int, b: Int, t: Float): Int {
+        fun ch(x: Int, y: Int) = (x + (y - x) * t).toInt()
+        return android.graphics.Color.rgb(ch(android.graphics.Color.red(a), android.graphics.Color.red(b)), ch(android.graphics.Color.green(a), android.graphics.Color.green(b)), ch(android.graphics.Color.blue(a), android.graphics.Color.blue(b)))
+    }
+
     override fun onDestroy() {
+        unsubTint?.invoke()
         screens.forEach { it.onHide(); it.dispose() }
         super.onDestroy()
     }
