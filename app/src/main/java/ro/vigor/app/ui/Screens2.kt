@@ -392,5 +392,21 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         }, top = 10)
     }
 
-    override fun onShow() { renderStrap(); renderNight(); renderUpdate() }
+    private val errBox = ctx.label("", 11f, C.red)
+    private fun safe(name: String, f: () -> Unit) {
+        try { f() } catch (e: Throwable) {
+            errBox.visibility = android.view.View.VISIBLE
+            errBox.text = errBox.text.toString() + "Eroare la $name: " + android.util.Log.getStackTraceString(e).take(700) + "\n\n"
+            app.hr.log("Setări $name: $e")
+        }
+    }
+
+    override fun onShow() {
+        errBox.text = ""; errBox.visibility = android.view.View.GONE
+        if (errBox.parent == null) col.addView(errBox, 1)
+        safe("brățară") { renderStrap() }; safe("noapte") { renderNight() }; safe("actualizări") { renderUpdate() }
+        safe("profil") { renderProfile() }; safe("import") { renderImport() }
+        root.scrollTo(0, 0)
+        root.post { root.scrollTo(0, 0) }
+    }
 }

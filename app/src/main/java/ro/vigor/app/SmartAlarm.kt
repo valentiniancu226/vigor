@@ -33,7 +33,7 @@ class SmartAlarm(private val app: VigorApp) {
     fun rearm() {
         val p = app.repo.prefs
         val n = next()
-        if (n == null) { if (p.alarmArmedFor != 0L) app.hr.clearStrapAlarm(); p.alarmArmedFor = 0; return }
+        if (n == null) { if (p.alarmArmedFor != 0L && app.hr.canBuzz) { app.hr.clearStrapAlarm(); p.alarmArmedFor = 0 }; return }
         if (app.hr.canBuzz && p.alarmArmedFor != n) { app.hr.setStrapAlarm(n / 1000); p.alarmArmedFor = n }
     }
 

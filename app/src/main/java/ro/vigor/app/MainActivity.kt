@@ -55,6 +55,8 @@ class MainActivity : Activity() {
         }
 
         show(savedInstanceState?.getInt("tab")?.coerceIn(0, 1) ?: 0)
+        val crash = java.io.File(filesDir, "crash.txt")
+        if (crash.exists()) { val t = crash.readText(); crash.delete(); showError(t) }
         requestPerms()
         VigorApp.instance.hr.reconnectLast()
         VigorApp.instance.io.execute { try { Updater.check(this) } catch (_: Exception) {} }
@@ -68,11 +70,26 @@ class MainActivity : Activity() {
     private fun show(i: Int) {
         if (i == current) return
         if (current >= 0) screens[current].onHide()
+        val prev = current
         current = i
-        content.removeAllViews()
-        content.addView(screens[i].root)
-        screens[i].onShow()
+        try {
+            content.removeAllViews()
+            (screens[i].root.parent as? ViewGroup)?.removeView(screens[i].root)
+            content.addView(screens[i].root)
+            screens[i].onShow()
+        } catch (e: Throwable) {
+            showError(android.util.Log.getStackTraceString(e))
+            if (prev >= 0 && prev != i) { current = -1; content.removeAllViews(); show(prev) }
+        }
 
+    }
+
+    private fun showError(txt: String) {
+        android.app.AlertDialog.Builder(this).setTitle("A apărut o eroare")
+            .setMessage("Trimite-i lui Claude o captură cu textul de mai jos (sau apasă Copiază și lipește-l în chat).\n\n" + txt.take(1500))
+            .setPositiveButton("Copiază") { _, _ ->
+                getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Vigor eroare", txt))
+            }.setNegativeButton("Închide", null).show()
     }
 
     @Deprecated("Activity simplă, fără AndroidX")

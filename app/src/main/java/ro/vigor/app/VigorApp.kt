@@ -28,6 +28,12 @@ class VigorApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // dacă aplicația crapă, păstrăm eroarea ca s-o arătăm la următoarea pornire
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { th, e ->
+            try { java.io.File(filesDir, "crash.txt").writeText("Vigor ${Updater.currentName(this)}\n" + android.util.Log.getStackTraceString(e).take(6000)) } catch (_: Throwable) {}
+            prev?.uncaughtException(th, e)
+        }
         instance = this
         repo = Repository(this)
         hr = HeartRateManager(this, repo)
@@ -40,7 +46,7 @@ class VigorApp : Application() {
             repo.db.openSession(SessionType.MORNING)?.let { repo.db.endSession(it.id, minOf(System.currentTimeMillis(), it.start + MEASURE_MS)) }
         }
         main.postDelayed(autoSleep, 5_000)
-        alarm = SmartAlarm(this).also { it.start() }
+        alarm = SmartAlarm(this).also { repo.prefs.alarmOn = false; it.start() }
     }
 
     private val autoSleep = object : Runnable {

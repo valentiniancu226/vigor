@@ -177,6 +177,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val ageValue = ctx.label("–", 22f, C.green, BLACK)
     private val ageSub = ctx.label("", 12f, C.sub)
     private val ageDetail = ctx.vbox()
+    private val ageBar = MetricBar(ctx)
+    private val alarmBar = MetricBar(ctx)
+    private fun axLabel(t: String, g: Int = Gravity.START) = ctx.label(t, 10f, 0xFF5D6676.toInt()).apply { gravity = g }
+    private val ageAxL = axLabel("mai tânăr"); private val ageAxM = axLabel("", Gravity.CENTER); private val ageAxR = axLabel("mai bătrân", Gravity.END)
     private var ageOpen = false
     private val status = ctx.label("", 12f, C.sub)
     private val updateBanner = ctx.vbox()
@@ -191,7 +195,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             add(strapIcon, dp(34), dp(34))
             add(batteryIcon, dp(26), dp(26)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
             add(batteryPct.apply { setPadding(dp(4), 0, 0, 0) })
-            add(GearIcon(ctx).apply { setOnClickListener { openSettings() } }, dp(40), dp(40)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
+            add(GearIcon(ctx).apply { setOnClickListener { openSettings() } }, dp(44), dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
         })
         strapIcon.setOnClickListener {
             android.widget.Toast.makeText(ctx, when (app.hr.state.value) {
@@ -227,33 +231,19 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             add(pulseDetail)
         })
         rows.forEach { card.addView(divider()); card.addView(it.root) }
-        // --- alarma ---
-        card.addView(divider())
-        val alarmIcon = ctx.label("⏰", 17f).apply { gravity = Gravity.CENTER; background = rounded(C.card2, ctx.dp(12).toFloat()); setOnClickListener { alarmOpen = !alarmOpen; renderAlarm() } }
-        card.add(ctx.vbox {
-            setPadding(0, dp(12), 0, dp(12))
-            add(ctx.hbox {
-                add(alarmIcon, dp(36), dp(36))
-                add(ctx.vbox { setPadding(dp(10), 0, 0, 0); addView(ctx.label("Alarmă blândă", 14f, C.text, BOLD)); addView(alarmSub) }, 0, weight = 1f)
-                addView(alarmTime)
-                add(alarmSwitch.apply { setPadding(dp(8), 0, 0, 0) })
-            })
-            add(alarmDetail)
-        })
-        alarmSwitch.setOnCheckedChangeListener { _, on ->
-            if (on != app.repo.prefs.alarmOn) { app.repo.prefs.alarmOn = on; app.alarm.rearm(); renderAlarm() }
-            if (on && !app.hr.canBuzz) android.widget.Toast.makeText(ctx, "Alarma se trimite în brățară la următoarea conectare", android.widget.Toast.LENGTH_SHORT).show()
-        }
+        // alarma a fost scoasă la cererea utilizatorului
         // --- vârsta corpului ---
         card.addView(divider())
-        val ageIcon = ctx.label("🧬", 17f).apply { gravity = Gravity.CENTER; background = rounded(C.card2, ctx.dp(12).toFloat()); setOnClickListener { ageOpen = !ageOpen; renderAge() } }
+        val ageIcon = AgeOrbView(ctx).apply { setOnClickListener { ageOpen = !ageOpen; renderAge() } }
         card.add(ctx.vbox {
-            setPadding(0, dp(12), 0, dp(14))
+            setPadding(0, dp(12), 0, dp(12))
             add(ctx.hbox {
                 add(ageIcon, dp(36), dp(36))
                 add(ctx.vbox { setPadding(dp(10), 0, 0, 0); addView(ctx.label("Vârsta corpului", 14f, C.text, BOLD)); addView(ageSub) }, 0, weight = 1f)
                 addView(ageValue)
             })
+            add(ageBar, h = dp(26), top = 4)
+            add(ctx.hbox { add(ageAxL, 0, weight = 1f); add(ageAxM, 0, weight = 2f); add(ageAxR, 0, weight = 1f) })
             add(ageDetail)
         })
         col.addView(card)
@@ -277,7 +267,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 add(ctx.button("Actualizează", C.green) { ro.vigor.app.Updater.downloadAndInstall(ctx as android.app.Activity, a) }, top = 10)
             }, top = 10)
         })
-        renderAlarm()
     }
 
     private fun divider() = View(ctx).apply { setBackgroundColor(0xFF1E252F.toInt()); layoutParams = LinearLayout.LayoutParams(-1, 1) }
@@ -573,6 +562,13 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         if (alarmSwitch.isChecked != p.alarmOn) alarmSwitch.isChecked = p.alarmOn
         val from = p.alarmMin - p.alarmWindow
         alarmSub.text = if (p.alarmOn) "trezire între %02d:%02d și %02d:%02d · %s".format((from + 1440) % 1440 / 60, (from + 1440) % 60, p.alarmMin / 60, p.alarmMin % 60, daysText(p.alarmDays)) else "oprită"
+        // bara: 04:00 → 10:00, zona = fereastra blândă, punctul = ora alarmei
+        fun fr(m: Int) = ((m - 240).toFloat() / 360f).coerceIn(0f, 1f)
+        alarmBar.zone = if (p.alarmWindow > 0) fr(p.alarmMin - p.alarmWindow) to fr(p.alarmMin) else null
+        alarmBar.zoneColor = C.sleep
+        alarmBar.marker = fr(p.alarmMin)
+        alarmBar.markerColor = if (p.alarmOn) C.sleep else C.sub
+        alarmBar.refresh()
         alarmDetail.removeAllViews()
         if (!alarmOpen) return
         val box = ctx.vbox { background = rounded(C.card2, dp(14).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12)) }
@@ -622,9 +618,24 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             ageValue.setTextColor(if (diff <= 0) C.green else if (diff < 3) C.yellow else C.red)
             ageSub.text = (if (diff <= 0) "cu %.1f ani mai tânăr".format(-diff) else "cu %.1f ani peste vârstă".format(diff)) + " · ritm %.1f×".format(b.pace)
         }
+        // bara: vârsta reală ±12 ani; punctul = vârsta corpului, linia = vârsta din buletin
+        val real = app.repo.prefs.age
+        ageBar.three = true
+        ageBar.line = 0.5f
+        ageBar.marker = b?.let { ((it.age - real + 12) / 24.0).toFloat().coerceIn(0f, 1f) }
+        ageBar.markerColor = ageValue.currentTextColor
+        ageBar.refresh()
+        ageAxM.text = "linia = $real ani"
         ageDetail.removeAllViews()
         if (!ageOpen) return
         val box = ctx.vbox { background = rounded(C.card2, dp(14).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12)) }
+        box.add(AgeOrbView(ctx).apply {
+            big = b?.let { "%.1f".format(it.age) } ?: "–"
+            caption = "ANI · VÂRSTA CORPULUI"
+            val diff = b?.let { it.age - it.realAge }
+            sub = when { diff == null -> "se strâng date"; diff <= 0 -> "cu %.1f ani mai tânăr".format(-diff); else -> "cu %.1f ani peste vârstă".format(diff) }
+            subColor = if (diff == null) C.sub else if (diff <= 0) C.green else C.yellow
+        }, h = ctx.dp(260))
         if (b == null) {
             note(box, "Am nevoie de cel puțin 7 nopți cu brățara ca să estimez vârsta corpului. Setează-ți vârsta reală în Setări (acum: ${app.repo.prefs.age} ani).", 0)
         } else {

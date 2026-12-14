@@ -101,3 +101,58 @@ class GearIcon(ctx: Context) : View(ctx) {
         c.drawCircle(cx, cy, R * 0.22f, p)
     }
 }
+
+/**
+ * Sfera verde animată a „vârstei corpului”: un inel luminos cu particule care se rotesc lent și sclipesc.
+ * Varianta mică e iconița rândului; varianta mare (cu [big] = text) apare în detaliu.
+ */
+class AgeOrbView(ctx: Context) : View(ctx) {
+    var big: String? = null; set(v) { field = v; invalidate() }
+    var caption: String = ""
+    var sub: String = ""
+    var subColor = C.green
+    var color = C.green; set(v) { field = v; glow = null; invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rnd = java.util.Random(7)
+    private val n = 140
+    private val pr = FloatArray(n) { 0.42f + 0.58f * Math.sqrt(rnd.nextDouble()).toFloat() }
+    private val pa = FloatArray(n) { (rnd.nextDouble() * Math.PI * 2).toFloat() }
+    private val ps = FloatArray(n) { (0.6f + rnd.nextFloat() * 1.8f) }
+    private val sp = FloatArray(n) { (0.02f + rnd.nextFloat() * 0.06f) * if (rnd.nextBoolean()) 1 else -1 }
+    private val ph = FloatArray(n) { rnd.nextFloat() * 6.28f }
+    private var glow: android.graphics.RadialGradient? = null
+    private var glowR = 0f
+    private val t0 = System.currentTimeMillis()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val cx = w / 2; val cy = h / 2; val R = minOf(w, h) / 2
+        val t = (System.currentTimeMillis() - t0) / 1000f
+        if (glow == null || glowR != R) {
+            glowR = R
+            glow = android.graphics.RadialGradient(cx, cy, R, intArrayOf(C.alpha(C.bg, 0.0f), C.alpha(color, 0.05f), C.alpha(color, 0.55f), C.alpha(color, 0.25f), C.alpha(color, 0f)),
+                floatArrayOf(0f, 0.42f, 0.78f, 0.92f, 1f), Shader.TileMode.CLAMP)
+        }
+        p.style = Paint.Style.FILL
+        p.shader = glow; c.drawCircle(cx, cy, R, p); p.shader = null
+        // particule
+        val unit = R / 40f
+        for (i in 0 until n) {
+            val a = pa[i] + sp[i] * t
+            val r = pr[i] * R * 0.97f
+            val tw = 0.45f + 0.55f * ((kotlin.math.sin(t * 1.7f + ph[i]) + 1f) / 2f)
+            p.color = C.alpha(if (i % 5 == 0) 0xFFB8FFD6.toInt() else color, tw)
+            c.drawCircle(cx + r * cos(a.toDouble()).toFloat(), cy + r * sin(a.toDouble()).toFloat(), ps[i] * unit * (if (big != null) 0.6f else 1.1f), p)
+        }
+        big?.let { txt ->
+            p.color = C.text; p.textAlign = Paint.Align.CENTER
+            p.typeface = BLACK; p.textSize = R * 0.42f
+            c.drawText(txt, cx, cy + R * 0.08f, p)
+            p.typeface = BOLD; p.textSize = R * 0.1f; p.color = C.alpha(C.text, 0.85f); p.letterSpacing = 0.1f
+            c.drawText(caption, cx, cy + R * 0.26f, p)
+            p.letterSpacing = 0f; p.color = subColor; p.textSize = R * 0.11f
+            c.drawText(sub, cx, cy + R * 0.42f, p)
+        }
+        if (isShown) postInvalidateDelayed(if (big != null) 33L else 60L)
+    }
+}
