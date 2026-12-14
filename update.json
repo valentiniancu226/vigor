@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.8.apk",
-  "notes": "Se atașează direct la brățara rămasă conectată în Bluetooth; caută activ brățara dacă nu răspunde."
+  "versionCode": 10,
+  "versionName": "1.9",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.9.apk",
+  "notes": "Dacă brățara refuză conexiunea, aplicația reface singură asocierea (atingi brățara și accepți cererea)."
 }

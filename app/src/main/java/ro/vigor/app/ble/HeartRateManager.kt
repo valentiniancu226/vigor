@@ -186,6 +186,24 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
 
     private var generation = 0
     private var attempts = 0
+    private var fail133 = 0
+    private var lastRebond = 0L
+
+    private fun rebond(address: String) {
+        if (System.currentTimeMillis() - lastRebond < 3 * 60_000) {
+            log("brățara tot refuză; atinge-o de 2 ori (mod asociere) și apasă Conectează")
+            openGatt(address, autoConnect = true); return
+        }
+        lastRebond = System.currentTimeMillis()
+        stopHunt()
+        gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
+        gatt = null
+        log("brățara refuză cheia veche, refac asocierea. Atinge brățara de 2 ori și acceptă cererea de asociere")
+        val dev = btManager?.adapter?.getRemoteDevice(address) ?: return
+        val removed = try { dev.javaClass.getMethod("removeBond").invoke(dev) as Boolean } catch (_: Exception) { false }
+        log(if (removed) "asocierea veche ștearsă" else "nu am putut șterge asocierea veche (șterge-o din Bluetooth)")
+        main.postDelayed({ if (!userDisconnect) connect(address, repo.prefs.lastDeviceName) }, 2500)
+    }
 
     /** Închide orice conexiune veche (o brățară acceptă un singur client) și deschide una nouă. */
     private fun openGatt(address: String, autoConnect: Boolean, dev: BluetoothDevice? = null) {
@@ -219,7 +237,10 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             huntSeen = true
             log("brățara văzută (${result.device.address}, semnal ${result.rssi} dBm), mă conectez direct")
             if (state.value == ConnState.CONNECTED || userDisconnect) return
-            openGatt(result.device.address, autoConnect = false, dev = result.device)
+            gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
+            gatt = null
+            val d = result.device
+            main.postDelayed({ if (!userDisconnect && state.value != ConnState.CONNECTED) openGatt(d.address, autoConnect = false, dev = d) }, 800)
         }
         override fun onScanFailed(errorCode: Int) { log("scanare eșuată (cod $errorCode)") }
     }
@@ -437,7 +458,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 read(BATTERY_SERVICE, BATTERY_LEVEL)
             }
         }
-        enqueue { state.value = ConnState.CONNECTED; attempts = 0; main.removeCallbacks(watchdog); log("legătură gata"); false }
+        enqueue { state.value = ConnState.CONNECTED; attempts = 0; fail133 = 0; main.removeCallbacks(watchdog); log("legătură gata"); false }
         if (family == Family.WHOOP4) main.postDelayed({ startOffload() }, 4000)
         main.removeCallbacks(keepAlive)
         main.postDelayed(keepAlive, 20_000)
@@ -460,6 +481,14 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 state.value = ConnState.RECONNECTING
                 if (status == 133 || status == 8 || status == 62) refreshCache(g)
                 val addr = g.device.address
+                // brățara emite, dar refuză legătura de mai multe ori: și-a pierdut cheia de asociere.
+                // Refacem automat asocierea (exact pașii care merg manual: ștergere din Bluetooth + asociere nouă).
+                if (status == 133) fail133++ else fail133 = 0
+                if (fail133 >= 2 && isBonded(addr)) {
+                    fail133 = 0
+                    main.post { rebond(addr) }
+                    return
+                }
                 val gen = generation
                 // reconectare automată: întâi direct, apoi cu autoConnect (așteaptă până brățara e în raza de acțiune)
                 attempts++
