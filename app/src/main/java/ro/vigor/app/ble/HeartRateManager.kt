@@ -191,14 +191,14 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
 
     private fun rebond(address: String) {
         if (System.currentTimeMillis() - lastRebond < 3 * 60_000) {
-            log("brățara tot refuză; atinge-o de 2 ori (mod asociere) și apasă Conectează")
+            log("brățara tot refuză; bate de 2 ori pe ea până clipește ALBASTRU și apasă Conectează")
             openGatt(address, autoConnect = true); return
         }
         lastRebond = System.currentTimeMillis()
         stopHunt()
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
-        log("brățara refuză cheia veche, refac asocierea. Atinge brățara de 2 ori și acceptă cererea de asociere")
+        log("brățara refuză cheia veche, refac asocierea. Bate de 2 ori pe brățară până clipește ALBASTRU, apoi acceptă notificarea de asociere")
         val dev = btManager?.adapter?.getRemoteDevice(address) ?: return
         val removed = try { dev.javaClass.getMethod("removeBond").invoke(dev) as Boolean } catch (_: Exception) { false }
         log(if (removed) "asocierea veche ștearsă" else "nu am putut șterge asocierea veche (șterge-o din Bluetooth)")

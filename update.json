@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "1.10",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.10.apk",
-  "notes": "Căutare mai lungă a brățării și fără blocarea scanării de către Android."
+  "versionCode": 12,
+  "versionName": "1.11",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-1.11.apk",
+  "notes": "Mesaje mai clare la asociere (lumina albastră)."
 }
