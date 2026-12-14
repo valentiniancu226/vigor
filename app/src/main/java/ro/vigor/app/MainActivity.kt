@@ -97,6 +97,25 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private var onPicked: ((android.net.Uri) -> Unit)? = null
+
+    /** Deschide alegătorul de fișiere al sistemului (pentru importul din Noop / WHOOP). */
+    fun pickFile(cb: (android.net.Uri) -> Unit) {
+        onPicked = cb
+        val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE); type = "*/*"
+            putExtra(android.content.Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "text/csv", "text/comma-separated-values", "application/octet-stream", "text/plain"))
+        }
+        try { startActivityForResult(i, 77) } catch (_: Exception) { android.widget.Toast.makeText(this, "Nu am găsit alegătorul de fișiere", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    @Deprecated("API vechi, dar fără AndroidX e cel disponibil")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 77 && resultCode == RESULT_OK) data?.data?.let { u -> onPicked?.invoke(u) }
+        onPicked = null
+    }
+
     fun requestPerms() {
         val need = ArrayList<String>()
         need += Manifest.permission.ACCESS_FINE_LOCATION

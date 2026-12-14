@@ -492,9 +492,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             bars.labels = sparseLabels(hb.map { it.dayStart })
             bars.scrub.tip = { i -> hb.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.sleep?.let { "${hm(it.asleepMin)} dormit · ${it.performance}%" } ?: "fără somn") } }
         }
-        box.add(ctx.button("Șterge somnul ăsta (greșit)", C.red, filled = false) {
+        if (s.session.id > 0) box.add(ctx.button("Șterge somnul ăsta (greșit)", C.red, filled = false) {
             app.bg({ app.repo.db.deleteSession(s.session.id); app.repo.invalidate(); true }) { app.bump() }
         }, top = 10)
+        else note(box, "Noapte adusă din importul Noop/WHOOP. Fazele sunt așezate aproximativ, din totalurile pe faze.", 8)
     }
 
     private fun stressDetail(box: LinearLayout) {

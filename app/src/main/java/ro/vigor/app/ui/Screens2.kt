@@ -141,6 +141,8 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private val night = ctx.vbox()
     private val updBox = ctx.vbox()
     private val advanced = ctx.vbox()
+    private val impBox = ctx.vbox()
+    private var impStatus: String? = null
     private var advOpen = false
     private val diagText = ctx.label("", 11f, C.sub).apply { typeface = android.graphics.Typeface.MONOSPACE }
 
@@ -175,6 +177,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             addView(block(strap)); addView(divider())
             addView(block(profile)); addView(divider())
             addView(block(night)); addView(divider())
+            addView(block(impBox)); addView(divider())
             addView(block(updBox)); addView(divider())
             addView(block(advanced))
         })
@@ -189,7 +192,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         watch(app.hr.diag.observe { diagText.text = if (it.isEmpty()) "Nicio conexiune încă." else it.takeLast(12).joinToString("\n") })
         watch(ro.vigor.app.Updater.available.observe { renderUpdate() })
         watch(ro.vigor.app.Updater.status.observe { renderUpdate() })
-        renderProfile(); renderNight(); renderAdvanced()
+        renderProfile(); renderNight(); renderImport(); renderAdvanced()
     }
 
     // ---------------------------------------------------------------- brățara
@@ -324,6 +327,40 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
                 }
             }, top = 12)
         }
+    }
+
+    // ---------------------------------------------------------------- import Noop / WHOOP
+    private fun renderImport() {
+        impBox.removeAllViews()
+        val n = app.repo.importedCount
+        impBox.addView(section("📥", "Date din Noop sau WHOOP",
+            impStatus ?: if (n > 0) "$n zile importate · apar în grafice" else "adu-ți istoricul vechi în Vigor",
+            if (n > 0) ctx.pill("$n zile", C.hrv) else null))
+        impBox.add(ctx.label("În Noop: Setări → Backup & restore → Export CSV. Merge și arhiva de export primită de la WHOOP. Apoi alege aici fișierul .zip.", 12f, C.sub), top = 8)
+        impBox.add(ctx.button("Alege fișierul exportat", C.hrv, filled = n == 0) {
+            (ctx as? ro.vigor.app.MainActivity)?.pickFile { uri ->
+                impStatus = "citesc fișierul…"; renderImport()
+                app.bg({
+                    try {
+                        val days = ctx.contentResolver.openInputStream(uri)?.use { ro.vigor.app.data.NoopImport.read(it) } ?: emptyList()
+                        if (days.isNotEmpty()) app.repo.importDays(days)
+                        days
+                    } catch (e: Exception) { null }
+                }) { days ->
+                    impStatus = null
+                    val msg = when {
+                        days == null -> "Fișierul nu a putut fi citit. Alege arhiva .zip exportată."
+                        days.isEmpty() -> "N-am găsit zile în fișier. Alege arhiva .zip din „Export CSV”."
+                        else -> {
+                            val f = java.text.SimpleDateFormat("d MMM yyyy", RO)
+                            "Am adus ${days.size} zile (${f.format(java.util.Date(days.first().day))} – ${f.format(java.util.Date(days.last().day))})."
+                        }
+                    }
+                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    renderImport(); app.bump()
+                }
+            }
+        }, top = 12)
     }
 
     // ---------------------------------------------------------------- avansat

@@ -17,6 +17,40 @@ class Repository(context: Context) {
     private val sleepCache = ConcurrentHashMap<Long, SleepResult>()
     private val hrvCache = ConcurrentHashMap<Long, HrvReading?>()
 
+    @Volatile private var importedCache: Map<Long, ImportedDay>? = null
+    fun imported(): Map<Long, ImportedDay> = importedCache ?: db.allImported().also { importedCache = it }
+    val importedCount get() = imported().size
+
+    fun importDays(days: List<ImportedDay>) { db.saveImported(days); importedCache = null; invalidate() }
+
+    /** Somn reconstruit din minutele pe faze ale exportului (fără puls pe minut). */
+    private fun importedSleep(d: ImportedDay, needMin: Int): SleepResult? {
+        val onset = d.onset; val wake = d.wake
+        val deep = d.deep ?: 0; val rem = d.rem ?: 0; val light = d.light ?: 0; val awake = d.awake ?: 0
+        val staged = deep + rem + light + awake
+        val inBed = d.inBed ?: if (onset != null && wake != null) ((wake - onset) / 60_000).toInt() else maxOf(staged, d.asleep ?: 0)
+        if (inBed < 60) return null
+        val start = onset ?: (wake?.let { it - inBed * 60_000L } ?: (d.day + 7 * 3600_000L - inBed * 60_000L))
+        val end = wake ?: (start + inBed * 60_000L)
+        val epochs = inBed / 5
+        val hyp = ArrayList<Stage>(epochs)
+        if (staged > 0) {
+            val cyclesN = maxOf(1, Math.round(inBed / 90.0).toInt())
+            val per = listOf(Stage.LIGHT to light / 2.0, Stage.DEEP to deep.toDouble(), Stage.LIGHT to light / 2.0, Stage.REM to rem.toDouble(), Stage.AWAKE to awake.toDouble())
+            for (c in 0 until cyclesN) for ((st, m) in per) repeat(Math.round(m / cyclesN / 5).toInt()) { hyp.add(st) }
+            while (hyp.size < epochs) hyp.add(Stage.LIGHT)
+            while (hyp.size > epochs) hyp.removeAt(hyp.size - 1)
+        } else repeat(epochs) { hyp.add(Stage.LIGHT) }
+        val asleep = d.asleep ?: (inBed - awake)
+        return SleepResult(
+            session = Session(-d.day, SessionType.SLEEP, start, end),
+            durationMin = epochs * 5, needMin = needMin,
+            performance = if (needMin > 0) (asleep * 100 / needMin).coerceIn(0, 100) else 0,
+            restingHr = d.rhr ?: 0, avgHr = d.rhr ?: 0, rmssd = d.hrv ?: 0.0, sdnn = 0.0,
+            hypnogram = hyp, hrPerMinute = emptyList(), hrvPerEpoch = emptyList(),
+        )
+    }
+
     fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear(); respCache.clear(); respNone.clear() }
 
     fun sleepNeedFor(prevStrain: Double): Int = prefs.sleepNeedMin + (prevStrain * 3).roundToInt()
@@ -48,12 +82,14 @@ class Repository(context: Context) {
         val need = if (withBaseline) sleepNeedFor(dayStrain(dayStart - DAY)) else prefs.sleepNeedMin
         val sleepSession = db.sessionsEndingBetween(SessionType.SLEEP, dayStart, dayEnd)
             .maxByOrNull { (it.end ?: 0) - it.start }
-        val sleep = sleepSession?.let { analyzeSleep(it, need) }
+        val imp = imported()[dayStart]
+        val sleep = sleepSession?.let { analyzeSleep(it, need) } ?: imp?.let { importedSleep(it, need) }
         val morning = db.sessionsEndingBetween(SessionType.MORNING, dayStart, dayEnd).lastOrNull()?.let { morningHrv(it) }
 
         val hrv: HrvReading? = when {
-            sleep != null && sleep.rmssd > 0 -> HrvReading(sleep.rmssd, sleep.restingHr, sleep.sdnn, SessionType.SLEEP)
+            sleep != null && sleep.rmssd > 0 -> HrvReading(sleep.rmssd, if (sleep.restingHr > 0) sleep.restingHr else imp?.rhr ?: 0, sleep.sdnn, SessionType.SLEEP)
             morning != null -> morning
+            imp?.hrv != null -> HrvReading(imp.hrv, imp.rhr ?: 0, 0.0, SessionType.SLEEP)
             else -> null
         }
 
@@ -66,7 +102,8 @@ class Repository(context: Context) {
                 baseRhr = prev.map { it.restingHr.toDouble() }.average()
             }
         }
-        val recovery = hrv?.let { Metrics.recovery(it, sleep, baseHrv, baseRhr) }
+        val nativeDay = sleepSession != null || morning != null
+        val recovery = if (!nativeDay && imp?.recovery != null) imp.recovery else hrv?.let { Metrics.recovery(it, sleep, baseHrv, baseRhr) }
 
         val tempRaw = sleepSession?.let { nightTemp(it) }
         var tempDev: Double? = null
@@ -86,11 +123,11 @@ class Repository(context: Context) {
             baselineHrv = baseHrv,
             baselineRhr = baseRhr,
             recovery = recovery,
-            strain = if (withBaseline) dayStrain(dayStart) else 0.0,
+            strain = (if (withBaseline) dayStrain(dayStart) else 0.0).let { st -> if (st < 0.1 && imp?.strain != null) imp.strain else st },
             avgHr = if (dayHr.isNotEmpty()) dayHr.map { it.bpm }.average().toInt() else null,
             maxHr = dayHr.maxOfOrNull { it.bpm },
             tempRaw = tempRaw,
-            tempDev = tempDev,
+            tempDev = tempDev ?: imp?.tempDev,
         )
     }
 
@@ -133,6 +170,7 @@ class Repository(context: Context) {
     private val respNone = HashSet<Long>()
 
     fun respFor(s: Session): Double? {
+        if (s.id < 0) return imported()[-s.id]?.resp
         val end = s.end ?: return null
         respCache[s.id]?.let { return it }
         if (s.id in respNone) return null
@@ -196,7 +234,7 @@ class Repository(context: Context) {
         return true
     }
 
-    fun clearAll() { db.clearAll(); invalidate(); strainCache.clear() }
+    fun clearAll() { db.clearAll(); importedCache = null; invalidate(); strainCache.clear() }
 
     /** Generează 14 zile de date demonstrative (somn, RR, puls zilnic, un antrenament la două zile). */
     fun generateDemo() {

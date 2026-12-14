@@ -17,7 +17,7 @@ enum class SessionType { SLEEP, MORNING, WORKOUT }
 data class Session(val id: Long, val type: SessionType, val start: Long, val end: Long?)
 
 /** Stocare locală simplă în SQLite: puls, intervale RR și sesiuni (somn / măsurare dimineață / antrenament). */
-class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 3) {
+class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE hr(ts INTEGER NOT NULL, bpm INTEGER NOT NULL)")
@@ -27,6 +27,43 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 3) {
         db.execSQL("CREATE TABLE session(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, start INTEGER NOT NULL, end_ts INTEGER)")
         createTemp(db)
         createEnv(db)
+        createImported(db)
+    }
+
+    private val impCols = listOf("rhr", "hrv", "recovery", "strain", "temp", "resp", "onset", "wake", "asleep", "inbed", "light", "deep", "rem", "awake", "eff")
+
+    private fun createImported(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS imported(day INTEGER PRIMARY KEY, " + impCols.joinToString(", ") { "$it REAL" } + ")")
+    }
+
+    /** Salvează zilele aduse din exportul Noop/WHOOP (înlocuiește zilele cu aceeași dată). */
+    fun saveImported(days: List<ImportedDay>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val st = db.compileStatement("INSERT OR REPLACE INTO imported(day, " + impCols.joinToString(",") + ") VALUES(?" + ",?".repeat(impCols.size) + ")")
+            for (d in days) {
+                st.clearBindings()
+                st.bindLong(1, d.day)
+                val v = listOf<Number?>(d.rhr, d.hrv, d.recovery, d.strain, d.tempDev, d.resp, d.onset, d.wake, d.asleep, d.inBed, d.light, d.deep, d.rem, d.awake, d.eff)
+                v.forEachIndexed { i, x -> if (x == null) st.bindNull(i + 2) else if (x is Long) st.bindLong(i + 2, x) else st.bindDouble(i + 2, x.toDouble()) }
+                st.executeInsert()
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun allImported(): Map<Long, ImportedDay> {
+        val out = HashMap<Long, ImportedDay>()
+        readableDatabase.rawQuery("SELECT day, " + impCols.joinToString(",") + " FROM imported", null).use { c ->
+            while (c.moveToNext()) {
+                fun d(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
+                fun n(i: Int) = d(i)?.toInt()
+                fun l(i: Int) = if (c.isNull(i)) null else c.getLong(i)
+                out[c.getLong(0)] = ImportedDay(c.getLong(0), n(1), d(2), n(3), d(4), d(5), d(6), l(7), l(8), n(9), n(10), n(11), n(12), n(13), n(14), n(15))
+            }
+        }
+        return out
     }
 
     private fun createEnv(db: SQLiteDatabase) {
@@ -41,6 +78,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 3) {
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createTemp(db)
         if (oldVersion < 3) createEnv(db)
+        if (oldVersion < 4) createImported(db)
     }
 
     /** Importă înregistrări descărcate din brățară; sare peste secundele deja înregistrate live. */
@@ -227,6 +265,6 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 3) {
 
     fun clearAll() {
         val db = writableDatabase
-        db.execSQL("DELETE FROM hr"); db.execSQL("DELETE FROM rr"); db.execSQL("DELETE FROM session"); db.execSQL("DELETE FROM temp"); db.execSQL("DELETE FROM env")
+        db.execSQL("DELETE FROM hr"); db.execSQL("DELETE FROM rr"); db.execSQL("DELETE FROM session"); db.execSQL("DELETE FROM temp"); db.execSQL("DELETE FROM env"); db.execSQL("DELETE FROM imported")
     }
 }
