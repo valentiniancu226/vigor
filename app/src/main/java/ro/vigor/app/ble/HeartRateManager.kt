@@ -218,6 +218,14 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         ctx.stopService(Intent(ctx, HrService::class.java))
     }
 
+    /** Înainte de actualizare: oprește transmisia live și închide conexiunea, dar păstrează brățara aleasă. */
+    fun closeForUpdate() {
+        if (family != Family.GENERIC && state.value == ConnState.CONNECTED) {
+            try { whoopCmd(WhoopProtocol.CMD_TOGGLE_REALTIME_HR, byteArrayOf(0)) } catch (_: Exception) {}
+        }
+        main.postDelayed({ disconnect() }, 800)
+    }
+
     fun forget() {
         disconnect()
         repo.prefs.lastDeviceAddress = null; repo.prefs.lastDeviceName = null; deviceName.value = null

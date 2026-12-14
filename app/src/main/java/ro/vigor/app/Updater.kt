@@ -81,6 +81,9 @@ object Updater {
                     }
                 }
                 status.value = "Se instalează…"
+                // închidem curat conexiunea cu brățara, ca să nu rămână „agățată” cât se înlocuiește aplicația
+                android.os.Handler(android.os.Looper.getMainLooper()).post { app.hr.closeForUpdate() }
+                Thread.sleep(1500)
                 val installer = activity.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(activity.packageName)
