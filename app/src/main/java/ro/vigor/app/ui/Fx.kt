@@ -25,6 +25,10 @@ import kotlin.math.exp
 class PulseMonitorView(ctx: Context) : View(ctx) {
     var bpm = 0; set(v) { field = v; if (v > 0) ensureRunning() }
     var color = C.heart
+    /** false = fără inimă în stânga (doar unda) */
+    var showHeart = true
+    /** apelat la fiecare cadru cu intensitatea bătăii (0..1), ca alte iconițe să pulseze în ritm */
+    var onBeat: ((Float) -> Unit)? = null
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val heart = Path()
@@ -54,7 +58,7 @@ class PulseMonitorView(ctx: Context) : View(ctx) {
         lastFrame = now
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f) return
-        val heartArea = h            // inima ocupă un pătrat în stânga
+        val heartArea = if (showHeart) h else 0f   // inima ocupă un pătrat în stânga
         val waveLeft = heartArea + dp(8)
         val waveW = w - waveLeft
 
@@ -98,6 +102,8 @@ class PulseMonitorView(ctx: Context) : View(ctx) {
 
         // inima: se mărește la fiecare bătaie
         val beat = if (bpm > 0) pulseShape(phase) else 0f
+        onBeat?.invoke(beat)
+        if (!showHeart) { if (running && bpm > 0) postInvalidateOnAnimation() else running = false; return }
         val scale = 0.78f + 0.16f * beat
         val cx = heartArea / 2; val cy = h / 2
         val s = heartArea * 0.42f * scale

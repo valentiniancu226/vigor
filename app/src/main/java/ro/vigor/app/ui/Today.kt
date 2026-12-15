@@ -89,10 +89,14 @@ class MetricRow(private val ctx: Context, icon: String, name: String, private va
     private val axR = ctx.label("", 10f, 0xFF5D6676.toInt()).apply { gravity = Gravity.END }
     private val detail = ctx.vbox()
     private val chev = ctx.label("⌄", 15f, C.sub, BOLD)
-    private val iconView = ctx.label(icon, 17f).apply {
-        gravity = Gravity.CENTER
+    private val emoji = ctx.label(icon, 17f).apply { gravity = Gravity.CENTER }
+    private val iconView = android.widget.FrameLayout(ctx).apply {
         background = rounded(C.card2, ctx.dp(12).toFloat())
+        addView(emoji, android.widget.FrameLayout.LayoutParams(-1, -1))
+        IconAnim.start(emoji, IconAnim.forEmoji(icon))
     }
+    /** apelat când rândul se deschide (ca să le închidem pe celelalte) */
+    var onOpened: (() -> Unit)? = null
     var open = false; private set
     val root: LinearLayout
 
@@ -120,6 +124,7 @@ class MetricRow(private val ctx: Context, icon: String, name: String, private va
     fun axis(l: String, m: String, r: String) { axL.text = l; axM.text = m; axR.text = r }
 
     fun setOpen(o: Boolean) {
+        if (o && !open) onOpened?.invoke()
         open = o
         chev.text = if (o) "⌃" else "⌄"
         iconView.background = rounded(if (o) C.alpha(C.green, 0.25f) else C.card2, ctx.dp(12).toFloat())
@@ -177,14 +182,22 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     // rândul de puls de sus
     private val liveBpm = ctx.label("–", 26f, C.text, BLACK)
     private val liveSub = ctx.label("", 12f, C.sub)
-    private val miniMonitor = PulseMonitorView(ctx)
+    private val miniMonitor = PulseMonitorView(ctx).apply {
+        showHeart = false
+        // inima din stânga bate în ritmul pulsului tău
+        onBeat = { b -> val sc = 0.9f + 0.32f * b.coerceIn(0f, 1f); heartGlyph.scaleX = sc; heartGlyph.scaleY = sc }
+    }
     private val strapIcon = StrapIcon(ctx)
     private val batteryIcon = BatteryIcon(ctx)
     private val batteryPct = ctx.label("", 13f, C.text, BOLD)
     private val pulseDetail = ctx.vbox()
     private var pulseOpen = false
     private val pulseChev = ctx.label("⌄", 15f, C.sub, BOLD)
-    private val heartIcon = ctx.label("♥", 20f, C.heart).apply { gravity = Gravity.CENTER; background = rounded(C.card2, ctx.dp(12).toFloat()) }
+    private val heartGlyph = ctx.label("♥", 20f, C.heart).apply { gravity = Gravity.CENTER }
+    private val heartIcon = android.widget.FrameLayout(ctx).apply {
+        background = rounded(C.card2, ctx.dp(12).toFloat())
+        addView(heartGlyph, android.widget.FrameLayout.LayoutParams(-1, -1))
+    }
     private val bigMonitor = PulseMonitorView(ctx)
     private val liveChart = LineChartView(ctx).apply { color = C.heart }
 
@@ -219,10 +232,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 addView(ctx.label("Azi", 30f, C.text, BLACK))
             }, 0, weight = 1f)
             // pictograma de conexiune + bateria + rotița colorată, în dreapta sus
-            add(strapIcon, dp(34), dp(34))
+            add(strapIcon.also { IconAnim.start(it, "breathe") }, dp(34), dp(34))
             add(batteryIcon, dp(26), dp(26)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
             add(batteryPct.apply { setPadding(dp(4), 0, 0, 0) })
-            add(GearIcon(ctx).apply { setOnClickListener { openSettings() } }, dp(44), dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
+            add(GearIcon(ctx).apply { setOnClickListener { openSettings() }; IconAnim.start(this, "spin") }, dp(44), dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
         })
         strapIcon.setOnClickListener {
             android.widget.Toast.makeText(ctx, when (app.hr.state.value) {
@@ -240,7 +253,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             setPadding(dp(14), dp(4), dp(14), dp(4))
         }
         // --- pulsul de sus ---
-        val toggle = View.OnClickListener { pulseOpen = !pulseOpen; renderPulseDetail() }
+        rows.forEach { r -> r.onOpened = { closeOthers(r) } }
+        val toggle = View.OnClickListener { pulseOpen = !pulseOpen; if (pulseOpen) closeOthers("pulse"); renderPulseDetail() }
         heartIcon.setOnClickListener(toggle); pulseChev.setOnClickListener(toggle)
         pulseChev.setPadding(ctx.dp(10), ctx.dp(6), 0, ctx.dp(6))
         card.add(ctx.vbox {
@@ -261,7 +275,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         // alarma a fost scoasă la cererea utilizatorului
         // --- vârsta corpului ---
         card.addView(divider())
-        val ageIcon = AgeOrbView(ctx).apply { setOnClickListener { ageOpen = !ageOpen; renderAge() } }
+        val ageIcon = AgeOrbView(ctx).apply { setOnClickListener { ageOpen = !ageOpen; if (ageOpen) closeOthers("age"); renderAge() } }
         card.add(ctx.vbox {
             setPadding(0, dp(12), 0, dp(12))
             add(ctx.hbox {
@@ -295,6 +309,13 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 add(ctx.button("Actualizează", C.green) { ro.vigor.app.Updater.downloadAndInstall(ctx as android.app.Activity, a) }, top = 10)
             }, top = 10)
         })
+    }
+
+    /** Un singur rând deschis odată: închide tot în afară de [keep]. */
+    private fun closeOthers(keep: Any) {
+        rows.forEach { if (it !== keep && it.open) it.setOpen(false) }
+        if (keep != "pulse" && pulseOpen) { pulseOpen = false; renderPulseDetail() }
+        if (keep != "age" && ageOpen) { ageOpen = false; renderAge() }
     }
 
     private fun divider() = View(ctx).apply { setBackgroundColor(0xFF1E252F.toInt()); layoutParams = LinearLayout.LayoutParams(-1, 1) }
@@ -341,24 +362,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         if (!pulseOpen) return
         val box = ctx.vbox { background = rounded(C.card2, dp(14).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12)) }
         (liveChart.parent as? LinearLayout)?.removeView(liveChart)
-        // cifrele ultimelor 10 minute (se actualizează live)
-        box.add(ctx.hbox {
-            fun tile(v: TextView, l: String) = ctx.vbox(Gravity.CENTER_HORIZONTAL) {
-                background = rounded(C.card, dp(12).toFloat()); setPadding(0, dp(10), 0, dp(10))
-                (v.parent as? LinearLayout)?.removeView(v)
-                addView(v.apply { gravity = Gravity.CENTER })
-                addView(ctx.label(l, 10f, C.sub).apply { gravity = Gravity.CENTER })
-            }
-            val items = listOf(tNow to "acum", tMin to "minim 10 min", tMax to "maxim 10 min", tAvg to "medie 10 min")
-            items.forEachIndexed { i, (v, l) ->
-                add(tile(v, l), 0, weight = 1f)
-                if (i < items.size - 1) addView(View(ctx), LinearLayout.LayoutParams(dp(6), 1))
-            }
-        })
-        (zoneNote.parent as? LinearLayout)?.removeView(zoneNote)
-        box.add(zoneNote, top = 8)
+        box.add(ctx.label("Ultimele 10 minute · atinge graficul", 12f, C.sub, BOLD))
         updateTiles()
-        box.add(ctx.label("Ultimele 10 minute · atinge graficul", 12f, C.sub, BOLD), top = 12)
         liveChart.yAxis = true; liveChart.unit = "bpm"
         box.add(liveChart, h = ctx.dp(140), top = 6)
         val rhr = LineChartView(ctx).apply { color = C.heart; dots = rhrDays in 1..30; yAxis = true; unit = "bpm" }

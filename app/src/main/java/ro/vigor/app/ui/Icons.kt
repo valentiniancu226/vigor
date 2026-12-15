@@ -156,3 +156,40 @@ class AgeOrbView(ctx: Context) : View(ctx) {
         if (isShown) postInvalidateDelayed(if (big != null) 33L else 60L)
     }
 }
+
+/** Animații mici, continue, pentru iconițe (pornesc singure și se opresc când iconița nu mai e pe ecran). */
+object IconAnim {
+    fun forEmoji(e: String) = when (e) {
+        "💚" -> "pulse"; "🌙" -> "sway"; "🧠" -> "breathe"; "⚡" -> "flicker"; "🔋" -> "charge"; "🏃" -> "bob"; else -> "breathe"
+    }
+
+    fun start(v: View, kind: String) {
+        val list = ArrayList<android.animation.Animator>()
+        fun loop(prop: String, vararg vals: Float, ms: Long, delay: Long = 0) {
+            list += android.animation.ObjectAnimator.ofFloat(v, prop, *vals).apply {
+                duration = ms; repeatCount = android.animation.ValueAnimator.INFINITE
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                startDelay = delay
+            }
+        }
+        val d = v.resources.displayMetrics.density
+        when (kind) {
+            "pulse" -> { loop("scaleX", 1f, 1.14f, ms = 520); loop("scaleY", 1f, 1.14f, ms = 520) }
+            "sway" -> loop("rotation", -9f, 9f, ms = 2200)
+            "breathe" -> { loop("scaleX", 0.94f, 1.07f, ms = 1800); loop("scaleY", 0.94f, 1.07f, ms = 1800) }
+            "flicker" -> { loop("alpha", 1f, 0.5f, ms = 650); loop("rotation", -4f, 4f, ms = 1300) }
+            "charge" -> loop("translationY", 1.5f * d, -1.5f * d, ms = 900)
+            "bob" -> { loop("translationY", 1.5f * d, -2.5f * d, ms = 380); loop("rotation", -5f, 5f, ms = 760) }
+            "spin" -> list += android.animation.ObjectAnimator.ofFloat(v, "rotation", 0f, 360f).apply {
+                duration = 14_000; repeatCount = android.animation.ValueAnimator.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
+            }
+        }
+        v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(x: View) { list.forEach { if (!it.isStarted) it.start() } }
+            override fun onViewDetachedFromWindow(x: View) { list.forEach { it.cancel() } }
+        })
+        if (v.isAttachedToWindow) list.forEach { it.start() }
+    }
+}
