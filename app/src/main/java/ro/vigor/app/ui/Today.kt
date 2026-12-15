@@ -199,6 +199,29 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     }
     private val bigMonitor = PulseMonitorView(ctx)
     private val liveChart = LineChartView(ctx).apply { color = C.heart }
+    private val explorerTitle = ctx.label("Ultimele 10 minute", 12f, C.sub, BOLD)
+    private val explorerStats = ctx.label("", 12f, C.text, BOLD)
+    private val explorer = HrExplorerView(ctx).apply {
+        loader = { from, to, b -> app.repo.db.hrBuckets(from, to, b) }
+        app.bg({ app.repo.db.firstHrTs() ?: 0L }) { earliest = it }
+        onWindow = { st, en, isLive, mn, av, mx ->
+            explorerTitle.text = windowTitle(st, en, isLive)
+            explorerStats.text = if (av == null) "" else "$mn · $av · $mx bpm"
+        }
+    }
+    private fun windowTitle(st: Long, en: Long, isLive: Boolean): String {
+        val span = en - st
+        val len = when {
+            span < 90 * 60_000L -> "${(span / 60_000L).coerceAtLeast(1)} min"
+            span < 36 * 3_600_000L -> "${((span + 1_800_000L) / 3_600_000L)} h"
+            else -> "${((span + 43_200_000L) / 86_400_000L)} zile"
+        }
+        if (isLive) return "Ultimele $len"
+        val sameDay = java.text.SimpleDateFormat("yyyyMMdd", RO).let { it.format(java.util.Date(st)) == it.format(java.util.Date(en)) }
+        val f = java.text.SimpleDateFormat(if (span >= 86_400_000L) "d MMM" else "d MMM HH:mm", RO)
+        val f2 = java.text.SimpleDateFormat(if (span >= 86_400_000L) "d MMM" else if (sameDay) "HH:mm" else "d MMM HH:mm", RO)
+        return f.format(java.util.Date(st)) + " – " + f2.format(java.util.Date(en))
+    }
 
     private val rHrv = MetricRow(ctx, "💚", "HRV") { hrvDetail(it) }
     private val rSleep = MetricRow(ctx, "🌙", "Somn") { sleepDetail(it) }
@@ -295,7 +318,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         watch(app.hr.recent.observe { r ->
             liveChart.values = r.map { it.second.toFloat() }
             liveChart.scrub.tip = { i -> r.getOrNull(i)?.let { "${clock(it.first)}\n${it.second} bpm" } }
-            if (pulseOpen) updateTiles()
+            if (pulseOpen) { updateTiles(); explorer.tick() }
         })
         watch(app.hr.lastSync.observe { renderStatus() })
         watch(app.hr.syncStatus.observe { renderStatus() })
@@ -360,11 +383,16 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         pulseDetail.removeAllViews()
         if (!pulseOpen) return
         val box = ctx.vbox { background = rounded(C.card2, dp(14).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12)) }
-        (liveChart.parent as? LinearLayout)?.removeView(liveChart)
-        box.add(ctx.label("Ultimele 10 minute · atinge graficul", 12f, C.sub, BOLD))
-        updateTiles()
-        liveChart.yAxis = true; liveChart.unit = "bpm"
-        box.add(liveChart, h = ctx.dp(140), top = 6)
+        (explorer.parent as? LinearLayout)?.removeView(explorer)
+        (explorerTitle.parent as? LinearLayout)?.removeView(explorerTitle)
+        (explorerStats.parent as? LinearLayout)?.removeView(explorerStats)
+        box.add(ctx.hbox {
+            add(explorerTitle, 0, weight = 1f)
+            add(explorerStats)
+        })
+        box.add(explorer, h = ctx.dp(170), top = 6)
+        box.add(ctx.label("Trage stânga-dreapta ca să mergi în trecut, strânge sau depărtează cu două degete pentru zoom. După 5 secunde revine singur la acum.", 11f, C.sub), top = 4)
+        explorer.tick()
         val rhr = LineChartView(ctx).apply { color = C.heart; dots = rhrDays in 1..30; yAxis = true; unit = "bpm" }
         box.add(ctx.label("Puls în repaus", 12f, C.sub, BOLD), top = 12)
         box.add(ctx.segmented(RANGES.map { it.first }, RANGES.indexOfFirst { it.second == rhrDays }, C.heart) { i -> rhrDays = RANGES[i].second; renderPulseDetail() }, top = 6)

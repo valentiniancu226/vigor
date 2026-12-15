@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 data class HrSample(val ts: Long, val bpm: Int)
+data class HrBucket(val ts: Long, val min: Int, val avg: Float, val max: Int)
 data class RrSample(val ts: Long, val ms: Int)
 /** O secundă din memoria brățării: gravitație (g), contact cu pielea, lumină brută. */
 data class EnvSample(val ts: Long, val gx: Float, val gy: Float, val gz: Float, val contact: Int, val light: Int)
@@ -210,6 +211,19 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 4) {
         ).use { c -> while (c.moveToNext()) out.add(HrSample(c.getLong(0), c.getInt(1))) }
         return out
     }
+
+    /** Puls grupat pe găleți de [bucket] ms: (început găleată, min, medie, max). */
+    fun hrBuckets(from: Long, to: Long, bucket: Long): List<HrBucket> {
+        val b = bucket.coerceAtLeast(1000L)
+        val out = ArrayList<HrBucket>()
+        readableDatabase.rawQuery(
+            "SELECT (ts/$b)*$b AS k, MIN(bpm), AVG(bpm), MAX(bpm) FROM hr WHERE ts>=? AND ts<? AND bpm>0 GROUP BY k ORDER BY k",
+            arrayOf(from.toString(), to.toString())
+        ).use { c -> while (c.moveToNext()) out.add(HrBucket(c.getLong(0), c.getInt(1), c.getFloat(2), c.getInt(3))) }
+        return out
+    }
+
+    fun firstHrTs(): Long? = readableDatabase.rawQuery("SELECT MIN(ts) FROM hr", null).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
 
     fun rrBetween(from: Long, to: Long): List<RrSample> {
         val out = ArrayList<RrSample>()
