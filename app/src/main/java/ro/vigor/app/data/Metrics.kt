@@ -155,11 +155,13 @@ object Metrics {
         val hvMean = if (lnHrv.isNotEmpty()) lnHrv.average() else 0.0
         val hvStd = if (lnHrv.size > 2) sqrt(lnHrv.sumOf { (it - hvMean) * (it - hvMean) } / lnHrv.size).coerceAtLeast(0.05) else 1.0
 
+        val zHrA = DoubleArray(n); val zSdA = DoubleArray(n); val zHvA = DoubleArray(n); val hasHv = BooleanArray(n)
         val raw = MutableList(n) { i ->
             if (hr[i].isNaN()) return@MutableList Stage.LIGHT
             val zHr = (hr[i] - hrMean) / hrStd
-            val zSd = (hrSd[i] - sdMean) / sdStd
+            val zSd = if (hrSd[i].isNaN()) 0.0 else (hrSd[i] - sdMean) / sdStd
             val zHv = if (hrv[i] > 0) (ln(hrv[i]) - hvMean) / hvStd else 0.0
+            zHrA[i] = zHr; zSdA[i] = zSd; zHvA[i] = zHv; hasHv[i] = hrv[i] > 0
             val minutesIn = i * 5
             when {
                 zHr > 1.6 || (zHr > 1.0 && zSd > 1.2) -> Stage.AWAKE
@@ -167,6 +169,28 @@ object Metrics {
                 minutesIn >= 60 && zHr > 0.3 && zHv < -0.2 && zSd > -0.2 -> Stage.REM
                 else -> Stage.LIGHT
             }
+        }
+        // Somn profund = partea cea mai liniștită a nopții (puls jos și stabil, HRV sus), mai ales în prima jumătate.
+        // Ca la trackerele comerciale, nu cerem ca intervalul să „iasă în evidență” față de o noapte deja calmă.
+        val asleepN = raw.count { it != Stage.AWAKE }
+        if (asleepN >= 24) {
+            fun score(i: Int): Double {
+                val pos = i.toDouble() / n
+                val timeBonus = if (pos < 0.6) 0.6 * (1 - pos / 0.6) else -0.5 * ((pos - 0.6) / 0.4)
+                return -zHrA[i] - 0.6 * zSdA[i] + (if (hasHv[i]) 0.7 * zHvA[i] else 0.0) + timeBonus
+            }
+            val cand = (0 until n).filter { raw[it] == Stage.LIGHT && !hr[it].isNaN() && zHrA[it] < 0.3 && it >= 2 }
+            val already = raw.count { it == Stage.DEEP }
+            val room = (asleepN * 0.22).toInt() - already
+            if (room > 0) cand.sortedByDescending { score(it) }.take(room).filter { score(it) > 0.35 }.forEach { raw[it] = Stage.DEEP }
+            // REM: puls ceva mai sus și neregulat, HRV mai jos, mai ales în a doua jumătate (după prima oră)
+            fun remScore(i: Int): Double {
+                val pos = i.toDouble() / n
+                return zHrA[i] + 0.6 * zSdA[i] - (if (hasHv[i]) 0.7 * zHvA[i] else 0.0) + 0.6 * (pos - 0.4)
+            }
+            val remCand = (0 until n).filter { raw[it] == Stage.LIGHT && !hr[it].isNaN() && it * 5 >= 60 && zHrA[it] in -0.3..1.6 }
+            val remRoom = (asleepN * 0.22).toInt() - raw.count { it == Stage.REM }
+            if (remRoom > 0) remCand.sortedByDescending { remScore(it) }.take(remRoom).filter { remScore(it) > 0.5 }.forEach { raw[it] = Stage.REM }
         }
         // primele 10 minute: adormire
         for (i in 0 until minOf(2, n)) if (raw[i] == Stage.DEEP) raw[i] = Stage.LIGHT
