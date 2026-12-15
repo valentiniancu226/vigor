@@ -185,7 +185,15 @@ fun Context.segmented(options: List<String>, selected: Int, color: Int, onSelect
     return box
 }
 
-val RANGES = listOf("7 zile" to 7, "30 zile" to 30, "3 luni" to 90)
+val RANGES = listOf("7 zile" to 7, "30 zile" to 30, "3 luni" to 90, "1 an" to 365, "Tot" to 0)
+
+/** Etichete pentru grafice lungi (săptămâni sau luni). */
+fun sparseLabelsLong(starts: List<Long>): List<String> {
+    val n = starts.size
+    val every = (n / 5).coerceAtLeast(1)
+    val f = java.text.SimpleDateFormat("MMM yy", RO)
+    return starts.mapIndexed { i, d -> if ((i % every == 0 && n - 1 - i >= every / 2 + 1) || i == n - 1) f.format(java.util.Date(d)) else "" }
+}
 
 /** Etichete rare pe axa X (cam 5–7), ca să nu se suprapună. */
 fun sparseLabels(days: List<Long>): List<String> {
@@ -193,7 +201,7 @@ fun sparseLabels(days: List<Long>): List<String> {
     if (n <= 8) return days.map { dayLabel(it) }
     val every = (n / 6).coerceAtLeast(1)
     val f = java.text.SimpleDateFormat("d.MM", RO)
-    return days.mapIndexed { i, d -> if (i % every == 0 || i == n - 1) f.format(java.util.Date(d)) else "" }
+    return days.mapIndexed { i, d -> if ((i % every == 0 && n - 1 - i >= every / 2 + 1) || i == n - 1) f.format(java.util.Date(d)) else "" }
 }
 
 fun tipDate(ts: Long): String = java.text.SimpleDateFormat("EEE d MMM", RO).format(java.util.Date(ts)).replaceFirstChar { it.uppercase() }

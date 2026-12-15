@@ -146,6 +146,33 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private var t: Today? = null
     private var hrvDays = 30
     private var sleepDays = 7
+    private var rhrDays = 30
+    private val tNow = ctx.label("–", 20f, C.heart, BLACK)
+    private val tMin = ctx.label("–", 20f, C.text, BLACK)
+    private val tMax = ctx.label("–", 20f, C.text, BLACK)
+    private val tAvg = ctx.label("–", 20f, C.text, BLACK)
+    private val zoneNote = ctx.label("", 12f, C.sub)
+    private fun updateTiles() {
+        val r = app.hr.recent.value
+        val vals = r.map { it.second }
+        val l = app.hr.live.value
+        val now = l.bpm.takeIf { it > 0 && app.hr.state.value == ConnState.CONNECTED && System.currentTimeMillis() - l.ts < 15_000 }
+        tNow.text = now?.toString() ?: "–"
+        tMin.text = vals.minOrNull()?.toString() ?: "–"
+        tMax.text = vals.maxOrNull()?.toString() ?: "–"
+        tAvg.text = if (vals.isEmpty()) "–" else vals.average().roundToInt().toString()
+        val maxHr = app.repo.prefs.maxHr
+        zoneNote.text = now?.let { b ->
+            val pct = b * 100 / maxHr
+            val zone = when { pct < 50 -> "repaus"; pct < 60 -> "Z1 ușor"; pct < 70 -> "Z2 aerob"; pct < 80 -> "Z3 tempo"; pct < 90 -> "Z4 prag"; else -> "Z5 maxim" }
+            "Acum: $pct% din pulsul maxim · $zone" + (t?.day?.hrv?.restingHr?.takeIf { it > 0 }?.let { " · +${b - it} față de repausul de azi-noapte" } ?: "")
+        } ?: "Pulsul de acum apare când brățara e conectată."
+        if (r.size >= 2) liveChart.labels = List(r.size) { i -> if (i == 0) clock(r.first().first) else if (i == r.size / 2) clock(r[i].first) else if (i == r.size - 1) "acum" else "" }
+    }
+    private fun rangeTip(p: ro.vigor.app.data.Repository.LongPt): String {
+        val f = java.text.SimpleDateFormat("d MMM yyyy", RO)
+        return f.format(java.util.Date(p.start)) + " – " + f.format(java.util.Date(p.end))
+    }
 
     // rândul de puls de sus
     private val liveBpm = ctx.label("–", 26f, C.text, BLACK)
@@ -255,6 +282,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         watch(app.hr.recent.observe { r ->
             liveChart.values = r.map { it.second.toFloat() }
             liveChart.scrub.tip = { i -> r.getOrNull(i)?.let { "${clock(it.first)}\n${it.second} bpm" } }
+            if (pulseOpen) updateTiles()
         })
         watch(app.hr.lastSync.observe { renderStatus() })
         watch(app.hr.syncStatus.observe { renderStatus() })
@@ -312,18 +340,40 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         pulseDetail.removeAllViews()
         if (!pulseOpen) return
         val box = ctx.vbox { background = rounded(C.card2, dp(14).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12)) }
-        (bigMonitor.parent as? LinearLayout)?.removeView(bigMonitor)
         (liveChart.parent as? LinearLayout)?.removeView(liveChart)
-        box.add(bigMonitor, h = ctx.dp(80))
-        box.add(ctx.label("Ultimele 10 minute · atinge graficul", 12f, C.sub, BOLD), top = 10)
-        box.add(liveChart, h = ctx.dp(120), top = 6)
-        val h = t?.history ?: emptyList()
-        val rhr = LineChartView(ctx).apply { color = C.heart; dots = true }
-        rhr.values = h.map { it.hrv?.restingHr?.toFloat() }
-        rhr.labels = sparseLabels(h.map { it.dayStart })
-        rhr.scrub.tip = { i -> h.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.hrv?.let { "Repaus ${it.restingHr} bpm" } ?: "fără măsurare") } }
-        box.add(ctx.label("Puls în repaus · 30 de zile", 12f, C.sub, BOLD), top = 12)
-        box.add(rhr, h = ctx.dp(110), top = 6)
+        // cifrele ultimelor 10 minute (se actualizează live)
+        box.add(ctx.hbox {
+            fun tile(v: TextView, l: String) = ctx.vbox(Gravity.CENTER_HORIZONTAL) {
+                background = rounded(C.card, dp(12).toFloat()); setPadding(0, dp(10), 0, dp(10))
+                (v.parent as? LinearLayout)?.removeView(v)
+                addView(v.apply { gravity = Gravity.CENTER })
+                addView(ctx.label(l, 10f, C.sub).apply { gravity = Gravity.CENTER })
+            }
+            val items = listOf(tNow to "acum", tMin to "minim 10 min", tMax to "maxim 10 min", tAvg to "medie 10 min")
+            items.forEachIndexed { i, (v, l) ->
+                add(tile(v, l), 0, weight = 1f)
+                if (i < items.size - 1) addView(View(ctx), LinearLayout.LayoutParams(dp(6), 1))
+            }
+        })
+        (zoneNote.parent as? LinearLayout)?.removeView(zoneNote)
+        box.add(zoneNote, top = 8)
+        updateTiles()
+        box.add(ctx.label("Ultimele 10 minute · atinge graficul", 12f, C.sub, BOLD), top = 12)
+        liveChart.yAxis = true; liveChart.unit = "bpm"
+        box.add(liveChart, h = ctx.dp(140), top = 6)
+        val rhr = LineChartView(ctx).apply { color = C.heart; dots = rhrDays in 1..30; yAxis = true; unit = "bpm" }
+        box.add(ctx.label("Puls în repaus", 12f, C.sub, BOLD), top = 12)
+        box.add(ctx.segmented(RANGES.map { it.first }, RANGES.indexOfFirst { it.second == rhrDays }, C.heart) { i -> rhrDays = RANGES[i].second; renderPulseDetail() }, top = 6)
+        box.add(rhr, h = ctx.dp(120), top = 8)
+        if (rhrDays == 0 || rhrDays > 90) app.bg({ app.repo.longHistory(rhrDays) }) { h ->
+            rhr.values = h.map { it.rhr?.toFloat() }
+            rhr.labels = sparseLabelsLong(h.map { it.start })
+            rhr.scrub.tip = { i -> h.getOrNull(i)?.let { p -> rangeTip(p) + "\n" + (p.rhr?.let { "Repaus mediu ${it.roundToInt()} bpm" } ?: "fără măsurare") } }
+        } else app.bg({ if (rhrDays <= 30) (t?.history ?: emptyList()).takeLast(rhrDays) else app.repo.history(rhrDays) }) { h ->
+            rhr.values = h.map { it.hrv?.restingHr?.takeIf { v -> v > 0 }?.toFloat() }
+            rhr.labels = sparseLabels(h.map { it.dayStart })
+            rhr.scrub.tip = { i -> h.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.hrv?.let { "Repaus ${it.restingHr} bpm" } ?: "fără măsurare") } }
+        }
         val max = app.repo.prefs.maxHr
         box.add(ctx.label("Zonele tale de puls (maxim $max bpm)", 12f, C.sub, BOLD), top = 12)
         val z = listOf("Z1 Ușor" to 0.5, "Z2 Aerob" to 0.6, "Z3 Tempo" to 0.7, "Z4 Prag" to 0.8, "Z5 Maxim" to 0.9)
@@ -422,9 +472,16 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun hrvDetail(box: LinearLayout) {
         val t = t ?: return
         box.add(ctx.segmented(RANGES.map { it.first }, RANGES.indexOfFirst { it.second == hrvDays }, C.hrv) { i -> hrvDays = RANGES[i].second; rHrv.rebuild() })
-        val chart = LineChartView(ctx).apply { color = C.hrv; dots = hrvDays <= 30 }
+        val chart = LineChartView(ctx).apply { color = C.hrv; dots = hrvDays in 1..30; yAxis = true; unit = "ms" }
         box.add(chart, h = ctx.dp(150), top = 10)
-        app.bg({ if (hrvDays <= 30) t.history.takeLast(hrvDays) else app.repo.history(hrvDays) }) { h ->
+        if (hrvDays == 0 || hrvDays > 90) {
+            app.bg({ app.repo.longHistory(hrvDays) }) { h ->
+                chart.values = h.map { it.hrv?.toFloat() }
+                chart.baseline = t.day.baselineHrv?.toFloat()
+                chart.labels = sparseLabelsLong(h.map { it.start })
+                chart.scrub.tip = { i -> h.getOrNull(i)?.let { p -> rangeTip(p) + "\n" + (p.hrv?.let { "HRV mediu ${it.roundToInt()} ms" } ?: "fără măsurare") } }
+            }
+        } else app.bg({ if (hrvDays <= 30) t.history.takeLast(hrvDays) else app.repo.history(hrvDays) }) { h ->
             chart.values = h.map { it.hrv?.rmssd?.toFloat() }
             chart.baseline = t.day.baselineHrv?.toFloat()
             chart.labels = sparseLabels(h.map { it.dayStart })
@@ -449,7 +506,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun sleepDetail(box: LinearLayout) {
         val t = t ?: return
         val s = t.day.sleep
-        if (s == null) { note(box, "Niciun somn înregistrat azi-noapte. Somnul se detectează automat din puls când porți brățara noaptea.", 0); return }
+        val need = s?.needMin ?: app.repo.prefs.sleepNeedMin
+        if (s == null) note(box, "Niciun somn înregistrat azi-noapte. Somnul se detectează automat din puls când porți brățara noaptea. Mai jos vezi nopțile anterioare.", 0) else {
         title(box, "Noaptea trecută · ${clock(s.session.start)} – ${clock(s.session.end ?: 0)}")
         val hyp = HypnogramView(ctx).apply { startTs = s.session.start; endTs = s.session.end ?: 0; stages = s.hypnogram }
         box.add(hyp, h = ctx.dp(130), top = 8)
@@ -470,21 +528,31 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             t.resp?.let { r -> "Respirație: %.1f /min".format(r) + (t.respBase?.let { b -> if (r > b + 1.5) " · peste media ta (%.1f)".format(b) else " · normal" } ?: "") },
             "HRV noapte: ${s.rmssd.roundToInt()} ms",
         ).joinToString("\n"))
+        }
         box.add(ctx.segmented(RANGES.map { it.first }, RANGES.indexOfFirst { it.second == sleepDays }, C.sleep) { i -> sleepDays = RANGES[i].second; rSleep.rebuild() }, top = 12)
         val bars = BarChartView(ctx)
         box.add(bars, h = ctx.dp(130), top = 8)
-        app.bg({ if (sleepDays <= 30) t.history.takeLast(sleepDays) else app.repo.history(sleepDays) }) { hb ->
+        if (sleepDays == 0 || sleepDays > 90) {
+            app.bg({ app.repo.longHistory(sleepDays) }) { h ->
+                bars.values = h.map { p -> p.sleepMin?.let { it / 60f }?.toFloat() }
+                bars.colors = h.map { C.sleep }
+                bars.maxY = 11f
+                bars.target = need / 60f
+                bars.labels = sparseLabelsLong(h.map { it.start })
+                bars.scrub.tip = { i -> h.getOrNull(i)?.let { p -> rangeTip(p) + "\n" + (p.sleepMin?.let { "în medie ${hm(it.roundToInt())} pe noapte" } ?: "fără somn") } }
+            }
+        } else app.bg({ if (sleepDays <= 30) t.history.takeLast(sleepDays) else app.repo.history(sleepDays) }) { hb ->
             bars.values = hb.map { d -> d.sleep?.asleepMin?.let { it / 60f } }
             bars.colors = hb.map { d -> val p = d.sleep?.performance ?: 0; if (p >= 85) C.sleep else if (p >= 70) C.light else C.alpha(C.light, 0.55f) }
             bars.maxY = 11f
-            bars.target = s.needMin / 60f
+            bars.target = need / 60f
             bars.labels = sparseLabels(hb.map { it.dayStart })
             bars.scrub.tip = { i -> hb.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.sleep?.let { "${hm(it.asleepMin)} dormit · ${it.performance}%" } ?: "fără somn") } }
         }
-        if (s.session.id > 0) box.add(ctx.button("Șterge somnul ăsta (greșit)", C.red, filled = false) {
+        if (s != null && s.session.id > 0) box.add(ctx.button("Șterge somnul ăsta (greșit)", C.red, filled = false) {
             app.bg({ app.repo.db.deleteSession(s.session.id); app.repo.invalidate(); true }) { app.bump() }
         }, top = 10)
-        else note(box, "Noapte adusă din importul Noop/WHOOP. Fazele sunt așezate aproximativ, din totalurile pe faze.", 8)
+        else if (s != null) note(box, "Noapte adusă din importul Noop/WHOOP. Fazele sunt așezate aproximativ, din totalurile pe faze.", 8)
     }
 
     private fun stressDetail(box: LinearLayout) {

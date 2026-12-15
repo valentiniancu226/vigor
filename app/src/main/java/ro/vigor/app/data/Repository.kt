@@ -217,6 +217,32 @@ class Repository(context: Context) {
         return Extras(resp, respBase, restless, perH, lightPct, worn, active, dayEnv.isNotEmpty() || restless != null)
     }
 
+    data class LongPt(val start: Long, val end: Long, val hrv: Double?, val rhr: Double?, val sleepMin: Double?)
+
+    /** Istoric lung, mediat pe săptămâni (până la un an) sau pe luni (tot istoricul). [days] = 0 înseamnă tot. */
+    fun longHistory(days: Int): List<LongPt> {
+        val today = startOfDay(System.currentTimeMillis())
+        val first = if (days > 0) today - (days - 1) * DAY else {
+            val a = imported().keys.minOrNull() ?: today
+            val b = db.firstSessionStart() ?: today
+            startOfDay(minOf(a, b))
+        }
+        val monthly = (today - first) / DAY > 400
+        val buckets = LinkedHashMap<Long, MutableList<DaySummary>>()
+        val cal = java.util.Calendar.getInstance()
+        var d = first
+        while (d <= today) {
+            val key = if (monthly) { cal.timeInMillis = d; cal.set(java.util.Calendar.DAY_OF_MONTH, 1); startOfDay(cal.timeInMillis) } else first + ((d - first) / (7 * DAY)) * 7 * DAY
+            buckets.getOrPut(key) { ArrayList() }.add(daySummary(d, withBaseline = false))
+            d += DAY
+        }
+        return buckets.map { (k, l) ->
+            fun avg(xs: List<Double>) = if (xs.isEmpty()) null else xs.average()
+            LongPt(k, l.last().dayStart, avg(l.mapNotNull { it.hrv?.rmssd?.takeIf { v -> v > 0 } }), avg(l.mapNotNull { it.hrv?.restingHr?.takeIf { v -> v > 0 }?.toDouble() }),
+                avg(l.mapNotNull { it.sleep?.asleepMin?.toDouble() }))
+        }
+    }
+
     fun history(days: Int): List<DaySummary> {
         val today = startOfDay(System.currentTimeMillis())
         return (days - 1 downTo 0).map { daySummary(today - it * DAY) }

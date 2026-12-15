@@ -53,6 +53,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 4) {
         } finally { db.endTransaction() }
     }
 
+    fun firstSessionStart(): Long? = readableDatabase.rawQuery("SELECT MIN(start) FROM session", null).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+
     fun allImported(): Map<Long, ImportedDay> {
         val out = HashMap<Long, ImportedDay>()
         readableDatabase.rawQuery("SELECT day, " + impCols.joinToString(",") + " FROM imported", null).use { c ->

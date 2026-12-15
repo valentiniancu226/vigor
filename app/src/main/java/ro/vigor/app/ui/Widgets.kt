@@ -310,6 +310,9 @@ class LineChartView(ctx: Context) : View(ctx) {
     var maxY: Float? = null
     var dots = false
     var labels: List<String> = emptyList(); set(v) { field = v; invalidate() }
+    /** Arată valorile pe axa verticală și marchează minimul și maximul pe grafic. */
+    var yAxis = false
+    var unit = ""
     val scrub = Scrub(this)
     private var xs = FloatArray(0)
     private var ys = arrayOfNulls<Float>(0)
@@ -332,7 +335,9 @@ class LineChartView(ctx: Context) : View(ctx) {
             p.style = Paint.Style.FILL; p.color = C.sub; p.textSize = 10f * resources.displayMetrics.scaledDensity
             p.textAlign = Paint.Align.CENTER
             labels.forEachIndexed { i, s ->
-                if (s.isNotEmpty()) c.drawText(s, if (labels.size <= 1) 0f else (i * w / (labels.size - 1)).coerceIn(dp(12).toFloat(), w - dp(12)), height - dp(4).toFloat(), p)
+                if (s.isEmpty()) return@forEachIndexed
+                p.textAlign = when (i) { 0 -> Paint.Align.LEFT; labels.size - 1 -> Paint.Align.RIGHT; else -> Paint.Align.CENTER }
+                c.drawText(s, if (labels.size <= 1) 0f else i * w / (labels.size - 1), height - dp(4).toFloat(), p)
             }
         }
         if (pts.size < 2) {
@@ -355,16 +360,44 @@ class LineChartView(ctx: Context) : View(ctx) {
             c.drawLine(0f, y(it), w, y(it), p); p.pathEffect = null
         }
         path.reset()
-        pts.forEachIndexed { n, pt -> if (n == 0) path.moveTo(x(pt.index), y(pt.value!!)) else path.lineTo(x(pt.index), y(pt.value!!)) }
-        val fill = Path(path).apply { lineTo(x(pts.last().index), h); lineTo(x(pts.first().index), h); close() }
+        // linia se întrerupe unde lipsesc date mai mult de câteva puncte (ex. luni fără brățară)
+        val segs = ArrayList<MutableList<IndexedValue<Float?>>>()
+        var prevI = -100
+        for (pt in pts) { if (pt.index - prevI > 3 || segs.isEmpty()) segs.add(ArrayList()); segs.last().add(pt); prevI = pt.index }
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(0f, 0f, 0f, h, C.alpha(color, 0.35f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        c.drawPath(fill, p); p.shader = null
+        for (sg in segs) {
+            val sp = Path()
+            sg.forEachIndexed { n, pt -> if (n == 0) sp.moveTo(x(pt.index), y(pt.value!!)) else sp.lineTo(x(pt.index), y(pt.value!!)) }
+            sp.lineTo(x(sg.last().index), h); sp.lineTo(x(sg.first().index), h); sp.close()
+            c.drawPath(sp, p)
+            sg.forEachIndexed { n, pt -> if (n == 0) path.moveTo(x(pt.index), y(pt.value!!)) else path.lineTo(x(pt.index), y(pt.value!!)) }
+        }
+        p.shader = null
         p.style = Paint.Style.STROKE; p.strokeWidth = dp(2.2f).toFloat(); p.color = color; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
         c.drawPath(path, p)
         if (dots) for (pt in pts) {
             p.style = Paint.Style.FILL; p.color = color; c.drawCircle(x(pt.index), y(pt.value!!), dp(3.5f).toFloat(), p)
             p.color = C.card; c.drawCircle(x(pt.index), y(pt.value!!), dp(1.6f).toFloat(), p)
+        }
+        if (yAxis) {
+            p.style = Paint.Style.FILL; p.textSize = 10f * resources.displayMetrics.scaledDensity; p.textAlign = Paint.Align.LEFT
+            for (k in 1..3) {
+                val v = hi - (hi - lo) * k / 4f
+                val yy = h * k / 4
+                p.color = C.sub; c.drawText("%.0f".format(v), dp(2).toFloat(), yy - dp(3), p)
+            }
+            val mn = pts.minByOrNull { it.value!! }!!; val mx = pts.maxByOrNull { it.value!! }!!
+            for ((pt, up) in listOf(mx to true, mn to false)) {
+                val px = x(pt.index); val py = y(pt.value!!)
+                p.color = color; c.drawCircle(px, py, dp(4).toFloat(), p)
+                p.color = C.card; c.drawCircle(px, py, dp(1.8f).toFloat(), p)
+                p.color = C.text; p.typeface = BOLD
+                p.textAlign = if (px > w * 0.8f) Paint.Align.RIGHT else if (px < w * 0.2f) Paint.Align.LEFT else Paint.Align.CENTER
+                val txt = "%.0f".format(pt.value!!) + if (unit.isNotEmpty()) " $unit" else ""
+                c.drawText((if (up) "max " else "min ") + txt, px, if (up) (py - dp(8)).coerceAtLeast(dp(11).toFloat()) else (py + dp(16)).coerceAtMost(h - dp(2)), p)
+                p.typeface = null
+            }
         }
         if (scrub.sel in xs.indices) scrub.draw(c, xs[scrub.sel], ys[scrub.sel], color, chartH)
     }
@@ -402,8 +435,10 @@ class BarChartView(ctx: Context) : View(ctx) {
                 c.drawRoundRect(r, bw / 2, bw / 2, p)
             }
             if (labels.isNotEmpty()) {
-                p.color = C.sub; p.textSize = 10f * resources.displayMetrics.scaledDensity; p.textAlign = Paint.Align.CENTER
-                c.drawText(labels.getOrElse(i) { "" }, left + bw / 2, height - dp(4).toFloat(), p)
+                p.color = C.sub; p.textSize = 10f * resources.displayMetrics.scaledDensity
+                val tw = p.measureText(labels.getOrElse(i) { "" })
+                p.textAlign = Paint.Align.CENTER
+                c.drawText(labels.getOrElse(i) { "" }, (left + bw / 2).coerceIn(tw / 2, width - tw / 2), height - dp(4).toFloat(), p)
             }
         }
         if (scrub.sel in values.indices) {
