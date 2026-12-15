@@ -93,7 +93,6 @@ class MetricRow(private val ctx: Context, icon: String, name: String, private va
     private val iconView = android.widget.FrameLayout(ctx).apply {
         background = rounded(C.card2, ctx.dp(12).toFloat())
         addView(emoji, android.widget.FrameLayout.LayoutParams(-1, -1))
-        IconAnim.start(emoji, IconAnim.forEmoji(icon))
     }
     /** apelat când rândul se deschide (ca să le închidem pe celelalte) */
     var onOpened: (() -> Unit)? = null
@@ -232,10 +231,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 addView(ctx.label("Azi", 30f, C.text, BLACK))
             }, 0, weight = 1f)
             // pictograma de conexiune + bateria + rotița colorată, în dreapta sus
-            add(strapIcon.also { IconAnim.start(it, "breathe") }, dp(34), dp(34))
+            add(strapIcon, dp(34), dp(34))
             add(batteryIcon, dp(26), dp(26)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
             add(batteryPct.apply { setPadding(dp(4), 0, 0, 0) })
-            add(GearIcon(ctx).apply { setOnClickListener { openSettings() }; IconAnim.start(this, "spin") }, dp(44), dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
+            add(GearIcon(ctx).apply { setOnClickListener { openSettings() } }, dp(44), dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
         })
         strapIcon.setOnClickListener {
             android.widget.Toast.makeText(ctx, when (app.hr.state.value) {
@@ -590,7 +589,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             scrub.tip = { i -> w.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\nEfort %.1f".format(effort13(d.strain)) } }
         }
         box.add(chart, h = ctx.dp(120), top = 8)
-        note(box, (tgt?.let { "Ținta de azi, după recuperarea ta (${t.day.recovery}%): %.0f–%.0f.\n".format(it.first, it.second) } ?: "") +
+        note(box, (tgt?.let { "Ținta de azi, după recuperarea ta (${t.day.recovery}%%): %.0f–%.0f.\n".format(it.first, it.second) } ?: "") +
             "Efortul crește cu timpul petrecut la puls ridicat. 1–5 ușor, 6–9 moderat, 10–13 intens.")
         val open = app.openWorkout.value
         box.add(ctx.button(if (open == null) "Pornește un antrenament" else "Oprește antrenamentul", C.strain, filled = open == null) {

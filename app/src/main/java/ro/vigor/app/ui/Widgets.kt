@@ -424,15 +424,16 @@ class BarChartView(ctx: Context) : View(ctx) {
         val h = height - bottomPad
         val hi = maxY ?: ((values.filterNotNull().maxOrNull() ?: 1f) * 1.1f).coerceAtLeast(0.001f)
         val slot = width.toFloat() / n
-        val bw = slot * 0.6f
+        val bw = minOf(slot * 0.6f, dp(22).toFloat())
+        val rad = minOf(bw / 2, dp(6).toFloat())
         p.style = Paint.Style.FILL
         values.forEachIndexed { i, v ->
             val left = i * slot + (slot - bw) / 2
-            r.set(left, 0f, left + bw, h); p.color = C.card2; c.drawRoundRect(r, bw / 2, bw / 2, p)
+            r.set(left, 0f, left + bw, h); p.color = C.card2; c.drawRoundRect(r, rad, rad, p)
             val bh = ((v ?: 0f) / hi).coerceIn(0f, 1f) * h
             if (v != null && bh > 0f) {
-                r.set(left, h - maxOf(bh, bw), left + bw, h); p.color = colors.getOrElse(i) { colors.last() }
-                c.drawRoundRect(r, bw / 2, bw / 2, p)
+                r.set(left, h - maxOf(bh, rad * 2), left + bw, h); p.color = colors.getOrElse(i) { colors.last() }
+                c.drawRoundRect(r, rad, rad, p)
             }
             if (labels.isNotEmpty()) {
                 p.color = C.sub; p.textSize = 10f * resources.displayMetrics.scaledDensity
