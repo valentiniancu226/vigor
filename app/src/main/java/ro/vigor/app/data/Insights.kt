@@ -31,6 +31,11 @@ data class Today(
     val respBase: Double?,
     val restless: Int?,
     val bodyAge: BodyAge?,
+    /** Scorul somnului de azi-noapte, 0–100 */
+    val sleepScore: Int? = null,
+    /** Încărcarea cardio: media efortului (0–21) pe ultimele 7 zile față de ultimele 28 (ca „Cardio Load” la Bevel) */
+    val loadAcute: Double? = null,
+    val loadChronic: Double? = null,
 )
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
@@ -120,8 +125,21 @@ object Insights {
         // ---- respirație și agitație (din extrasele existente) ----
         val ex = repo.extras(d)
 
+        // ---- scorul somnului: regularitatea orei de culcare din ultimele 14 nopți ----
+        val starts = hist.mapNotNull { it.sleep?.session?.start }.takeLast(14)
+        val bedSd = if (starts.size >= 5) {
+            val mins = starts.map { val c = java.util.Calendar.getInstance().apply { timeInMillis = it + 12 * 3600_000L }; c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE) }
+            val m = mins.average(); sqrt(mins.map { (it - m) * (it - m) }.average())
+        } else null
+        val sleepScore = d.sleep?.let { Metrics.sleepScore(it, bedSd) }
+
+        // ---- încărcarea cardio: 7 zile față de 28 (zilele de azi nu se pun, încă nu s-au terminat) ----
+        val past = hist.dropLast(1).map { it.strain }
+        val acute = past.takeLast(7).takeIf { it.size >= 4 }?.average()
+        val chronic = past.takeLast(28).takeIf { it.size >= 14 }?.average()
+
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
-            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week))
+            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic)
     }
 
     /**

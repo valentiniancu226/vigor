@@ -270,7 +270,19 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         profile.removeAllViews()
         val p = app.repo.prefs
         profile.addView(section("👤", "Profil", "folosit pentru zone de puls, somn și vârsta corpului"))
-        profile.add(stepper("Vârstă", "${p.age} ani", { p.age = (p.age - 1).coerceAtLeast(12); renderProfile(); app.bump() }, { p.age = (p.age + 1).coerceAtMost(99); renderProfile(); app.bump() }), top = 12)
+        profile.add(ctx.hbox {
+            add(ctx.label("Nume (pentru salut)", 13f, C.text), 0, weight = 1f)
+            add(ctx.label(p.userName.ifEmpty { "–" }, 14f, C.text, BOLD).apply {
+                gravity = Gravity.CENTER; background = rounded(C.card2, dp(18).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8))
+                setOnClickListener {
+                    val input = android.widget.EditText(ctx).apply { setText(p.userName); setSingleLine() }
+                    android.app.AlertDialog.Builder(ctx).setTitle("Cum să te salut?").setView(input)
+                        .setPositiveButton("Salvează") { _, _ -> p.userName = input.text.toString().trim().take(20); renderProfile(); app.bump() }
+                        .setNegativeButton("Renunță", null).show()
+                }
+            })
+        }, top = 12)
+        profile.add(stepper("Vârstă", "${p.age} ani", { p.age = (p.age - 1).coerceAtLeast(12); renderProfile(); app.bump() }, { p.age = (p.age + 1).coerceAtMost(99); renderProfile(); app.bump() }), top = 8)
         profile.add(stepper("Puls maxim", "${p.maxHr}" + if (p.maxHrOverride == 0) " auto" else "",
             { p.maxHrOverride = (p.maxHr - 1).coerceAtLeast(120); renderProfile(); app.bump() },
             { p.maxHrOverride = (p.maxHr + 1).coerceAtMost(230); renderProfile(); app.bump() }), top = 8)

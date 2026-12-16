@@ -26,7 +26,8 @@ fun clock(ts: Long): String = SimpleDateFormat("HH:mm", RO).format(Date(ts))
 abstract class Screen(val ctx: Context) {
     val app = VigorApp.instance
     val col: LinearLayout = ctx.vbox().apply { setPadding(ctx.dp(16), ctx.dp(8), ctx.dp(16), ctx.dp(40)) }
-    val root: View = ScrollView(ctx).apply { isFillViewport = true; addView(col) }
+    val scroll: ScrollView = ScrollView(ctx).apply { isFillViewport = true; addView(col) }
+    open val root: View = scroll
     private val unsub = ArrayList<() -> Unit>()
 
     fun watch(u: () -> Unit) { unsub += u }

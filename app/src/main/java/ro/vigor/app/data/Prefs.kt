@@ -5,6 +5,11 @@ import android.content.Context
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("vigor", Context.MODE_PRIVATE)
 
+    /** Numele din salutul de pe pagina Azi */
+    var userName: String
+        get() = sp.getString("userName", "Valentin") ?: ""
+        set(v) = sp.edit().putString("userName", v).apply()
+
     var age: Int
         get() = sp.getInt("age", 30)
         set(v) = sp.edit().putInt("age", v).apply()

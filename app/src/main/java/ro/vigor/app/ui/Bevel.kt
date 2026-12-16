@@ -1,0 +1,151 @@
+package ro.vigor.app.ui
+
+import android.content.Context
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.SweepGradient
+import android.view.View
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+// Piesele grafice ale paginii „Azi” (stil 3.0): inele mari, cadranul de stres, bara de energie din liniuțe,
+// bara verticală din plăcile „Monitorul sănătății”.
+
+/** Culori pentru plăcile mai deschise din 3.0. */
+object T {
+    const val tile = 0xFF1D2229.toInt()
+    const val tileHi = 0xFF262C35.toInt()
+    const val track = 0xFF2B313A.toInt()
+    const val disc = 0xFF181C22.toInt()
+    const val label = 0xFFAAB3BF.toInt()
+    const val dim = 0xFF7D8794.toInt()
+    const val orange = 0xFFF5A623.toInt()
+    const val orange2 = 0xFFFF6B3D.toInt()
+    const val teal = 0xFF1FB6A6.toInt()
+    const val blue = 0xFF4AA8FF.toInt()
+}
+
+/** Inel mare cu disc, pistă, arc în gradient cu strălucire și text în mijloc. Se umple animat. */
+class ScoreRing(ctx: Context) : View(ctx) {
+    var fraction = 0f; set(v) { val t = v.coerceIn(0f, 1f); if (t != field || !started) { field = t; animateTo() } }
+    var c1 = C.green; set(v) { field = v; invalidate() }
+    var c2 = C.green; set(v) { field = v; invalidate() }
+    var value = "–"; set(v) { field = v; invalidate() }
+    var sub = ""; set(v) { field = v; invalidate() }
+
+    private var shown = 0f
+    private var started = false
+    private var anim: android.animation.ValueAnimator? = null
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val r = RectF()
+
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }   // pentru BlurMaskFilter
+
+    private fun animateTo() {
+        started = true
+        anim?.cancel()
+        val from = shown; val to = fraction
+        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1100
+            interpolator = android.view.animation.DecelerateInterpolator(2.2f)
+            addUpdateListener { a -> shown = from + (to - from) * (a.animatedValue as Float); invalidate() }
+            start()
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        val s = min(width, height).toFloat()
+        val cx = width / 2f; val cy = height / 2f
+        val outer = s / 2 - dp(2)
+        val stroke = s * 0.09f
+        val rad = outer - stroke * 0.95f
+        p.style = Paint.Style.FILL; p.shader = null; p.maskFilter = null
+        p.color = T.disc; c.drawCircle(cx, cy, outer, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = stroke; p.color = T.track
+        c.drawCircle(cx, cy, rad, p)
+        r.set(cx - rad, cy - rad, cx + rad, cy + rad)
+        if (shown > 0.005f) {
+            val sweep = 360f * shown
+            val sg = SweepGradient(cx, cy, intArrayOf(c1, c2, c2), floatArrayOf(0f, maxOf(shown, 0.01f), 1f))
+            val m = android.graphics.Matrix(); m.setRotate(-90f, cx, cy); sg.setLocalMatrix(m)
+            glow.shader = sg; glow.strokeWidth = stroke; glow.alpha = 110
+            glow.maskFilter = BlurMaskFilter(stroke * 0.8f, BlurMaskFilter.Blur.NORMAL)
+            c.drawArc(r, -90f, sweep, false, glow)
+            glow.maskFilter = null; glow.alpha = 255
+            c.drawArc(r, -90f, sweep, false, glow)
+        }
+        p.style = Paint.Style.FILL; p.color = T.tileHi
+        c.drawCircle(cx, cy, rad - stroke * 0.95f, p)
+        p.color = C.text; p.textAlign = Paint.Align.CENTER; p.typeface = BLACK
+        val big = s * (if (value.length > 4) 0.17f else 0.2f)
+        p.textSize = big
+        val hasSub = sub.isNotEmpty()
+        c.drawText(value, cx, cy + big * (if (hasSub) 0.2f else 0.36f), p)
+        if (hasSub) {
+            p.typeface = BOLD; p.textSize = s * 0.085f; p.color = C.sub
+            c.drawText(sub, cx, cy + big * 0.2f + s * 0.12f, p)
+        }
+    }
+}
+
+/** Cadranul de stres: liniuțe verde → galben → roșu pe un arc, aprinse până la valoarea de azi (0–3). */
+class StressDial(ctx: Context) : View(ctx) {
+    var value: Double? = null; set(v) { field = v; invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(c: Canvas) {
+        val s = min(width, height).toFloat()
+        val cx = width / 2f; val cy = height / 2f
+        p.style = Paint.Style.FILL; p.color = T.tileHi; c.drawCircle(cx, cy, s / 2, p)
+        val n = 30
+        val lit = value?.let { (it / 3.0 * n).toInt().coerceIn(1, n) } ?: 0
+        p.strokeWidth = s * 0.03f; p.strokeCap = Paint.Cap.ROUND
+        for (i in 0 until n) {
+            val a = Math.toRadians(-225.0 + i * 270.0 / (n - 1))
+            val col = if (i < n / 3) C.green else if (i < 2 * n / 3) C.yellow else C.red
+            p.color = col; p.alpha = if (i < lit) 255 else 60
+            val r1 = s * 0.42f; val r2 = s * 0.34f
+            c.drawLine(cx + r1 * cos(a).toFloat(), cy + r1 * sin(a).toFloat(), cx + r2 * cos(a).toFloat(), cy + r2 * sin(a).toFloat(), p)
+        }
+        p.alpha = 255; p.color = if (value == null) C.sub else C.text
+        p.textAlign = Paint.Align.CENTER; p.typeface = BLACK; p.textSize = s * 0.22f
+        c.drawText(value?.let { "%.1f".format(it) } ?: "–", cx, cy + s * 0.08f, p)
+    }
+}
+
+/** Bară din liniuțe verticale (energia): cele aprinse au culoarea dată, restul sunt stinse. */
+class TickBar(ctx: Context) : View(ctx) {
+    var fraction = 0f; set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+    var color = T.orange
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(c: Canvas) {
+        val w = dp(3).toFloat(); val gap = dp(4).toFloat()
+        val n = ((width + gap) / (w + gap)).toInt()
+        val lit = (n * fraction).toInt()
+        for (i in 0 until n) {
+            p.color = color; p.alpha = if (i < lit) 255 else 55
+            val x = i * (w + gap)
+            c.drawRoundRect(x, 0f, x + w, height.toFloat(), w / 2, w / 2, p)
+        }
+    }
+}
+
+/** Bara verticală din dreapta unei plăci: cât de „plin” e indicatorul (0–1). */
+class VBar(ctx: Context) : View(ctx) {
+    var fraction: Float? = null; set(v) { field = v?.coerceIn(0f, 1f); invalidate() }
+    var color = C.green; set(v) { field = v; invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        p.color = T.track; c.drawRoundRect(0f, 0f, w, h, w / 2, w / 2, p)
+        val f = fraction ?: return
+        val top = h * (1 - f)
+        p.color = color; c.drawRoundRect(0f, minOf(top, h - w), w, h, w / 2, w / 2, p)
+    }
+}

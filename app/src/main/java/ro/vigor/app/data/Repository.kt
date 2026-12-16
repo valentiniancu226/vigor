@@ -51,7 +51,7 @@ class Repository(context: Context) {
         )
     }
 
-    fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear(); respCache.clear(); respNone.clear() }
+    fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear(); respCache.clear(); respNone.clear(); pastHrvCache.clear() }
 
     fun sleepNeedFor(prevStrain: Double): Int = prefs.sleepNeedMin + (prevStrain * 3).roundToInt()
 
@@ -95,15 +95,22 @@ class Repository(context: Context) {
 
         var baseHrv: Double? = null
         var baseRhr: Double? = null
+        var base: Baseline? = null
         if (withBaseline) {
-            val prev = (1..14).mapNotNull { daySummary(dayStart - it * DAY, withBaseline = false).hrv }
+            // baza personală: ultimele 28 de nopți (WHOOP/Bevel folosesc ~30 de zile)
+            val prev = (1..28).mapNotNull { pastHrv(dayStart - it * DAY) }
             if (prev.size >= 3) {
-                baseHrv = prev.map { it.rmssd }.average()
-                baseRhr = prev.map { it.restingHr.toDouble() }.average()
+                baseHrv = prev.take(14).ifEmpty { prev }.map { it.rmssd }.average()
+                baseRhr = prev.take(14).ifEmpty { prev }.map { it.restingHr.toDouble() }.average()
+                val ln = prev.map { kotlin.math.ln(it.rmssd) }
+                val lm = ln.average()
+                val rh = prev.filter { it.restingHr > 0 }.map { it.restingHr.toDouble() }
+                val rm = if (rh.isEmpty()) 0.0 else rh.average()
+                base = Baseline(lm, kotlin.math.sqrt(ln.map { (it - lm) * (it - lm) }.average()), rm,
+                    if (rh.isEmpty()) 3.0 else kotlin.math.sqrt(rh.map { (it - rm) * (it - rm) }.average()), prev.size)
             }
         }
         val nativeDay = sleepSession != null || morning != null
-        val recovery = if (!nativeDay && imp?.recovery != null) imp.recovery else hrv?.let { Metrics.recovery(it, sleep, baseHrv, baseRhr) }
 
         val tempRaw = sleepSession?.let { nightTemp(it) }
         var tempDev: Double? = null
@@ -113,6 +120,20 @@ class Repository(context: Context) {
                     .maxByOrNull { (it.end ?: 0) - it.start }?.let { nightTemp(it) }
             }
             if (prevT.size >= 3) tempDev = (tempRaw - prevT.average()) * TEMP_C_PER_RAW
+        }
+
+        var parts: List<RecoveryPart> = emptyList()
+        val recovery = if (!nativeDay && imp?.recovery != null) imp.recovery else hrv?.let {
+            var resp: Double? = null; var respBase: Double? = null
+            if (withBaseline && sleepSession != null) {
+                resp = respFor(sleepSession)
+                val pr = (1..14).mapNotNull { k ->
+                    db.sessionsEndingBetween(SessionType.SLEEP, dayStart - k * DAY, dayStart - (k - 1) * DAY).maxByOrNull { (it.end ?: 0) - it.start }?.let { respFor(it) }
+                }
+                if (pr.size >= 3) respBase = pr.average()
+            }
+            val (r, p) = Metrics.recoveryDetailed(it, sleep, base, resp, respBase, tempDev ?: imp?.tempDev)
+            parts = p; r
         }
 
         val dayHr = if (withBaseline) awakeHr(dayStart, minOf(dayEnd, now)) else emptyList()
@@ -128,7 +149,20 @@ class Repository(context: Context) {
             maxHr = dayHr.maxOfOrNull { it.bpm },
             tempRaw = tempRaw,
             tempDev = tempDev ?: imp?.tempDev,
+            recoveryParts = parts,
         )
+    }
+
+    private val pastHrvCache = ConcurrentHashMap<Long, java.util.Optional<HrvReading>>()
+
+    /** HRV-ul unei zile trecute (fără bază), ținut minte ca baza pe 28 de zile să nu refacă toate calculele. */
+    private fun pastHrv(dayStart: Long): HrvReading? {
+        val today = System.currentTimeMillis() - DAY
+        if (dayStart + DAY > today) return daySummary(dayStart, withBaseline = false).hrv
+        pastHrvCache[dayStart]?.let { return it.orElse(null) }
+        val h = daySummary(dayStart, withBaseline = false).hrv
+        pastHrvCache[dayStart] = java.util.Optional.ofNullable(h)
+        return h
     }
 
     private val tempCache = ConcurrentHashMap<Long, Double>()

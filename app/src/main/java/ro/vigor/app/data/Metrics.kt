@@ -44,7 +44,15 @@ data class DaySummary(
     val tempRaw: Double? = null,
     /** Abaterea temperaturii pielii față de baza ta (°C, estimare) */
     val tempDev: Double? = null,
+    /** Din ce s-a format recuperarea (pentru detaliul de pe pagina Azi) */
+    val recoveryParts: List<RecoveryPart> = emptyList(),
 )
+
+/** O componentă a recuperării: scorul ei 0–100 și cât cântărește. */
+data class RecoveryPart(val name: String, val detail: String, val score: Int, val weight: Double)
+
+/** Media și împrăștierea ta din ultimele nopți: HRV pe scară logaritmică, pulsul în repaus în bpm. */
+data class Baseline(val lnHrv: Double, val lnHrvSd: Double, val rhr: Double, val rhrSd: Double, val nights: Int)
 
 object Metrics {
 
@@ -218,19 +226,62 @@ object Metrics {
         return 21.0 * (1 - exp(-trimp / 110.0))
     }
 
-    fun recovery(hrv: HrvReading, sleep: SleepResult?, baseHrv: Double?, baseRhr: Double?): Int {
-        val hrvScore: Double
-        val rhrScore: Double
-        if (baseHrv != null && baseRhr != null) {
-            hrvScore = 55 + 110 * ln(hrv.rmssd / baseHrv)
-            rhrScore = 55 - 4.5 * (hrv.restingHr - baseRhr)
+    /** Varianta veche (fără bază personală): o păstrăm pentru zilele de dinainte de prima săptămână de date. */
+    fun recovery(hrv: HrvReading, sleep: SleepResult?, baseHrv: Double?, baseRhr: Double?): Int =
+        recoveryDetailed(hrv, sleep, null, null, null, null).first
+
+    /**
+     * Recuperarea (1–99), după ce spun public WHOOP și Bevel că intră în scor: HRV, pulsul în repaus, respirația,
+     * temperatura pielii și somnul, fiecare comparat cu valorile TALE din ultimele 4 săptămâni (nu cu o medie a
+     * populației). Abaterea se măsoară în „câte abateri standard” față de media ta (scor z), așa că o zi obișnuită
+     * pentru tine dă ~50–60, iar o zi mult peste media ta urcă spre 90+.
+     * Ponderi: HRV 45%, puls în repaus 20%, somn 25%, respirație 5%, temperatură 5% (lipsă = redistribuit).
+     */
+    fun recoveryDetailed(hrv: HrvReading, sleep: SleepResult?, base: Baseline?, resp: Double?, respBase: Double?, tempDev: Double?): Pair<Int, List<RecoveryPart>> {
+        val parts = ArrayList<RecoveryPart>()
+        fun z2score(z: Double) = (58 + 22 * z).coerceIn(0.0, 100.0).toInt()
+        if (base != null && base.nights >= 5) {
+            val zH = (ln(hrv.rmssd) - base.lnHrv) / base.lnHrvSd.coerceAtLeast(0.08)
+            parts += RecoveryPart("HRV", "%.0f ms · media ta %.0f".format(hrv.rmssd, exp(base.lnHrv)), z2score(zH), 0.45)
+            if (hrv.restingHr > 0) {
+                val zR = (base.rhr - hrv.restingHr) / base.rhrSd.coerceAtLeast(2.0)
+                parts += RecoveryPart("Puls în repaus", "%d bpm · media ta %.0f".format(hrv.restingHr, base.rhr), z2score(zR), 0.20)
+            }
         } else {
-            hrvScore = (ln(hrv.rmssd) - ln(15.0)) / (ln(110.0) - ln(15.0)) * 100
-            rhrScore = 100 - (hrv.restingHr - 40) * 2.2
+            // primele zile: scară generală până se strâng 5 nopți
+            val h = (ln(hrv.rmssd) - ln(15.0)) / (ln(110.0) - ln(15.0)) * 100
+            parts += RecoveryPart("HRV", "%.0f ms · baza ta se formează".format(hrv.rmssd), h.coerceIn(0.0, 100.0).toInt(), 0.45)
+            if (hrv.restingHr > 0) parts += RecoveryPart("Puls în repaus", "%d bpm".format(hrv.restingHr), (100 - (hrv.restingHr - 40) * 2.2).coerceIn(0.0, 100.0).toInt(), 0.20)
         }
-        val sleepScore = sleep?.performance?.toDouble() ?: 60.0
-        val r = 0.55 * hrvScore.coerceIn(0.0, 100.0) + 0.2 * rhrScore.coerceIn(0.0, 100.0) + 0.25 * sleepScore
-        return r.toInt().coerceIn(1, 99)
+        if (sleep != null) {
+            // somnul: cât din necesar ai dormit, cu o mică corecție pentru treziri
+            val sc = (sleep.performance * 0.85 + sleep.efficiency * 0.15).coerceIn(0.0, 100.0)
+            parts += RecoveryPart("Somn", "${sleep.performance}% din necesar · eficiență ${sleep.efficiency}%", sc.toInt(), 0.25)
+        }
+        if (resp != null && respBase != null) {
+            // respirația crește de obicei la răceală sau oboseală; sub +0.5/min e normal
+            val d = resp - respBase
+            parts += RecoveryPart("Respirație", "%.1f /min · media ta %.1f".format(resp, respBase), (100 - 40 * (d - 0.5).coerceAtLeast(0.0)).coerceIn(0.0, 100.0).toInt(), 0.05)
+        }
+        if (tempDev != null) {
+            val a = kotlin.math.abs(tempDev)
+            parts += RecoveryPart("Temperatura pielii", "%+.1f °C față de media ta".format(tempDev), (100 - 120 * (a - 0.2).coerceAtLeast(0.0)).coerceIn(0.0, 100.0).toInt(), 0.05)
+        }
+        val wSum = parts.sumOf { it.weight }
+        val r = parts.sumOf { it.score * it.weight } / wSum
+        return r.toInt().coerceIn(1, 99) to parts
+    }
+
+    /**
+     * Scorul somnului (0–100), ca la Bevel/WHOOP: durata față de necesar (50%), eficiența (15%), cât din somn e
+     * profund + REM față de ~40% (20%) și regularitatea orei de culcare (15%).
+     */
+    fun sleepScore(s: SleepResult, bedSdMin: Double?): Int {
+        val restor = (s.stageMin(Stage.DEEP) + s.stageMin(Stage.REM)).toDouble() / s.asleepMin.coerceAtLeast(1)
+        val restorScore = (restor / 0.40 * 100).coerceIn(0.0, 100.0)
+        val consist = bedSdMin?.let { (100 - (it - 20).coerceAtLeast(0.0) * 1.2).coerceIn(0.0, 100.0) } ?: 75.0
+        val effScore = ((s.efficiency - 70) / 25.0 * 100).coerceIn(0.0, 100.0)
+        return (0.5 * s.performance + 0.15 * effScore + 0.2 * restorScore + 0.15 * consist).toInt().coerceIn(0, 100)
     }
 
     /**
