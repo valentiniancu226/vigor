@@ -9,105 +9,111 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#07090c;--card:#11151b;--card2:#1a2029;--line:#262d38;--ink:#fff;--sub:#8a94a6;--dim:#5d6676;
---green:#2fd07a;--yellow:#f2c94c;--red:#ff5a5f;--strain:#3e8bff;--sleep:#8c7cff;--hrv:#36d6c3;--heart:#ff4d6d;--deep:#5b48e8;--light:#9c8cff;--rem:#4fc3f7;--awake:#e6e8ec;--tint:transparent}
+:root{color-scheme:dark;--bg:#07090c;--card:#11151b;--card2:#1a2029;--line:#262d38;--ink:#fff;--sub:#8a94a6;--dim:#5d6676;--tint:transparent}
 *{box-sizing:border-box;min-width:0}
-html,body{background:var(--bg)}
-body{margin:0;color:var(--ink);font:15px/1.45 Inter,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;
- background:radial-gradient(1200px 520px at 18% -10%,var(--tint),transparent 70%),var(--bg);min-height:100vh}
+html,body{background:var(--bg);height:100%}
+body{margin:0;color:var(--ink);font:13px/1.4 Inter,system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden;
+ background:radial-gradient(1000px 420px at 15% -10%,var(--tint),transparent 70%),var(--bg)}
 button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:2px solid var(--hrv);outline-offset:2px}
-.wrap{max-width:1400px;margin:0 auto;padding:18px 24px 40px}
-header{display:flex;align-items:flex-end;gap:16px;margin-bottom:18px;app-region:drag}
+button:focus-visible,input:focus-visible{outline:2px solid #36d6c3;outline-offset:2px}
+.wrap{height:100vh;display:flex;flex-direction:column;padding:10px 14px 12px;gap:10px;max-width:1900px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;app-region:drag;flex:none}
 header button,header .pill{app-region:no-drag}
-.brand small{display:block;color:var(--sub);font-weight:700;font-size:12px;letter-spacing:.08em}
-.brand h1{margin:0;font-size:34px;line-height:1.05;font-weight:900}
-.brand h1 span{color:var(--sub);font-weight:600;font-size:18px;margin-left:10px}
-.hd-r{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
-.pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--sub);white-space:nowrap}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand small{color:var(--sub);font-weight:800;font-size:11px;letter-spacing:.08em}
+.brand h1{margin:0;font-size:22px;line-height:1;font-weight:900}
+.brand h1 span{color:var(--sub);font-weight:600;font-size:14px;margin-left:8px}
+.hd-r{margin-left:auto;display:flex;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--sub);white-space:nowrap}
 .pill b{color:var(--ink)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
-.gear{width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;padding:0}
-.banner{background:#1b1630;border:1px solid #3a2f6b;color:#d9d2ff;border-radius:16px;padding:12px 16px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.gear{width:32px;height:32px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;padding:0}
+.banner{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:7;background:#1b1630f2;border:1px solid #3a2f6b;color:#d9d2ff;border-radius:14px;padding:9px 12px 9px 16px;display:flex;gap:12px;align-items:center;max-width:min(860px,94vw);box-shadow:0 10px 30px #0008}
 .banner[hidden]{display:none}
 .banner b{color:#fff}
-.banner button{margin-left:auto}
-.btn{background:var(--hrv);color:#04201d;border:0;border-radius:12px;padding:10px 16px;font-weight:800;min-height:40px}
+.btn{background:#36d6c3;color:#04201d;border:0;border-radius:10px;padding:8px 14px;font-weight:800;min-height:36px;white-space:nowrap}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
-.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
-.card{background:var(--card);border-radius:22px;padding:18px 20px;border:1px solid #161b22;position:relative}
-.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
-@media(max-width:1180px){.c3{grid-column:span 6}.c4,.c5,.c7,.c8{grid-column:span 6}}
-@media(max-width:820px){.grid>*{grid-column:span 12!important}}
-.ct{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.ct h2{margin:0;font-size:15px;font-weight:800}
-.ct .r{margin-left:auto;color:var(--sub);font-size:13px;font-weight:600}
-.ico{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;flex:none}
-.big{font-size:42px;font-weight:900;line-height:1}
-.big small{font-size:16px;color:var(--sub);font-weight:700;margin-left:4px}
-.sub{color:var(--sub);font-size:13px}
-.note{color:var(--dim);font-size:12px;margin-top:8px}
-.row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
-.seg{display:inline-flex;background:var(--card2);border-radius:10px;padding:3px;gap:2px}
-.seg button{background:transparent;border:0;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;color:var(--sub)}
+.grid{flex:1;min-height:0;display:grid;gap:10px;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr)}
+.card{background:var(--card);border-radius:18px;padding:12px 14px;border:1px solid #161b22;display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.s1{grid-column:span 1}.s2{grid-column:span 2}.s4{grid-column:span 4}
+.ct{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex:none}
+.ct h2{margin:0;font-size:13px;font-weight:800;white-space:nowrap}
+.ct .r{margin-left:auto;color:var(--sub);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ico{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;flex:none}
+.ico svg{width:14px;height:14px}
+.big{font-size:clamp(22px,2.4vw,32px);font-weight:900;line-height:1;white-space:nowrap}
+.big small{font-size:12px;color:var(--sub);font-weight:700;margin-left:3px}
+.sub{color:var(--sub);font-size:11.5px;line-height:1.3}
+.vrow{display:flex;gap:10px;align-items:baseline;flex:none;flex-wrap:wrap;margin-bottom:2px}
+.seg{display:flex;background:var(--card2);border-radius:8px;padding:2px;gap:1px;flex:none;margin:2px 0 4px;width:max-content;max-width:100%}
+.seg button{background:transparent;border:0;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;color:var(--sub)}
 .seg button[aria-pressed=true]{background:#2a3340;color:#fff}
+.ct .seg{margin:0 0 0 auto}
 svg text{font-family:Inter,system-ui,sans-serif}
-.chart{width:100%;display:block}
+.chart{width:100%;flex:1;min-height:40px;display:block}
 /* hero */
-.hero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:26px;align-items:center}
-.ring{position:relative;width:230px;height:230px}
+.hero{flex:1;min-height:0;display:flex;gap:14px;align-items:center}
+.ring{position:relative;height:100%;max-height:220px;aspect-ratio:1;flex:none}
+.ring svg{width:100%;height:100%}
 .ring .in{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
-.ring .in b{font-size:58px;font-weight:900;line-height:1;display:block}
-.ring .in span{color:var(--sub);font-size:13px;font-weight:700;letter-spacing:.04em}
-.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.kpi{background:var(--card2);border-radius:16px;padding:12px 14px}
-.kpi .v{font-size:26px;font-weight:900}
-.kpi .v small{font-size:13px;color:var(--sub);font-weight:700;margin-left:3px}
-.kpi .l{color:var(--sub);font-size:12px;font-weight:600}
-.kpi .d{font-size:12px;font-weight:700}
-.advice{margin-top:12px;color:#cfd6e2;font-size:14px}
-@media(max-width:700px){.hero{grid-template-columns:1fr;justify-items:center}}
+.ring .in b{font-size:clamp(26px,3.2vw,46px);font-weight:900;line-height:1;display:block}
+.ring .in span{color:var(--sub);font-size:10px;font-weight:800;letter-spacing:.06em}
+.hero-r{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.kpi{background:var(--card2);border-radius:12px;padding:6px 10px}
+.kpi .v{font-size:18px;font-weight:900;line-height:1.15}
+.kpi .v small{font-size:11px;color:var(--sub);font-weight:700;margin-left:2px}
+.kpi .l{color:var(--sub);font-size:10.5px;font-weight:600}
+.kpi .d{font-size:10.5px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.advice{color:#cfd6e2;font-size:12px;line-height:1.35}
 /* live */
-.live{display:flex;align-items:center;gap:18px}
-.heart{width:64px;height:64px;flex:none;animation:beat 1s infinite;transform-origin:center}
+.live{display:flex;align-items:center;gap:12px;flex:none}
+.heart{width:44px;height:44px;flex:none;animation:beat 1s infinite;transform-origin:center}
 @keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.18)}24%{transform:scale(.96)}36%{transform:scale(1.08)}}
-.bpm{font-size:64px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
-.bpm small{font-size:18px;color:var(--sub);font-weight:700;margin-left:6px}
-#wave{width:100%;height:90px;display:block;margin-top:10px}
+.bpm{font-size:clamp(34px,3.6vw,52px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.bpm small{font-size:14px;color:var(--sub);font-weight:700;margin-left:4px}
+#wave{width:100%;flex:1;min-height:30px;display:block;margin-top:6px}
 /* explorer */
-#hrx{width:100%;height:300px;display:block;cursor:grab;touch-action:none}
+#hrx{width:100%;flex:1;min-height:60px;display:block;cursor:grab;touch-action:none}
 #hrx.drag{cursor:grabbing}
-/* bars */
-.stage{display:grid;grid-template-columns:70px minmax(0,1fr) 92px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
-.stage .bar{height:10px;background:var(--card2);border-radius:6px;overflow:hidden}
-.stage .bar i{display:block;height:100%;border-radius:6px}
-.stage .n{text-align:right;color:var(--sub);font-variant-numeric:tabular-nums}
+/* night */
+.night{flex:1;min-height:0;display:flex;flex-direction:column}
+#hyp{flex:1.3}
+.stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px;flex:none;margin-top:4px}
+.stage{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:6px;align-items:center;font-size:11.5px}
+.stage .bar{height:7px;background:var(--card2);border-radius:5px;overflow:hidden}
+.stage .bar i{display:block;height:100%;border-radius:5px}
+.stage .n{color:var(--sub);font-variant-numeric:tabular-nums}
 .stage .n b{color:var(--ink)}
-.scale{position:relative;height:16px;border-radius:9px;background:linear-gradient(90deg,#1f3b67,var(--strain) 60%,#9fc3ff);margin:16px 0 6px}
-.scale .band{position:absolute;top:-5px;bottom:-5px;border:2px solid #fff6;border-radius:10px}
-.scale .mk{position:absolute;top:-7px;width:6px;height:30px;border-radius:3px;background:#fff;box-shadow:0 0 0 3px #11151b}
-.ticks{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}
-.factor{display:grid;grid-template-columns:minmax(0,1fr) 150px 56px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
-.factor .t b{display:block;font-weight:700}
-.factor .t span{color:var(--sub);font-size:12px}
-.fbar{position:relative;height:8px;background:var(--card2);border-radius:5px}
-.fbar:after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--dim)}
-.fbar i{position:absolute;top:0;bottom:0;border-radius:5px}
+#nightX{flex:none;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* effort */
+.scale{position:relative;height:10px;border-radius:6px;background:linear-gradient(90deg,#1f3b67,#3e8bff 60%,#9fc3ff);margin:8px 0 3px;flex:none}
+.scale .band{position:absolute;top:-4px;bottom:-4px;border:2px solid #fff6;border-radius:8px}
+.scale .mk{position:absolute;top:-5px;width:5px;height:20px;border-radius:3px;background:#fff;box-shadow:0 0 0 3px #11151b}
+.ticks{display:flex;justify-content:space-between;color:var(--dim);font-size:10px;flex:none}
+/* body age */
+.age{flex:1;min-height:0;display:flex;gap:12px;align-items:center}
+#orb{height:100%;max-height:130px;aspect-ratio:1;flex:none}
+.age-r{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.factor{display:grid;grid-template-columns:minmax(0,1fr) 60px 34px;gap:6px;align-items:center;font-size:11px}
+.factor .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cfd6e2}
+.fbar{position:relative;height:6px;background:var(--card2);border-radius:4px}
+.fbar:after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--dim)}
+.fbar i{position:absolute;top:0;bottom:0;border-radius:4px}
 .factor .y{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
-#orb{width:150px;height:150px;flex:none}
-.empty{color:var(--sub);font-size:13px;padding:14px 0}
 /* dialog */
 .modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:9;padding:16px}
 .modal.open{display:grid}
-.dlg{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px;width:min(480px,100%)}
-.dlg h3{margin:0 0 6px;font-size:22px}
-.dlg label{display:block;color:var(--sub);font-size:12px;font-weight:700;margin:14px 0 6px;letter-spacing:.04em}
-.dlg input{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;color:#fff;font:600 16px Inter,system-ui,sans-serif}
-.dlg .acts{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
-.dlg .msg{min-height:20px;margin-top:12px;font-size:13px;color:var(--sub)}
-.found{display:flex;flex-direction:column;gap:6px;margin-top:10px}
-.found button{text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.tip{position:fixed;pointer-events:none;background:#0b0e13f0;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:12px;display:none;z-index:8;white-space:nowrap}
+.dlg{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;width:min(460px,100%);max-height:96vh;overflow:auto}
+.dlg h3{margin:0 0 6px;font-size:20px}
+.dlg .sub{font-size:13px}
+.dlg label{display:block;color:var(--sub);font-size:11px;font-weight:700;margin:12px 0 5px;letter-spacing:.04em}
+.dlg input{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:#fff;font:600 16px Inter,system-ui,sans-serif}
+.dlg .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.dlg .msg{min-height:18px;margin-top:10px;font-size:13px;color:var(--sub)}
+.found{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.found button{text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.tip{position:fixed;pointer-events:none;background:#0b0e13f0;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12px;display:none;z-index:8;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.heart{animation:none}}
 </style>
 </head>
@@ -117,26 +123,21 @@ svg text{font-family:Inter,system-ui,sans-serif}
     <div class="brand"><small>VIGOR</small><h1 id="title">Azi<span id="date"></span></h1></div>
     <div class="hd-r">
       <span class="pill" id="pPhone"><i class="dot" id="dPhone"></i><span id="tPhone">telefon</span></span>
-      <span class="pill" id="pStrap" title="Brățara"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M9 6V2h6v4M9 18v4h6v-4"/></svg><span id="tStrap">—</span></span>
-      <span class="pill" id="pBat" title="Baterie"><svg width="18" height="12" viewBox="0 0 26 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="21" height="12" rx="3"/><path d="M24 5v4"/><rect id="batFill" x="3.5" y="3.5" width="0" height="7" rx="1.5" fill="currentColor" stroke="none"/></svg><b id="tBat">—</b></span>
-      <button class="gear" id="gear" aria-label="Legătura cu telefonul"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#36d6c3" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <span class="pill" id="pStrap" title="Brățara"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M9 6V2h6v4M9 18v4h6v-4"/></svg><span id="tStrap">—</span></span>
+      <span class="pill" id="pBat" title="Baterie"><svg width="16" height="10" viewBox="0 0 26 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="21" height="12" rx="3"/><path d="M24 5v4"/><rect id="batFill" x="3.5" y="3.5" width="0" height="7" rx="1.5" fill="currentColor" stroke="none"/></svg><b id="tBat">—</b></span>
+      <button class="gear" id="gear" aria-label="Legătura cu telefonul"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#36d6c3" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </header>
 
-  <div class="banner" id="banner" hidden></div>
-
   <div class="grid">
-    <section class="card c7">
+    <section class="card s2">
       <div class="hero">
-        <div class="ring"><svg id="ring" width="230" height="230" viewBox="0 0 230 230"></svg><div class="in"><div><b id="recV">—</b><span>RECUPERARE</span></div></div></div>
-        <div>
-          <div class="kpis" id="kpis"></div>
-          <div class="advice" id="advice"></div>
-        </div>
+        <div class="ring"><svg id="ring" viewBox="0 0 230 230"></svg><div class="in"><div><b id="recV">—</b><span>RECUPERARE</span></div></div></div>
+        <div class="hero-r"><div class="kpis" id="kpis"></div><div class="advice" id="advice"></div></div>
       </div>
     </section>
 
-    <section class="card c5">
+    <section class="card s2">
       <div class="ct"><h2>Puls acum</h2><span class="r" id="liveAgo"></span></div>
       <div class="live">
         <svg class="heart" id="heart" viewBox="0 0 24 24"><path fill="#ff4d6d" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4h2c.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>
@@ -145,70 +146,68 @@ svg text{font-family:Inter,system-ui,sans-serif}
       <canvas id="wave"></canvas>
     </section>
 
-    <section class="card c12">
-      <div class="ct"><div class="ico" style="background:#ff4d6d22"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff4d6d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></div><h2 id="hrxT">Ultimele 10 min</h2><span class="r" id="hrxS"></span>
-        <div class="seg" id="hrxSeg" style="margin-left:12px"></div></div>
-      <canvas id="hrx"></canvas>
-      <div class="note">Trage stânga-dreapta ca să mergi în trecut, rotița mouse-ului mărește sau micșorează (2 min – 30 zile), dublu clic = ultimele 10 min. După 5 secunde revine la „acum”, păstrând mărirea.</div>
-    </section>
-
-    <section class="card c6" id="cHrv">
-      <div class="ct"><div class="ico" style="background:#36d6c322"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#36d6c3" stroke-width="2.4" stroke-linecap="round"><path d="M2 13h3l2-6 3 12 3-9 2 3h7"/></svg></div><h2>HRV</h2><div class="seg r" data-k="hrv"></div></div>
-      <div class="row"><div class="big" id="hrvV">—<small>ms</small></div><div class="sub" id="hrvS"></div></div>
-      <svg class="chart" id="hrvC" height="190"></svg>
-    </section>
-
-    <section class="card c6" id="cSleep">
-      <div class="ct"><div class="ico" style="background:#8c7cff22"><svg width="18" height="18" viewBox="0 0 24 24" fill="#8c7cff"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/></svg></div><h2>Somn</h2><div class="seg r" data-k="sleep"></div></div>
-      <div class="row"><div class="big" id="slV">—</div><div class="sub" id="slS"></div></div>
-      <svg class="chart" id="slC" height="150"></svg>
-    </section>
-
-    <section class="card c7">
-      <div class="ct"><h2>Azi-noapte</h2><span class="r" id="nightR"></span></div>
-      <svg class="chart" id="hyp" height="150"></svg>
-      <div id="stages"></div>
-      <div class="sub" id="nightX" style="margin-top:6px"></div>
-    </section>
-
-    <section class="card c5">
-      <div class="ct"><div class="ico" style="background:#f2c94c22"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f2c94c" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v3M12 18v3M4.2 6.2l2 2M17.8 15.8l2 2M3 12h3M18 12h3M4.2 17.8l2-2M17.8 8.2l2-2"/><circle cx="12" cy="12" r="3.5"/></svg></div><h2>Stres</h2><span class="r" id="stR"></span></div>
-      <div class="row"><div class="big" id="stV">—</div><div class="sub" id="stS"></div></div>
-      <svg class="chart" id="stC" height="140"></svg>
-    </section>
-
-    <section class="card c4">
-      <div class="ct"><div class="ico" style="background:#3e8bff22"><svg width="18" height="18" viewBox="0 0 24 24" fill="#3e8bff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div><h2>Efort</h2><span class="r">scara 1–13</span></div>
-      <div class="row"><div class="big" id="efV">—<small>/ 13</small></div><div class="sub" id="efS"></div></div>
-      <div class="scale" id="efScale"></div>
-      <div class="ticks"><span>1</span><span>4</span><span>7</span><span>10</span><span>13</span></div>
-      <svg class="chart" id="efC" height="110" style="margin-top:10px"></svg>
-    </section>
-
-    <section class="card c4">
-      <div class="ct"><div class="ico" style="background:#2fd07a22"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2fd07a" stroke-width="2.4"><rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M21 10v4" stroke-linecap="round"/><path d="M6 10v4M9 10v4" stroke-linecap="round"/></svg></div><h2>Energie</h2><span class="r" id="enR"></span></div>
-      <div class="row"><div class="big" id="enV">—<small>%</small></div><div class="sub" id="enS"></div></div>
-      <svg class="chart" id="enC" height="150"></svg>
-    </section>
-
-    <section class="card c4">
-      <div class="ct"><div class="ico" style="background:#4fc3f722"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4fc3f7" stroke-width="2.4" stroke-linecap="round"><circle cx="14" cy="4" r="2"/><path d="M8 21l3-6 3 2v4M6 12l3-4 4 1 3 4h3"/></svg></div><h2>Minute active</h2><span class="r">țintă 150 / săpt.</span></div>
-      <div class="row"><div class="big" id="acV">—<small>min</small></div><div class="sub" id="acS"></div></div>
-      <svg class="chart" id="acC" height="150"></svg>
-    </section>
-
-    <section class="card c12">
+    <section class="card s2">
       <div class="ct"><h2>Vârsta corpului</h2><span class="r" id="agR"></span></div>
-      <div class="row" style="align-items:flex-start;gap:26px">
-        <canvas id="orb" width="300" height="300"></canvas>
-        <div style="flex:0 0 200px"><div class="big" id="agV">—</div><div class="sub" id="agS"></div></div>
-        <div style="flex:1 1 380px" id="factors"></div>
+      <div class="age">
+        <canvas id="orb" width="260" height="260"></canvas>
+        <div class="age-r"><div class="vrow"><div class="big" id="agV">—</div></div><div class="sub" id="agS"></div><div id="factors"></div></div>
       </div>
     </section>
-  </div>
-  <p class="note" style="text-align:center;margin-top:18px">Datele vin direct din telefon, prin Wi-Fi-ul de acasă, și nu trec prin internet. Valorile sunt orientative, nu sfaturi medicale.</p>
-</div>
 
+    <section class="card s4">
+      <div class="ct" title="Trage stânga-dreapta ca să mergi în trecut, rotița mărește sau micșorează (2 min – 30 zile), dublu clic = ultimele 10 min. După 5 secunde revine la „acum”, păstrând mărirea."><div class="ico" style="background:#ff4d6d22"><svg viewBox="0 0 24 24" fill="none" stroke="#ff4d6d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></div><h2 id="hrxT">Ultimele 10 min</h2><span class="sub">trage · rotiță = zoom</span><span class="r" id="hrxS"></span>
+        <div class="seg" id="hrxSeg"></div></div>
+      <canvas id="hrx"></canvas>
+    </section>
+
+    <section class="card s2">
+      <div class="ct"><div class="ico" style="background:#8c7cff22"><svg viewBox="0 0 24 24" fill="#8c7cff"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/></svg></div><h2>Azi-noapte</h2><span class="r" id="nightR"></span></div>
+      <div class="vrow"><div class="big" id="slV">—</div><div class="sub" id="slS"></div></div>
+      <div class="night"><svg class="chart" id="hyp"></svg><div class="stages" id="stages"></div><div class="sub" id="nightX"></div></div>
+    </section>
+
+    <section class="card s1">
+      <div class="ct"><div class="ico" style="background:#36d6c322"><svg viewBox="0 0 24 24" fill="none" stroke="#36d6c3" stroke-width="2.6" stroke-linecap="round"><path d="M2 13h3l2-6 3 12 3-9 2 3h7"/></svg></div><h2>HRV</h2></div>
+      <div class="vrow"><div class="big" id="hrvV">—<small>ms</small></div><div class="sub" id="hrvS"></div></div>
+      <div class="seg" data-k="hrv"></div>
+      <svg class="chart" id="hrvC"></svg>
+    </section>
+
+    <section class="card s1">
+      <div class="ct"><div class="ico" style="background:#8c7cff22"><svg viewBox="0 0 24 24" fill="#8c7cff"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/></svg></div><h2>Somn</h2><span class="r" id="slR"></span></div>
+      <div class="seg" data-k="sleep"></div>
+      <svg class="chart" id="slC"></svg>
+    </section>
+
+    <section class="card s1">
+      <div class="ct"><div class="ico" style="background:#f2c94c22"><svg viewBox="0 0 24 24" fill="none" stroke="#f2c94c" stroke-width="2.6" stroke-linecap="round"><path d="M12 3v3M12 18v3M4.2 6.2l2 2M17.8 15.8l2 2M3 12h3M18 12h3M4.2 17.8l2-2M17.8 8.2l2-2"/><circle cx="12" cy="12" r="3.5"/></svg></div><h2>Stres</h2><span class="r" id="stR"></span></div>
+      <div class="vrow"><div class="big" id="stV">—</div><div class="sub" id="stS"></div></div>
+      <svg class="chart" id="stC"></svg>
+    </section>
+
+    <section class="card s1">
+      <div class="ct"><div class="ico" style="background:#3e8bff22"><svg viewBox="0 0 24 24" fill="#3e8bff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div><h2>Efort</h2><span class="r">1–13</span></div>
+      <div class="vrow"><div class="big" id="efV">—<small>/ 13</small></div></div>
+      <div class="sub" id="efS"></div>
+      <div class="scale" id="efScale"></div>
+      <div class="ticks"><span>1</span><span>4</span><span>7</span><span>10</span><span>13</span></div>
+      <svg class="chart" id="efC" style="margin-top:4px"></svg>
+    </section>
+
+    <section class="card s1">
+      <div class="ct"><div class="ico" style="background:#2fd07a22"><svg viewBox="0 0 24 24" fill="none" stroke="#2fd07a" stroke-width="2.6"><rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M21 10v4M6 10v4M9 10v4" stroke-linecap="round"/></svg></div><h2>Energie</h2></div>
+      <div class="vrow"><div class="big" id="enV">—<small>%</small></div><div class="sub" id="enS"></div></div>
+      <svg class="chart" id="enC"></svg>
+    </section>
+
+    <section class="card s1">
+      <div class="ct"><div class="ico" style="background:#4fc3f722"><svg viewBox="0 0 24 24" fill="none" stroke="#4fc3f7" stroke-width="2.6" stroke-linecap="round"><circle cx="14" cy="4" r="2"/><path d="M8 21l3-6 3 2v4M6 12l3-4 4 1 3 4h3"/></svg></div><h2>Minute active</h2></div>
+      <div class="vrow"><div class="big" id="acV">—<small>min</small></div><div class="sub" id="acS"></div></div>
+      <svg class="chart" id="acC"></svg>
+    </section>
+  </div>
+</div>
+<div class="banner" id="banner" hidden></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="dlgT">
   <div class="dlg">
     <h3 id="dlgT">Legătura cu telefonul</h3>
@@ -361,7 +360,7 @@ const demoSource = (() => {
 /* ------------------------------------------------------------------ stare și UI */
 let T = null, lastOk = 0, liveData = null;
 const ranges = { hrv: 30, sleep: 30 };
-const RANGES = [[7, '7 z'], [30, '30 z'], [90, '90 z'], [365, '1 an'], [0, 'Tot']];
+const RANGES = [[7, '7z'], [30, '30z'], [90, '90z'], [365, '1an'], [0, 'Tot']];
 const cache = {};
 
 function setPhone(state, text) {
@@ -379,9 +378,9 @@ function banner(html, btn) {
 function dateTitle() { const d = new Date(); $('date').textContent = `${WD[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`; }
 
 /* --- svg helpers --- */
-function size(svg) { return { w: svg.clientWidth || svg.parentNode.clientWidth || 500, h: +svg.getAttribute('height') }; }
+function size(svg) { const r = svg.getBoundingClientRect(); return { w: svg.clientWidth || r.width || 300, h: Math.max(40, svg.clientHeight || r.height || 120) }; }
 function lineChart(svg, pts, o = {}) {
-  const { w, h } = size(svg), padL = 34, padB = 22, padT = 8, padR = 8;
+  const { w, h } = size(svg), padL = 28, padB = 18, padT = 6, padR = 6;
   const vals = pts.filter(p => p[1] != null).map(p => p[1]);
   if (!vals.length) { svg.innerHTML = `<text x="0" y="40" fill="${C.sub}" font-size="13">Încă nu am date pentru perioada asta.</text>`; return; }
   let lo = Math.min(...vals, ...(o.base != null ? [o.base] : [])), hi = Math.max(...vals, ...(o.base != null ? [o.base] : []));
@@ -403,22 +402,22 @@ function lineChart(svg, pts, o = {}) {
   g += `<path d="${area}" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${o.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
   const lastP = [...pts].reverse().find(p => p[1] != null);
   g += `<circle cx="${X(lastP[0])}" cy="${Y(lastP[1])}" r="4.5" fill="#fff"/>`;
-  const n = Math.min(5, pts.length);
+  const n = Math.min(w < 260 ? 3 : 5, pts.length);
   for (let i = 0; i < n; i++) { const p = pts[Math.round(i * (pts.length - 1) / Math.max(1, n - 1))]; g += `<text x="${X(p[0])}" y="${h - 5}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" fill="${C.dim}" font-size="11">${o.xl ? o.xl(p[0]) : dm(p[0])}</text>`; }
   svg.innerHTML = g;
   hover(svg, pts.filter(p => p[1] != null).map(p => ({ x: X(p[0]), t: o.tip(p) })));
 }
 function barChart(svg, items, o = {}) {
-  const { w, h } = size(svg), padB = 20, padT = 14, max = o.max ?? Math.max(1, ...items.map(i => i.v ?? 0));
+  const { w, h } = size(svg), padB = 17, padT = 12, max = o.max ?? Math.max(1, ...items.map(i => i.v ?? 0));
   const n = items.length, gap = n > 40 ? 1 : 4, bw = Math.min(26, (w - gap * n) / n);
   const tot = n * bw + (n - 1) * gap, off = (w - tot) / 2;
   let g = '';
   if (o.line != null) { const y = padT + (1 - o.line / max) * (h - padT - padB); g += `<line x1="0" x2="${w}" y1="${y}" y2="${y}" stroke="#fff" stroke-opacity=".35" stroke-dasharray="4 4"/>${o.lineLabel ? `<text x="${w}" y="${y - 4}" text-anchor="end" fill="${C.sub}" font-size="11">${o.lineLabel}</text>` : ''}`; }
-  const hv = [];
+  const hv = [], lw = Math.max(...items.map(i => (i.l || '').length)) * 6.5 + 10, stride = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(w / lw))));
   items.forEach((it, i) => {
     const x = off + i * (bw + gap), v = it.v ?? 0, bh = Math.max(it.v == null ? 0 : 3, v / max * (h - padT - padB)), y = h - padB - bh;
     g += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="${Math.min(6, bw / 2)}" fill="${it.c || o.color}" ${it.v == null ? 'opacity=".15"' : ''}/>`;
-    if (it.l && (n <= 14 || i % Math.ceil(n / 8) === 0)) g += `<text x="${Math.max(14, Math.min(w - 14, x + bw / 2))}" y="${h - 5}" text-anchor="middle" fill="${C.dim}" font-size="11">${esc(it.l)}</text>`;
+    if (it.l && i % stride === 0) g += `<text x="${Math.max(14, Math.min(w - 14, x + bw / 2))}" y="${h - 5}" text-anchor="middle" fill="${C.dim}" font-size="11">${esc(it.l)}</text>`;
     hv.push({ x: x + bw / 2, t: it.t });
   });
   svg.innerHTML = g;
@@ -428,7 +427,7 @@ const tip = $('tip');
 function hover(svg, pts) {
   svg.onmousemove = e => {
     if (!pts.length) return;
-    const r = svg.getBoundingClientRect(), x = e.clientX - r.left;
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * (svg.clientWidth || r.width) / r.width;
     let best = pts[0]; for (const p of pts) if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p;
     if (!best.t) { tip.style.display = 'none'; return; }
     tip.textContent = best.t; tip.style.display = 'block';
@@ -483,33 +482,33 @@ function render() {
 
   // HRV
   $('hrvV').innerHTML = `${d.hrv != null ? Math.round(d.hrv) : '—'}<small>ms</small>`;
-  $('hrvS').innerHTML = d.baseHrv != null ? `baza ta (14 nopți): <b>${Math.round(d.baseHrv)} ms</b>` : 'baza se formează după 3 nopți';
+  $('hrvS').innerHTML = d.baseHrv != null ? `baza ta <b>${Math.round(d.baseHrv)}</b>` : 'bază după 3 nopți';
   drawHrv();
 
   // somn
   $('slV').textContent = s ? hm(s.asleep) : '—';
-  $('slS').innerHTML = s ? `din ${hm(s.need)} necesar · <b style="color:${C.sleep}">${s.performance}%</b> · eficiență ${s.efficiency}%` : 'nicio noapte înregistrată încă';
+  $('slS').innerHTML = s ? `din ${hm(s.need)} · <b style="color:${C.sleep}">${s.performance}%</b> din necesar` : 'nicio noapte înregistrată încă';
   drawSleepRange();
   drawNight(s);
 
   // stres
   const st = T.stress, word = v => v < 1 ? 'calm' : v < 2 ? 'moderat' : 'ridicat', scol = v => v < 1 ? C.green : v < 2 ? C.yellow : C.red;
   $('stV').textContent = st == null ? '—' : fmt1(st); $('stV').style.color = st == null ? '' : scol(st);
-  $('stS').innerHTML = st == null ? 'apare după câteva ore de purtare, în repaus' : `media de azi · <b style="color:${scol(st)}">${word(st)}</b> (0–3)`;
-  $('stR').textContent = (T.stressHours || []).length ? `${T.stressHours.length} ore măsurate` : '';
+  $('stS').innerHTML = st == null ? 'după câteva ore în repaus' : `<b style="color:${scol(st)}">${word(st)}</b> · 0–3`;
+  $('stR').textContent = (T.stressHours || []).length ? `${T.stressHours.length} ore` : '';
   barChart($('stC'), (T.stressHours || []).map(([t, v]) => ({ v, c: scol(v), l: new Date(t).getHours() + '', t: `${tm(t)} · ${fmt1(v)} ${word(v)}` })), { max: 3 });
 
   // efort
   const ef = d.effort ?? (d.strain != null ? 1 + Math.min(1, d.strain / 21) * 12 : null), tg = T.effortTarget;
   $('efV').innerHTML = `${ef == null ? '—' : fmt1(ef)}<small>/ 13</small>`;
-  $('efS').innerHTML = tg ? `ținta de azi, după recuperare: <b>${fmt1(tg[0])}–${fmt1(tg[1])}</b>` : '';
+  $('efS').innerHTML = tg ? `ținta de azi <b>${fmt1(tg[0])}–${fmt1(tg[1])}</b>` : '';
   const P = v => ((v - 1) / 12 * 100).toFixed(1) + '%';
   $('efScale').innerHTML = (tg ? `<div class="band" style="left:${P(tg[0])};width:calc(${P(tg[1])} - ${P(tg[0])})"></div>` : '') + (ef != null ? `<div class="mk" style="left:calc(${P(ef)} - 3px)"></div>` : '');
-  barChart($('efC'), hist.slice(-14).map(h => ({ v: h.effort ?? 1 + Math.min(1, (h.strain || 0) / 21) * 12, l: WDs[new Date(h.day).getDay()], t: `${dm(h.day)} · efort ${fmt1(h.effort ?? 0)}` })), { max: 13, color: C.strain });
+  barChart($('efC'), hist.slice(-7).map(h => ({ v: h.effort ?? 1 + Math.min(1, (h.strain || 0) / 21) * 12, l: WDs[new Date(h.day).getDay()], t: `${dm(h.day)} · efort ${fmt1(h.effort ?? 0)}` })), { max: 13, color: C.strain });
 
   // energie
   $('enV').innerHTML = `${T.energyNow ?? '—'}<small>%</small>`;
-  $('enS').innerHTML = T.energyStart != null ? `ai pornit dimineața cu <b>${T.energyStart}%</b>` : 'pornește de la recuperarea de azi';
+  $('enS').innerHTML = T.energyStart != null ? `dimineața <b>${T.energyStart}%</b>` : '';
   const es = T.energySeries || [];
   if (es.length > 1) lineChart($('enC'), es, { color: C.green, xl: tm, tip: p => `${tm(p[0])} · ${p[1]}%` });
   else $('enC').innerHTML = `<text x="0" y="40" fill="${C.sub}" font-size="13">Apare după ce te trezești.</text>`;
@@ -517,18 +516,18 @@ function render() {
   // active
   const aw = T.activeWeek || [], wsum = aw.reduce((a, b) => a + (b || 0), 0);
   $('acV').innerHTML = `${T.activeMin ?? '—'}<small>min</small>`;
-  $('acS').innerHTML = `ultimele 7 zile: <b style="color:${wsum >= 150 ? C.green : '#fff'}">${wsum} min</b>`;
-  barChart($('acC'), aw.map((v, i) => { const t = Date.now() - (aw.length - 1 - i) * DAY; return { v, l: WDs[new Date(t).getDay()], t: `${dm(t)} · ${v ?? '—'} min active` }; }), { color: C.rem, line: 150 / 7, lineLabel: '≈21 min/zi' });
+  $('acS').innerHTML = `7 zile <b style="color:${wsum >= 150 ? C.green : '#fff'}">${wsum}</b>/150`;
+  barChart($('acC'), aw.map((v, i) => { const t = Date.now() - (aw.length - 1 - i) * DAY; return { v, l: WDs[new Date(t).getDay()], t: `${dm(t)} · ${v ?? '—'} min active` }; }), { color: C.rem, line: 150 / 7 });
 
   // vârsta corpului
   const b = T.bodyAge;
   if (b) {
     const diff = b.age - b.realAge;
     $('agV').innerHTML = `${fmt1(b.age)}<small>ani</small>`; $('agV').style.color = diff <= 0 ? C.green : C.yellow;
-    $('agS').innerHTML = `vârsta reală ${b.realAge} · ${diff <= 0 ? `cu <b style="color:${C.green}">${fmt1(-diff)} ani mai tânăr</b>` : `cu <b style="color:${C.yellow}">${fmt1(diff)} ani peste</b>`}<br>ritm de îmbătrânire ${fmt1(b.pace)}×`;
-    $('agR').textContent = `din ultimele ${b.days} zile`;
+    $('agS').innerHTML = `reală ${b.realAge} · ${diff <= 0 ? `<b style="color:${C.green}">${fmt1(-diff)} ani mai tânăr</b>` : `<b style="color:${C.yellow}">${fmt1(diff)} ani peste</b>`} · ritm ${fmt1(b.pace)}×`;
+    $('agR').textContent = `${b.days} zile`;
     $('factors').innerHTML = b.factors.map(f => { const w = Math.min(50, Math.abs(f.years) / 4 * 50), good = f.years <= 0;
-      return `<div class="factor"><div class="t"><b>${esc(f.name)}</b><span>${esc(f.detail)}</span></div><div class="fbar"><i style="${good ? `right:50%` : `left:50%`};width:${w}%;background:${good ? C.green : C.yellow}"></i></div><div class="y" style="color:${good ? C.green : C.yellow}">${f.years > 0 ? '+' : ''}${fmt1(f.years)}</div></div>`; }).join('');
+      return `<div class="factor" title="${esc(f.detail)}"><div class="t">${esc(f.name.replace(/ \(.*\)/, ''))}</div><div class="fbar"><i style="${good ? `right:50%` : `left:50%`};width:${w}%;background:${good ? C.green : C.yellow}"></i></div><div class="y" style="color:${good ? C.green : C.yellow}">${f.years > 0 ? '+' : ''}${fmt1(f.years)}</div></div>`; }).join('');
   } else {
     $('agV').textContent = '—'; $('agS').textContent = `Am nevoie de cel puțin 7 nopți cu brățara. Vârsta reală setată: ${T.profile?.age ?? '—'} ani.`; $('factors').innerHTML = '';
   }
@@ -551,16 +550,17 @@ async function drawSleepRange() {
   const items = r.kind === 'days'
     ? r.list.map(h => ({ v: h.sleep?.asleep ?? null, c: h.sleep ? (h.sleep.asleep >= need * .85 ? C.sleep : '#5a4fb0') : null, l: days <= 14 ? WDs[new Date(h.day).getDay()] : dm(h.day), t: `${dm(h.day)} · ${h.sleep ? hm(h.sleep.asleep) + ' somn' : 'fără date'}` }))
     : r.list.map(p => ({ v: p.sleep ?? null, c: C.sleep, l: days ? dm(p.start) : `${MON[new Date(p.start).getMonth()]} ${String(new Date(p.start).getFullYear()).slice(2)}`, t: `${dm(p.start)} – ${dm(p.end)} · media ${hm(p.sleep)}` }));
-  barChart($('slC'), items, { max: 600, color: C.sleep, line: need, lineLabel: `necesar ${hm(need)}` });
+  barChart($('slC'), items, { max: 600, color: C.sleep, line: need, lineLabel: hm(need) });
+  const sv = items.filter(i => i.v != null).map(i => i.v); $('slR').textContent = sv.length ? `media ${hm(sv.reduce((a, b) => a + b, 0) / sv.length)}` : '';
 }
 function drawNight(s) {
   const svg = $('hyp');
   if (!s) { svg.innerHTML = `<text x="0" y="40" fill="${C.sub}" font-size="13">Nicio noapte înregistrată încă.</text>`; $('stages').innerHTML = ''; $('nightX').textContent = ''; $('nightR').textContent = ''; return; }
   $('nightR').textContent = `${tm(s.start)} – ${tm(s.end)}${s.imported ? ' · importat' : ''}`;
   const { w, h } = size(svg), lanes = ['W', 'R', 'L', 'D'], names = { W: 'Treaz', R: 'REM', L: 'Ușor', D: 'Profund' }, col = { W: C.awake, R: C.rem, L: C.light, D: C.deep };
-  const padL = 62, padB = 22, lh = (h - padB) / 4;
+  const padL = 50, padB = 16, lh = (h - padB) / 4;
   const hyp = s.hypnogram || '';
-  let g = lanes.map((k, i) => `<text x="0" y="${i * lh + lh / 2 + 4}" fill="${C.sub}" font-size="12">${names[k]}</text><line x1="${padL}" x2="${w}" y1="${i * lh + lh / 2}" y2="${i * lh + lh / 2}" stroke="#1e252f"/>`).join('');
+  let g = lanes.map((k, i) => `<text x="0" y="${i * lh + lh / 2 + 4}" fill="${C.sub}" font-size="11">${names[k]}</text><line x1="${padL}" x2="${w}" y1="${i * lh + lh / 2}" y2="${i * lh + lh / 2}" stroke="#1e252f"/>`).join('');
   if (hyp.length) {
     const ew = (w - padL) / hyp.length; let i = 0;
     while (i < hyp.length) { let j = i; while (j < hyp.length && hyp[j] === hyp[i]) j++; const L = lanes.indexOf(hyp[i]);
@@ -571,7 +571,7 @@ function drawNight(s) {
   svg.innerHTML = g;
   const tot = Math.max(1, s.inBed);
   $('stages').innerHTML = [['Profund', s.deep, C.deep], ['REM', s.rem, C.rem], ['Ușor', s.light, C.light], ['Treaz', s.awake, C.awake]]
-    .map(([n, m, c]) => `<div class="stage"><span>${n}</span><div class="bar"><i style="width:${(m / tot * 100).toFixed(1)}%;background:${c}"></i></div><span class="n"><b>${hm(m)}</b> · ${Math.round(m / tot * 100)}%</span></div>`).join('');
+    .map(([n, m, c]) => `<div class="stage"><span>${n}</span><div class="bar"><i style="width:${(m / tot * 100).toFixed(1)}%;background:${c}"></i></div><span class="n"><b>${hm(m)}</b> ${Math.round(m / tot * 100)}%</span></div>`).join('');
   const x = [];
   if (s.rhr) x.push(`puls în repaus ${s.rhr} bpm`);
   if (T.resp != null) x.push(`respirație ${fmt1(T.resp)}/min${T.respBase != null ? ` (bază ${fmt1(T.respBase)})` : ''}`);
@@ -609,7 +609,7 @@ const on = l => l?.state === 'CONNECTED';
   const loop = now => {
     const dt = Math.min(.1, (now - last) / 1000); last = now;
     const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
-    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
     const b = bpmNow; phase += dt * (b || 60) / 60;
     buf.push(b ? ppg(phase) : 0); const n = Math.floor(W / 2); while (buf.length > n) buf.shift();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
@@ -673,9 +673,9 @@ function drawHr() {
   const backToNow = () => { clearTimeout(HX.idle); HX.idle = setTimeout(() => { HX.end = null; loadHr(); }, 5000); };
   cv.onpointerdown = e => { drag = { x: e.clientX, end: HX.end ?? Date.now() }; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); clearTimeout(HX.idle); };
   cv.onpointermove = e => {
-    if (drag) { const dx = e.clientX - drag.x, per = HX.span / (cv.clientWidth - 52); HX.end = Math.min(Date.now(), drag.end - dx * per); if (HX.end >= Date.now() - 1000) HX.end = null; drawHr(); return; }
+    if (drag) { const k = cv.clientWidth / cv.getBoundingClientRect().width, dx = (e.clientX - drag.x) * k, per = HX.span / (cv.clientWidth - 52); HX.end = Math.min(Date.now(), drag.end - dx * per); if (HX.end >= Date.now() - 1000) HX.end = null; drawHr(); return; }
     if (!HX.pts?.length) return;
-    const r = cv.getBoundingClientRect(), x = e.clientX - r.left; let best = HX.pts[0];
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.clientWidth / r.width; let best = HX.pts[0];
     for (const p of HX.pts) if (Math.abs(HX.X(p[0]) - x) < Math.abs(HX.X(best[0]) - x)) best = p;
     tip.textContent = `${HX.span > DAY ? dm(best[0]) + ' ' : ''}${tm(best[0])} · ${Math.round(best[2])} bpm${best[1] !== best[3] ? ` (${best[1]}–${best[3]})` : ''}`;
     tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 12) + 'px'; tip.style.top = (e.clientY - 34) + 'px';
@@ -684,7 +684,7 @@ function drawHr() {
   cv.onpointerleave = () => tip.style.display = 'none';
   cv.onwheel = e => {
     e.preventDefault();
-    const r = cv.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (e.clientX - r.left - 40) / (r.width - 52)));
+    const r = cv.getBoundingClientRect(), k = cv.clientWidth / r.width, fx = Math.max(0, Math.min(1, ((e.clientX - r.left) * k - 40) / (cv.clientWidth - 52)));
     const [f, t] = hxRange(), anchor = f + fx * (t - f);
     const ns = Math.max(2 * 60000, Math.min(30 * DAY, HX.span * (e.deltaY > 0 ? 1.25 : .8)));
     let end = anchor + (1 - fx) * ns; if (end >= Date.now() - 1000 || HX.end == null) end = HX.end == null ? null : Math.min(end, Date.now());
@@ -737,6 +737,14 @@ function start(src, isDemo) {
   todayTimer = setInterval(refreshToday, 120000);
 }
 addEventListener('focus', () => { if (source && Date.now() - lastOk > 30000) refreshToday(); });
+/* încape mereu în fereastră: totul se mărește sau se micșorează proporțional față de un ecran de 1366×700 */
+function fit() {
+  const z = Math.max(.55, Math.min(1.6, innerWidth / 1366, innerHeight / 700)), w = document.querySelector('.wrap');
+  const zz = Math.abs(z - 1) < .03 ? 1 : z;
+  w.style.zoom = zz === 1 ? '' : zz;
+  w.style.height = (innerHeight / zz) + 'px';
+}
+addEventListener('resize', fit); fit();
 let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { render(); drawHr(); }, 120); }).observe(document.body);
 setInterval(dateTitle, 60000);
 
@@ -790,7 +798,7 @@ setPhone('', 'se pornește…');
   desktop = cl?.use ? await Promise.race([cl.use('desktop'), new Promise(r => setTimeout(() => r(null), 8000))]).catch(() => null) : null;
   if (desktop?.fs) {
     desktop.app.dock.setIcon(drawIcon()).catch(() => {});
-    desktop.window.setOptions({ width: 1320, height: 900, minWidth: 900, minHeight: 640, backgroundColor: '#07090c' }).catch(() => {});
+    desktop.window.setOptions({ width: 1280, height: 760, minWidth: 820, minHeight: 520, backgroundColor: '#07090c' }).catch(() => {});
     await loadCfg();
     if (cfg.ip && cfg.code) {
       try { T = JSON.parse(await desktop.fs.readFile('~/.vigor/ultimele-date.json', 'utf8')); render(); } catch {}
