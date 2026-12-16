@@ -252,7 +252,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "effort" to (hostRings to { b: LinearLayout -> effortDetail(b) }),
             "recovery" to (hostRings to { b: LinearLayout -> recoveryDetail(b) }),
             "sleepRing" to (hostRings to { b: LinearLayout -> sleepDetail(b) }),
-            "stress" to (hostStress to { b: LinearLayout -> stressDetail(b); b.add(ctx.space(14)); energyDetail(b) }),
+            "stress" to (hostStress to { b: LinearLayout -> stressDetail(b); b.add(ctx.space(14), h = ctx.dp(18)); energyDetail(b) }),
             "rhr" to (hostGrid[0] to tRhr.build), "hrv" to (hostGrid[0] to tHrv.build),
             "resp" to (hostGrid[1] to tResp.build), "temp" to (hostGrid[1] to tTemp.build),
             "active" to (hostGrid[2] to tActive.build), "age" to (hostGrid[2] to tAge.build),
@@ -511,10 +511,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val st = t.stress
         stressDial.value = st
         stressDot.background = rounded(st?.let { stressColor(it) } ?: C.sub, ctx.dp(5).toFloat())
-        stressUpdated.text = t.stressHours.lastOrNull()?.let { "actualizat la ${clock(minOf(it.first + 3600_000L, System.currentTimeMillis()))} · " + stressWord(st ?: 0.0) } ?: "se strâng date de azi"
-        sMax.text = sh.maxOrNull()?.let { "%.1f".format(it) } ?: "–"
-        sMin.text = sh.minOrNull()?.let { "%.1f".format(it) } ?: "–"
-        sAvg.text = st?.let { "%.1f".format(it) } ?: "–"
+        stressUpdated.text = t.stressWin.lastOrNull()?.let { "acum ${it.second} (${stressWord(it.second.toDouble())}) · la ${clock(it.first + 180_000L)}" } ?: "se strâng date de azi"
+        val sw = t.stressWin.map { it.second }
+        sMax.text = sw.maxOrNull()?.toString() ?: "–"
+        sMin.text = sw.minOrNull()?.toString() ?: "–"
+        sAvg.text = st?.roundToInt()?.toString() ?: "–"
         val en = t.energyNow
         energyBar.fraction = (en ?: 0) / 100f
         energyBar.color = when { en == null -> C.sub; en >= 50 -> T.orange; en >= 25 -> C.yellow; else -> C.red }
@@ -572,8 +573,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
     }
 
-    private fun stressWord(v: Double) = when { v < 1.0 -> "calm"; v < 2.0 -> "moderat"; else -> "ridicat" }
-    private fun stressColor(v: Double) = when { v < 1.0 -> C.green; v < 2.0 -> C.yellow; else -> C.red }
+    // benzile Garmin/Firstbeat: 0–25 odihnă, 26–50 scăzut, 51–75 mediu, 76–100 ridicat
+    private fun stressWord(v: Double) = when { v <= 25 -> "odihnă"; v <= 50 -> "scăzut"; v <= 75 -> "mediu"; else -> "ridicat" }
+    private fun stressColor(v: Double) = when { v <= 25 -> C.hrv; v <= 50 -> C.green; v <= 75 -> C.yellow; else -> C.red }
 
     // ------------------------------------------------------------- detalii
     private fun title(box: LinearLayout, s: String, top: Int = 0) = box.add(ctx.label(s, 13f, C.text, BOLD), top = top)
@@ -667,19 +669,31 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     private fun stressDetail(box: LinearLayout) {
         val t = t ?: return
-        title(box, "Stresul de azi, oră cu oră")
-        if (t.stressHours.isEmpty()) { note(box, "Încă nu am destule date de azi. Stresul se calculează din puls și HRV în momentele în care stai pe loc."); return }
+        title(box, "Stresul de azi, oră cu oră (0–100)")
+        if (t.stressHours.isEmpty()) { note(box, "Încă nu am destule date de azi. Stresul se calculează din puls și HRV la fiecare 3 minute în care stai pe loc."); return }
         val chart = BarChartView(ctx).apply {
             values = t.stressHours.map { it.second.toFloat() }
             colors = t.stressHours.map { stressColor(it.second) }
-            maxY = 3f
+            maxY = 100f
             labels = t.stressHours.mapIndexed { i, (h, _) -> if (t.stressHours.size <= 8 || i % 3 == 0) clock(h).take(2) else "" }
-            scrub.tip = { i -> t.stressHours.getOrNull(i)?.let { (h, v) -> "${clock(h)}–${clock(h + 3600_000L)}\n%.1f · %s".format(v, stressWord(v)) } }
+            scrub.tip = { i -> t.stressHours.getOrNull(i)?.let { (h, v) -> "${clock(h)}–${clock(h + 3600_000L)}\n%.0f · %s".format(v, stressWord(v)) } }
         }
         box.add(chart, h = ctx.dp(120), top = 8)
-        val peaks = t.stressHours.filter { it.second >= 2.0 }.map { clock(it.first) }
-        note(box, (if (peaks.isNotEmpty()) "Vârfuri: ${peaks.joinToString(", ")}.\n" else "") +
-            "Calculat din puls și HRV când stai pe loc, față de baza ta. Antrenamentele și mersul nu sunt socotite stres.")
+        // timpul petrecut în fiecare bandă (fiecare măsurare = 3 minute)
+        val bands = listOf("Odihnă" to 0..25, "Scăzut" to 26..50, "Mediu" to 51..75, "Ridicat" to 76..100)
+        val total = t.stressWin.size.coerceAtLeast(1)
+        box.add(ctx.hbox {
+            for ((n, r) in bands) {
+                val cnt = t.stressWin.count { it.second in r }
+                add(ctx.vbox {
+                    addView(ctx.label(hm(cnt * 3), 15f, stressColor(r.first.toDouble()), BLACK))
+                    addView(ctx.label("$n · ${cnt * 100 / total}%", 11f, C.sub))
+                }, 0, weight = 1f)
+            }
+        }, top = 10)
+        val peaks = t.stressHours.filter { it.second > 50 }.map { clock(it.first) }
+        note(box, (if (peaks.isNotEmpty()) "Ore cu stres peste 50: ${peaks.joinToString(", ")}.\n" else "") +
+            "Ca la Garmin (metoda Firstbeat): la fiecare 3 minute în care stai pe loc compar HRV-ul cu cel din somnul tău și pulsul cu cel de repaus. HRV mai mic și puls mai mare înseamnă stres. Mersul și antrenamentele nu sunt socotite.")
     }
 
     private fun effortDetail(box: LinearLayout) {

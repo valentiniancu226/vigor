@@ -161,7 +161,7 @@ object PcSync {
                 .putN("name", app.hr.deviceName.value).putN("battery", live.battery)
                 .put("bpm", live.bpm).put("bpmTs", live.ts)
                 .put("ips", ipsJson())
-                .put("recent", JSONArray().apply { app.hr.recent.value.takeLast(120).forEach { put(JSONArray().put(it.first).put(it.second)) } })
+                .put("recent", JSONArray().apply { app.hr.recent.value.takeLast(120).forEach { put(JSONArray().put(it.first).put(it.second / 33.3)) } })
                 .toString()
         }
 
@@ -235,10 +235,10 @@ object PcSync {
                 .putN("status", app.hr.syncStatus.value))
             .put("today", day(t.day, true))
             .put("history", JSONArray().apply { t.history.forEach { put(day(it, false)) } })
-            .put("stressHours", JSONArray().apply { t.stressHours.forEach { put(JSONArray().put(it.first).put(it.second)) } })
-            .putN("stress", num(t.stress))
+            .put("stressHours", JSONArray().apply { t.stressHours.forEach { put(JSONArray().put(it.first).put(it.second / 33.3)) } })
+            .putN("stress", num(t.stress?.let { it / 33.3 }))
             .putN("energyNow", t.energyNow).putN("energyStart", t.energyStart)
-            .put("energySeries", JSONArray().apply { t.energySeries.forEach { put(JSONArray().put(it.first).put(it.second)) } })
+            .put("energySeries", JSONArray().apply { t.energySeries.forEach { put(JSONArray().put(it.first).put(it.second / 33.3)) } })
             .putN("activeMin", t.activeMin)
             .put("activeWeek", JSONArray().apply { t.activeWeek.forEach { put(it ?: JSONObject.NULL) } })
             .putN("resp", num(t.resp)).putN("respBase", num(t.respBase)).putN("restless", t.restless)

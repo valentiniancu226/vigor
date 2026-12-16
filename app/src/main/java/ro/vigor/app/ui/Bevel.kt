@@ -101,7 +101,7 @@ class ScoreRing(ctx: Context) : View(ctx) {
     }
 }
 
-/** Cadranul de stres: liniuțe verde → galben → roșu pe un arc, aprinse până la valoarea de azi (0–3). */
+/** Cadranul de stres: liniuțe pe benzile odihnă / scăzut / mediu / ridicat, aprinse până la valoarea de azi (0–100). */
 class StressDial(ctx: Context) : View(ctx) {
     var value: Double? = null; set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -111,18 +111,18 @@ class StressDial(ctx: Context) : View(ctx) {
         val cx = width / 2f; val cy = height / 2f
         p.style = Paint.Style.FILL; p.color = T.tileHi; c.drawCircle(cx, cy, s / 2, p)
         val n = 30
-        val lit = value?.let { (it / 3.0 * n).toInt().coerceIn(1, n) } ?: 0
+        val lit = value?.let { (it / 100.0 * n).toInt().coerceIn(1, n) } ?: 0
         p.strokeWidth = s * 0.03f; p.strokeCap = Paint.Cap.ROUND
         for (i in 0 until n) {
             val a = Math.toRadians(-225.0 + i * 270.0 / (n - 1))
-            val col = if (i < n / 3) C.green else if (i < 2 * n / 3) C.yellow else C.red
+            val col = when (i * 4 / n) { 0 -> C.hrv; 1 -> C.green; 2 -> C.yellow; else -> C.red }
             p.color = col; p.alpha = if (i < lit) 255 else 60
             val r1 = s * 0.42f; val r2 = s * 0.34f
             c.drawLine(cx + r1 * cos(a).toFloat(), cy + r1 * sin(a).toFloat(), cx + r2 * cos(a).toFloat(), cy + r2 * sin(a).toFloat(), p)
         }
         p.alpha = 255; p.color = if (value == null) C.sub else C.text
         p.textAlign = Paint.Align.CENTER; p.typeface = BLACK; p.textSize = s * 0.22f
-        c.drawText(value?.let { "%.1f".format(it) } ?: "–", cx, cy + s * 0.08f, p)
+        c.drawText(value?.let { "%.0f".format(it) } ?: "–", cx, cy + s * 0.08f, p)
     }
 }
 

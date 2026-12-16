@@ -20,7 +20,7 @@ data class BodyAge(val age: Double, val realAge: Int, val pace: Double, val fact
 data class Today(
     val day: DaySummary,
     val history: List<DaySummary>,          // ultimele 30 de zile, ultima = azi
-    val stressHours: List<Pair<Long, Double>>, // (începutul orei, 0–3)
+    val stressHours: List<Pair<Long, Double>>, // (începutul orei, media 0–100)
     val stress: Double?,
     val energyNow: Int?,
     val energyStart: Int?,
@@ -36,6 +36,8 @@ data class Today(
     /** Încărcarea cardio: media efortului (0–21) pe ultimele 7 zile față de ultimele 28 (ca „Cardio Load” la Bevel) */
     val loadAcute: Double? = null,
     val loadChronic: Double? = null,
+    /** Stresul la fiecare 3 minute (început, 0–100) */
+    val stressWin: List<Pair<Long, Int>> = emptyList(),
 )
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
@@ -50,28 +52,49 @@ object Insights {
         val baseHrv = d.baselineHrv ?: d.hrv?.rmssd
         val workouts = repo.db.sessionsOverlapping(SessionType.WORKOUT, d.dayStart, now)
 
-        // ---- stres, oră cu oră ----
-        val stressHours = ArrayList<Pair<Long, Double>>()
-        var h = wake / 3600_000L * 3600_000L
-        while (h < now) {
-            val to = minOf(h + 3600_000L, now)
-            val inWorkout = workouts.any { it.start < to && (it.end ?: now) > h }
-            val env = repo.db.envBetween(h, to)
-            val moving = env.isNotEmpty() && env.map { it.move }.average() > Repository.MOVE_ACTIVE
-            if (!inWorkout && !moving && baseHrv != null) {
-                val hr = repo.db.hrBetween(maxOf(h, wake), to)
-                val rr = Metrics.cleanRr(repo.db.rrBetween(maxOf(h, wake), to).map { it.ms })
-                if (hr.size >= 20 && rr.size >= 60) {
-                    val bpm = hr.map { it.bpm }.average()
-                    val rm = Metrics.rmssd(rr)
-                    val hrPart = ((bpm - (rhr + 12)) / 20.0).coerceIn(0.0, 1.5)
-                    val hrvPart = ((1 - rm / (0.7 * baseHrv)) / 0.5).coerceIn(0.0, 1.5)
-                    stressHours += h to (hrPart + hrvPart).coerceIn(0.0, 3.0)
+        // ---- stres, ca la Garmin/Firstbeat: o valoare 0–100 la fiecare 3 minute de stat pe loc ----
+        // Referința e HRV-ul tău de somn (în stare de veghe liniștită RMSSD-ul e de obicei ~80% din cel de noapte)
+        // și pulsul tău de repaus. HRV sub referință și puls peste repaus = sistem nervos simpatic activ = stres.
+        // Benzi: 0–25 odihnă, 26–50 scăzut, 51–75 mediu, 76–100 ridicat. Mișcarea și antrenamentele nu se socotesc.
+        val stressWin = ArrayList<Pair<Long, Int>>()
+        val sleepSess = d.sleep?.session
+        if (baseHrv != null && now > wake) {
+            val maxHr = repo.prefs.maxHr
+            val hrAll = repo.db.hrBetween(wake, now)
+            val rrAll = repo.db.rrBetween(wake, now)
+            val envAll = repo.db.envBetween(wake, now)
+            val win = 3 * 60_000L
+            var hi = 0; var ri = 0; var ei = 0
+            var w0 = wake
+            while (w0 + win <= now) {
+                val w1 = w0 + win
+                val hr = ArrayList<Int>(); val rr = ArrayList<Int>(); var mv = 0.0; var mn = 0
+                while (hi < hrAll.size && hrAll[hi].ts < w0) hi++
+                var k = hi; while (k < hrAll.size && hrAll[k].ts < w1) { hr += hrAll[k].bpm; k++ }
+                while (ri < rrAll.size && rrAll[ri].ts < w0) ri++
+                k = ri; while (k < rrAll.size && rrAll[k].ts < w1) { rr += rrAll[k].ms; k++ }
+                while (ei < envAll.size && envAll[ei].minute < w0) ei++
+                k = ei; while (k < envAll.size && envAll[k].minute < w1) { mv += envAll[k].move; mn++; k++ }
+                val inWorkout = workouts.any { it.start < w1 && (it.end ?: now) > w0 }
+                val asleep = sleepSess != null && w0 < (sleepSess.end ?: now) && w1 > sleepSess.start
+                val moving = mn > 0 && mv / mn > Repository.MOVE_ACTIVE
+                val clean = Metrics.cleanRr(rr)
+                if (!inWorkout && !asleep && !moving && hr.size >= 15 && clean.size >= 100) {
+                    val bpm = hr.average()
+                    val hrr = (bpm - rhr) / (maxHr - rhr).coerceAtLeast(20)
+                    if (hrr < 0.45) {   // peste asta e aproape sigur efort fizic, nu stres
+                        val ratio = Metrics.rmssd(clean) / (0.8 * baseHrv)
+                        val sHrv = ((1 - ratio) / 0.6).coerceIn(0.0, 1.0)
+                        val sHr = ((hrr - 0.05) / 0.30).coerceIn(0.0, 1.0)
+                        stressWin += w0 to (100 * (0.6 * sHrv + 0.4 * sHr)).toInt().coerceIn(0, 100)
+                    }
                 }
+                w0 = w1
             }
-            h += 3600_000L
         }
-        val stress = if (stressHours.isEmpty()) null else stressHours.map { it.second }.average()
+        val stressHours = stressWin.groupBy { it.first / 3600_000L * 3600_000L }.toSortedMap()
+            .map { (h, v) -> h to v.map { it.second }.average() }
+        val stress = if (stressWin.isEmpty()) null else stressWin.map { it.second }.average()
 
         // ---- energie: pornește de la recuperare, scade cu efortul și stresul ----
         val energyStart = d.recovery ?: if (d.sleep != null) 60 else null
@@ -86,7 +109,7 @@ object Insights {
             while (t < now) {
                 val to = minOf(t + 3600_000L, now)
                 val eff = effort13(Metrics.strain(hrDay.filter { it.ts < to }, rhr, repo.prefs.maxHr))
-                val st = stressHours.firstOrNull { it.first == t / 3600_000L * 3600_000L }?.second ?: 0.0
+                val st = (stressHours.firstOrNull { it.first == t / 3600_000L * 3600_000L }?.second ?: 0.0) / 33.3
                 val frac = (to - t) / 3600_000.0
                 e -= (1.5 * frac + 3.0 * (eff - prevEff) + 1.2 * st * frac)
                 prevEff = eff
@@ -139,7 +162,7 @@ object Insights {
         val chronic = past.takeLast(28).takeIf { it.size >= 14 }?.average()
 
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
-            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic)
+            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin)
     }
 
     /**
