@@ -150,6 +150,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private var t: Today? = null
     private var hrvDays = 30
     private var sleepDays = 7
+    private var tempDays = 30
     private var rhrDays = 30
     private val tNow = ctx.label("–", 20f, C.heart, BLACK)
     private val tMin = ctx.label("–", 20f, C.text, BLACK)
@@ -225,11 +226,12 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     private val rHrv = MetricRow(ctx, "💚", "HRV") { hrvDetail(it) }
     private val rSleep = MetricRow(ctx, "🌙", "Somn") { sleepDetail(it) }
+    private val rTemp = MetricRow(ctx, "🌡", "Temperatura pielii") { tempDetail(it) }
     private val rStress = MetricRow(ctx, "🧠", "Stres") { stressDetail(it) }
     private val rEffort = MetricRow(ctx, "⚡", "Efort") { effortDetail(it) }
     private val rEnergy = MetricRow(ctx, "🔋", "Energie") { energyDetail(it) }
     private val rActive = MetricRow(ctx, "🏃", "Minute active") { activeDetail(it) }
-    private val rows = listOf(rHrv, rSleep, rStress, rEffort, rEnergy, rActive)
+    private val rows = listOf(rHrv, rSleep, rTemp, rStress, rEffort, rEnergy, rActive)
 
     private val alarmTime = ctx.label("", 20f, C.text, BLACK)
     private val alarmSub = ctx.label("", 12f, C.sub)
@@ -456,6 +458,17 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
         rSleep.axis("0 h", "linia = necesar ${hm(s?.needMin ?: app.repo.prefs.sleepNeedMin)}", "10 h")
 
+        // Temperatura pielii: abaterea față de media ta din nopțile anterioare
+        val td = d.tempDev
+        rTemp.value.text = td?.let { "%+.1f".format(it) } ?: "–"
+        rTemp.small.text = if (td != null) "°C · " + tempWord(td) else tempStatus(t)
+        fun tf(v: Double) = ((v + 1.5) / 3.0).toFloat().coerceIn(0f, 1f)
+        rTemp.bar.apply {
+            zone = tf(-0.3) to tf(0.3); zoneColor = C.green
+            marker = td?.let { tf(it) }; markerColor = td?.let { tempColor(it) } ?: C.sub; refresh()
+        }
+        rTemp.axis("−1.5 °C", "zona normală ±0.3", "+1.5 °C")
+
         // Stres
         val st = t.stress
         rStress.value.text = st?.let { "%.1f".format(it) } ?: "–"
@@ -492,6 +505,18 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         rows.forEach { it.rebuild() }
         if (pulseOpen) renderPulseDetail()
         renderAge()
+    }
+
+    private fun tempWord(v: Double) = when { v >= 0.5 -> "crescută"; v <= -0.5 -> "scăzută"; kotlin.math.abs(v) < 0.3 -> "normală"; else -> "ușor " + (if (v > 0) "peste" else "sub") + " medie" }
+    private fun tempColor(v: Double) = when { kotlin.math.abs(v) < 0.3 -> C.green; kotlin.math.abs(v) < 0.5 -> C.yellow; v > 0 -> C.red; else -> C.strain }
+    /** De ce nu avem încă abaterea: bază incompletă, brățara n-a trimis nimic sau valori în afara plajei. */
+    private fun tempStatus(t: Today): String {
+        val nights = t.history.dropLast(1).count { it.tempRaw != null }
+        return when {
+            t.day.tempRaw != null -> "bază ${nights.coerceAtMost(3)} din 3 nopți"
+            t.day.sleep == null -> "fără somn"
+            else -> "lipsește azi-noapte"
+        }
     }
 
     private fun stressWord(v: Double) = when { v < 1.0 -> "calm"; v < 2.0 -> "moderat"; else -> "ridicat" }
@@ -637,6 +662,23 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
         box.add(chart, h = ctx.dp(130), top = 8)
         note(box, "Pornește dimineața de la recuperare (${t.energyStart}) și scade peste zi: puțin doar pentru că ești treaz, mai mult cu efortul și stresul. Un somn bun o reîncarcă.")
+    }
+
+    private fun tempDetail(box: LinearLayout) {
+        val t = t ?: return
+        val tr = RANGES.take(3)
+        box.add(ctx.segmented(tr.map { it.first }, tr.indexOfFirst { it.second == tempDays }.coerceAtLeast(0), C.yellow) { i -> tempDays = tr[i].second; rTemp.rebuild() })
+        val chart = LineChartView(ctx).apply { color = C.yellow; dots = tempDays <= 30; yAxis = true; unit = "°C"; baseline = 0f; minY = -1.5f; maxY = 1.5f }
+        box.add(chart, h = ctx.dp(150), top = 10)
+        app.bg({ if (tempDays <= 30) t.history.takeLast(tempDays) else app.repo.history(tempDays) }) { h ->
+            chart.values = h.map { it.tempDev?.toFloat() }
+            chart.labels = sparseLabels(h.map { it.dayStart })
+            chart.scrub.tip = { i -> h.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.tempDev?.let { "%+.1f °C · %s".format(it, tempWord(it)) } ?: "fără date") } }
+        }
+        val td = t.day.tempDev
+        note(box, if (td != null) "Azi-noapte: %+.1f °C față de media ta din nopțile anterioare (linia punctată = media).".format(td)
+            else "Încă nu am abaterea (" + tempStatus(t) + "). Am nevoie de temperatura din cel puțin 3 nopți anterioare, din memoria brățării.")
+        note(box, "Senzorul măsoară pielea, nu temperatura corpului, așa că arăt doar diferența față de tine. Peste +0.5 °C poate însemna început de răceală, alcool sau o cameră prea caldă.")
     }
 
     private fun activeDetail(box: LinearLayout) {
