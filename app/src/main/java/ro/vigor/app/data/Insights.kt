@@ -96,26 +96,39 @@ object Insights {
             .map { (h, v) -> h to v.map { it.second }.average() }
         val stress = if (stressWin.isEmpty()) null else stressWin.map { it.second }.average()
 
-        // ---- energie: pornește de la recuperare, scade cu efortul și stresul ----
+        // ---- energie, ca „Body Battery” (Firstbeat/Garmin): la trezire pornește de la cât te-a încărcat somnul
+        // (recuperarea), apoi la fiecare 3 minute: se încarcă puțin când stai liniștit (stres 0–25), se descarcă cu
+        // stresul (26–100) și cu efortul fizic (după cât din rezerva de puls folosești), și foarte puțin doar fiindcă ești treaz.
         val energyStart = d.recovery ?: if (d.sleep != null) 60 else null
         val series = ArrayList<Pair<Long, Int>>()
         var energyNow: Int? = null
         if (energyStart != null && now > wake) {
             val hrDay = repo.db.hrBetween(wake, now)
+            val maxHr = repo.prefs.maxHr
+            val stressAt = stressWin.toMap()
             var e = energyStart.toDouble()
-            var prevEff = 1.0
             series += wake to energyStart
-            var t = wake
-            while (t < now) {
-                val to = minOf(t + 3600_000L, now)
-                val eff = effort13(Metrics.strain(hrDay.filter { it.ts < to }, rhr, repo.prefs.maxHr))
-                val st = (stressHours.firstOrNull { it.first == t / 3600_000L * 3600_000L }?.second ?: 0.0) / 33.3
-                val frac = (to - t) / 3600_000.0
-                e -= (1.5 * frac + 3.0 * (eff - prevEff) + 1.2 * st * frac)
-                prevEff = eff
-                e = e.coerceIn(0.0, 100.0)
-                series += to to e.toInt()
-                t = to
+            val win = 3 * 60_000L
+            var hi = 0
+            var w0 = wake
+            var lastMark = wake
+            while (w0 < now) {
+                val w1 = minOf(w0 + win, now)
+                var sum = 0; var n = 0
+                while (hi < hrDay.size && hrDay[hi].ts < w0) hi++
+                var k = hi; while (k < hrDay.size && hrDay[k].ts < w1) { sum += hrDay[k].bpm; n++; k++ }
+                val frac = (w1 - w0).toDouble() / win
+                val hrr = if (n >= 10) (sum.toDouble() / n - rhr) / (maxHr - rhr).coerceAtLeast(20) else null
+                val st = stressAt[w0]
+                val delta = when {
+                    hrr != null && hrr >= 0.30 -> -(0.25 + 2.2 * (hrr - 0.30)) // efort: mai intens = se golește mai repede
+                    st != null && st <= 25 -> 0.05 + 0.15 * (25 - st) / 25.0   // odihnă: se încarcă încet
+                    st != null -> -(0.05 + 0.35 * (st - 25) / 75.0)            // stres
+                    else -> -0.08                                               // treaz, fără măsurare (~1.6 pe oră)
+                }
+                e = (e + delta * frac).coerceIn(0.0, 100.0)
+                if (w1 - lastMark >= 3600_000L || w1 == now) { series += w1 to e.toInt(); lastMark = w1 }
+                w0 = w1
             }
             energyNow = e.toInt()
         }
@@ -157,9 +170,16 @@ object Insights {
         val sleepScore = d.sleep?.let { Metrics.sleepScore(it, bedSd) }
 
         // ---- încărcarea cardio: 7 zile față de 28 (zilele de azi nu se pun, încă nu s-au terminat) ----
+        // medii exponențiale (ca „acute load” / „chronic load” la Firstbeat/Garmin): zilele recente cântăresc mai mult
         val past = hist.dropLast(1).map { it.strain }
-        val acute = past.takeLast(7).takeIf { it.size >= 4 }?.average()
-        val chronic = past.takeLast(28).takeIf { it.size >= 14 }?.average()
+        fun ewma(days: Int): Double? {
+            if (past.size < days / 2) return null
+            val a = 2.0 / (days + 1); var m = past.first()
+            for (v in past.drop(1)) m = a * v + (1 - a) * m
+            return m
+        }
+        val acute = ewma(7)
+        val chronic = if (past.size >= 14) ewma(28) else null
 
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
             ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin)

@@ -740,7 +740,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             scrub.tip = { i -> t.energySeries.getOrNull(i)?.let { "${clock(it.first)}\nEnergie ${it.second}" } }
         }
         box.add(chart, h = ctx.dp(130), top = 8)
-        note(box, "Pornește dimineața de la recuperare (${t.energyStart}) și scade peste zi: puțin doar pentru că ești treaz, mai mult cu efortul și stresul. Un somn bun o reîncarcă.")
+        note(box, "Ca „Body Battery” de la Garmin: pornește dimineața de la cât te-a încărcat somnul (${t.energyStart}), se reîncarcă puțin când stai liniștit și se consumă cu stresul și cu efortul. Un somn bun o umple la loc.")
     }
 
     private fun tempDetail(box: LinearLayout) {
