@@ -22,10 +22,10 @@ object T {
     const val disc = 0xFF181C22.toInt()
     const val label = 0xFFAAB3BF.toInt()
     const val dim = 0xFF7D8794.toInt()
-    const val orange = 0xFFF5A623.toInt()
-    const val orange2 = 0xFFFF6B3D.toInt()
-    const val teal = 0xFF1FB6A6.toInt()
-    const val blue = 0xFF4AA8FF.toInt()
+    const val orange = 0xFFFF9F0A.toInt()
+    const val orange2 = 0xFFFF375F.toInt()
+    const val teal = 0xFF00E5C8.toInt()
+    const val blue = 0xFF40C8FF.toInt()
 }
 
 /** Inel mare cu disc, pistă, arc în gradient cu strălucire și text în mijloc. Se umple animat. */
@@ -60,8 +60,8 @@ class ScoreRing(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val s = min(width, height).toFloat()
         val cx = width / 2f; val cy = height / 2f
-        val outer = s / 2 - dp(2)
-        val stroke = s * 0.09f
+        val stroke = s * 0.085f
+        val outer = s / 2 - stroke * 1.1f      // loc pentru strălucire, ca să nu se taie în pătrat
         val rad = outer - stroke * 0.95f
         p.style = Paint.Style.FILL; p.shader = null; p.maskFilter = null
         p.color = T.disc; c.drawCircle(cx, cy, outer, p)
@@ -72,11 +72,20 @@ class ScoreRing(ctx: Context) : View(ctx) {
             val sweep = 360f * shown
             val sg = SweepGradient(cx, cy, intArrayOf(c1, c2, c2), floatArrayOf(0f, maxOf(shown, 0.01f), 1f))
             val m = android.graphics.Matrix(); m.setRotate(-90f, cx, cy); sg.setLocalMatrix(m)
-            glow.shader = sg; glow.strokeWidth = stroke; glow.alpha = 110
-            glow.maskFilter = BlurMaskFilter(stroke * 0.8f, BlurMaskFilter.Blur.NORMAL)
+            glow.shader = sg; glow.strokeWidth = stroke * 1.3f; glow.alpha = 200
+            glow.maskFilter = BlurMaskFilter(stroke * 0.9f, BlurMaskFilter.Blur.NORMAL)
             c.drawArc(r, -90f, sweep, false, glow)
-            glow.maskFilter = null; glow.alpha = 255
+            glow.maskFilter = null; glow.alpha = 255; glow.strokeWidth = stroke
             c.drawArc(r, -90f, sweep, false, glow)
+            // luciu: o dungă subțire mai deschisă pe mijlocul arcului, ca să nu pară mat
+            glow.shader = null; glow.color = 0x55FFFFFF; glow.strokeWidth = stroke * 0.22f
+            r.inset(-stroke * 0.18f, -stroke * 0.18f)
+            c.drawArc(r, -90f, sweep, false, glow)
+            r.inset(stroke * 0.18f, stroke * 0.18f)
+            // capătul arcului: punct luminos
+            val a = Math.toRadians(-90.0 + sweep)
+            p.style = Paint.Style.FILL; p.color = 0xFFFFFFFF.toInt()
+            c.drawCircle(cx + rad * cos(a).toFloat(), cy + rad * sin(a).toFloat(), stroke * 0.22f, p)
         }
         p.style = Paint.Style.FILL; p.color = T.tileHi
         c.drawCircle(cx, cy, rad - stroke * 0.95f, p)
@@ -119,6 +128,7 @@ class StressDial(ctx: Context) : View(ctx) {
 
 /** Bară din liniuțe verticale (energia): cele aprinse au culoarea dată, restul sunt stinse. */
 class TickBar(ctx: Context) : View(ctx) {
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
     var fraction = 0f; set(v) { field = v.coerceIn(0f, 1f); invalidate() }
     var color = T.orange
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -128,7 +138,8 @@ class TickBar(ctx: Context) : View(ctx) {
         val n = ((width + gap) / (w + gap)).toInt()
         val lit = (n * fraction).toInt()
         for (i in 0 until n) {
-            p.color = color; p.alpha = if (i < lit) 255 else 55
+            p.color = color; p.alpha = if (i < lit) 255 else 45
+            if (i < lit) p.setShadowLayer(w * 1.2f, 0f, 0f, C.alpha(color, 0.7f)) else p.clearShadowLayer()
             val x = i * (w + gap)
             c.drawRoundRect(x, 0f, x + w, height.toFloat(), w / 2, w / 2, p)
         }
@@ -137,6 +148,7 @@ class TickBar(ctx: Context) : View(ctx) {
 
 /** Bara verticală din dreapta unei plăci: cât de „plin” e indicatorul (0–1). */
 class VBar(ctx: Context) : View(ctx) {
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
     var fraction: Float? = null; set(v) { field = v?.coerceIn(0f, 1f); invalidate() }
     var color = C.green; set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -145,7 +157,17 @@ class VBar(ctx: Context) : View(ctx) {
         val w = width.toFloat(); val h = height.toFloat()
         p.color = T.track; c.drawRoundRect(0f, 0f, w, h, w / 2, w / 2, p)
         val f = fraction ?: return
-        val top = h * (1 - f)
-        p.color = color; c.drawRoundRect(0f, minOf(top, h - w), w, h, w / 2, w / 2, p)
+        val top = minOf(h * (1 - f), h - w)
+        p.shader = android.graphics.LinearGradient(0f, top, 0f, h, brighten(color), color, android.graphics.Shader.TileMode.CLAMP)
+        p.setShadowLayer(w * 0.9f, 0f, 0f, C.alpha(color, 0.8f))
+        c.drawRoundRect(0f, top, w, h, w / 2, w / 2, p)
+        p.shader = null; p.clearShadowLayer()
     }
+}
+
+/** Aceeași culoare, mai deschisă (pentru capătul de sus al gradientelor). */
+fun brighten(c: Int, f: Float = 0.35f): Int {
+    val r = (c shr 16 and 0xFF); val g = (c shr 8 and 0xFF); val b = (c and 0xFF)
+    fun m(v: Int) = (v + (255 - v) * f).toInt()
+    return (c.toLong() and 0xFF000000).toInt() or (m(r) shl 16) or (m(g) shl 8) or m(b)
 }

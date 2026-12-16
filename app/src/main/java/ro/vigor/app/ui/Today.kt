@@ -337,7 +337,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(ctx.hbox {
             for ((ring, name, key) in listOf(Triple(ringEffort, "Efort", "effort"), Triple(ringRecovery, "Recuperare", "recovery"), Triple(ringSleep, "Somn", "sleepRing"))) {
                 add(ctx.vbox(Gravity.CENTER_HORIZONTAL) {
-                    add(ring, dp(106), dp(106))
+                    add(ring, dp(116), dp(116))
                     add(ctx.label(name, 13f, T.label, BOLD).apply { gravity = Gravity.CENTER }, top = 8)
                     setOnClickListener { toggle(key) }
                 }, 0, weight = 1f)
@@ -496,7 +496,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         ringEffort.fraction = ((eff - 1) / 12).toFloat()
         ringRecovery.value = d.recovery?.let { "$it%" } ?: "–"; ringRecovery.sub = ""
         ringRecovery.fraction = (d.recovery ?: 0) / 100f
-        d.recovery?.let { r -> val col = C.recovery(r); ringRecovery.c1 = col; ringRecovery.c2 = if (r >= 67) T.teal else col }
+        d.recovery?.let { r ->
+            when { r >= 67 -> { ringRecovery.c1 = C.green; ringRecovery.c2 = T.teal }
+                r >= 34 -> { ringRecovery.c1 = C.yellow; ringRecovery.c2 = T.orange }
+                else -> { ringRecovery.c1 = C.red; ringRecovery.c2 = T.orange2 } }
+        }
         val s = d.sleep
         ringSleep.value = s?.let { "${it.asleepMin / 60}h%02d".format(it.asleepMin % 60) } ?: "–"
         ringSleep.sub = t.sleepScore?.let { "scor $it" } ?: ""
