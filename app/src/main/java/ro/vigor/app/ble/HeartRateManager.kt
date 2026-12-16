@@ -482,6 +482,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 WhoopProtocol.W4_NOTIFY.forEach { subscribe(WhoopProtocol.W4_SERVICE, it) }
                 if (hasStd) subscribe(HR_SERVICE, HR_MEASUREMENT)
                 whoopCmd(WhoopProtocol.CMD_STOP_RAW_REALTIME, byteArrayOf(0))
+                setClock()
                 armRealtime()
                 whoopCmd(WhoopProtocol.CMD_GET_BATTERY, byteArrayOf(0))
             }
@@ -627,9 +628,23 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         histTotal = 0
         synchronized(histBuf) { histBuf.clear(); tempBuf.clear(); envBuf.clear() }
         syncStatus.value = "Descarc datele din brățară…"
-        log("pornesc descărcarea istoricului")
+        log("pornesc descărcarea istoricului (sincronizare rapidă)")
+        // memoria biometrică (puls, RR, temperatură, mișcare) cere ceasul setat și modul de sincronizare rapidă
+        whoopCmd(WhoopProtocol.CMD_HELLO_HARVARD, byteArrayOf(0))
+        setClock()
+        whoopCmd(WhoopProtocol.CMD_ENTER_HIGH_FREQ_SYNC, ByteArray(0))
         whoopCmd(WhoopProtocol.CMD_SEND_HISTORY, byteArrayOf(0))
     }
+
+    /** Ceasul brățării: fără el (ex. luni fără aplicația WHOOP) brățara nu mai scrie datele biometrice în memorie. */
+    private fun setClock() {
+        val unix = System.currentTimeMillis() / 1000
+        val p = ByteArray(9)
+        for (i in 0 until 4) p[i] = ((unix shr (8 * i)) and 0xFF).toByte()
+        whoopCmd(WhoopProtocol.CMD_SET_CLOCK, p)
+    }
+
+    private var emptyOffloads = 0
 
     private fun onHistory(p: WhoopProtocol.Parsed.History) {
         lastHistoryFrame = System.currentTimeMillis()
@@ -679,6 +694,14 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                     repo.prefs.lastSync = now
                     lastSync.value = now
                     log("descărcare completă: ${histTotal} secunde de date")
+                    main.post { whoopCmd(WhoopProtocol.CMD_EXIT_HIGH_FREQ_SYNC, ByteArray(0)) }
+                    if (histTotal == 0) emptyOffloads++ else emptyOffloads = 0
+                    // după 2 descărcări goale cu ceasul setat: o singură repornire a brățării, ca să „prindă” ceasul
+                    if (emptyOffloads >= 2 && !repo.prefs.strapClockReboot) {
+                        repo.prefs.strapClockReboot = true
+                        log("memoria e goală deși ceasul e setat: repornesc brățara o dată ca să-l preia")
+                        main.postDelayed({ whoopCmd(WhoopProtocol.CMD_REBOOT, byteArrayOf(0)) }, 1500)
+                    }
                     syncStatus.value = if (histTotal > 0) "Sincronizat: ${histTotal / 60} minute noi din brățară" else "Sincronizat, nimic nou"
                     repo.invalidate()
                     imported.value = imported.value + 1

@@ -57,6 +57,10 @@ class Prefs(context: Context) {
     var pcCode: String
         get() = sp.getString("pcCode", "") ?: ""
         set(v) = sp.edit().putString("pcCode", v).apply()
+    /** am repornit o dată brățara ca să preia ceasul (vezi HeartRateManager.startOffload) */
+    var strapClockReboot: Boolean
+        get() = sp.getBoolean("strapReboot", false)
+        set(v) = sp.edit().putBoolean("strapReboot", v).apply()
     var pcSyncOn: Boolean
         get() = sp.getBoolean("pcSync", true)
         set(v) = sp.edit().putBoolean("pcSync", v).apply()

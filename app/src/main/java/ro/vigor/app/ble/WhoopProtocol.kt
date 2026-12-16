@@ -36,6 +36,11 @@ object WhoopProtocol {
     const val META_END = 2
     const val META_COMPLETE = 3
     const val CMD_SEND_HISTORY = 22
+    const val CMD_SET_CLOCK = 10
+    const val CMD_REBOOT = 29
+    const val CMD_HELLO_HARVARD = 35
+    const val CMD_ENTER_HIGH_FREQ_SYNC = 96
+    const val CMD_EXIT_HIGH_FREQ_SYNC = 97
     const val CMD_HISTORY_ACK = 23
 
     const val CMD_TOGGLE_REALTIME_HR = 3
