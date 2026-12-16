@@ -759,8 +759,10 @@ function drawHr() {
 
 /* ------------------------------------------------------------------ ciclul de actualizare */
 let liveTimer = null, todayTimer = null, busy = false;
-async function refreshToday() {
-  if (!source || busy) return; busy = true;
+async function refreshToday(force) {
+  if (!source || busy) return;
+  if (!force && document.hidden && Date.now() - lastOk < 15 * 60000) return;  // minimizată: o dată la 15 min
+  busy = true;
   try {
     T = await source.today(); lastOk = Date.now(); Object.keys(cache).forEach(k => delete cache[k]);
     if (!demo) { setPhone('ok', isTs(cfg.ip) ? 'telefon · Tailscale' : 'telefon · Wi-Fi'); banner(null); if (desktop?.fs) desktop.fs.writeFile('~/.vigor/ultimele-date.json', JSON.stringify(T)).catch(() => {}); }
@@ -768,7 +770,7 @@ async function refreshToday() {
   } catch (e) { onErr(e); } finally { busy = false; }
 }
 async function refreshLive() {
-  if (!source) return;
+  if (!source || (document.hidden && !demo)) return;  // fereastra minimizată: nu mai întrebăm telefonul la 5 s
   try { setLive(await source.live()); if (!demo) setPhone('ok', isTs(cfg.ip) ? 'telefon · Tailscale' : 'telefon · Wi-Fi'); if (HX.end == null && HX.span <= 36e5) loadHr(); } catch (e) { onErr(e); }
 }
 function onErr(e) {
@@ -784,7 +786,8 @@ function start(src, isDemo) {
   liveTimer = setInterval(refreshLive, 5000);
   todayTimer = setInterval(refreshToday, 120000);
 }
-addEventListener('focus', () => { if (source && Date.now() - lastOk > 30000) refreshToday(); });
+addEventListener('focus', () => { if (source && Date.now() - lastOk > 30000) refreshToday(true); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && source) { refreshLive(); if (Date.now() - lastOk > 30000) refreshToday(true); } });
 /* încape mereu în fereastră: totul se mărește sau se micșorează proporțional față de un ecran de 1366×700 */
 function fit() {
   const z = Math.max(.55, Math.min(1.6, innerWidth / 1366, innerHeight / 700)), w = document.querySelector('.wrap');
