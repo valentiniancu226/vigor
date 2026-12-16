@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vigor</title>
 <meta name="claude:search" content="Vigor pentru desktop: tabloul zilei pentru o brățară de puls, cu recuperare, puls live, HRV, somn pe faze, stres, efort pe scara 1–13, energie, minute active și vârsta corpului. Datele vin din aplicația Vigor de pe telefon prin Wi-Fi-ul de acasă. Temă întunecată cu inele colorate și grafice pe care le poți răsfoi cu mouse-ul, în stilul unui tracker de fitness.">
-<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "menu-bar"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -512,6 +512,14 @@ function ring(v) {
   document.documentElement.style.setProperty('--tint', v == null ? 'transparent' : col + '24');
 }
 
+function tempNote(d) {
+  if (d.tempDev != null) return 'față de baza ta';
+  const t = T.temp;
+  if (!t) return 'apare după 3 nopți';
+  if (!t.samples) return 'brățara n-a trimis-o azi-noapte';
+  if (!t.valid) return 'valori neobișnuite, verific';
+  return `bază: ${Math.min(3, t.nights)} din 3 nopți`;
+}
 function render() {
   if (!T) return;
   const d = T.today || {}, s = d.sleep, hist = T.history || [];
@@ -521,7 +529,7 @@ function render() {
     ['HRV', d.hrv != null ? Math.round(d.hrv) : '—', 'ms', delta(d.hrv, d.baseHrv), C.hrv],
     ['Puls în repaus', d.rhr || '—', 'bpm', delta(d.rhr, d.baseRhr, true), C.heart],
     ['Somn', s ? hm(s.asleep) : '—', '', s ? `<span class="d" style="color:${C.sleep}">${s.performance}% din necesar</span>` : '', C.sleep],
-    ['Temperatura pielii', d.tempDev != null ? (d.tempDev > 0 ? '+' : '') + fmt1(d.tempDev) : '—', '°C', '<span class="d" style="color:#8a94a6">față de baza ta</span>', C.yellow],
+    ['Temperatura pielii', d.tempDev != null ? (d.tempDev > 0 ? '+' : '') + fmt1(d.tempDev) : '—', d.tempDev != null ? '°C' : '', `<span class="d" style="color:#8a94a6">${esc(tempNote(d))}</span>`, C.yellow],
   ].map(([l, v, u, x]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${esc(v)}<small>${u}</small></div>${x}</div>`).join('');
   const r = d.recovery;
   $('advice').textContent = r == null ? 'Poartă brățara la somn ca să-ți calculez recuperarea.' :
@@ -829,6 +837,35 @@ $('save').onclick = async () => {
   catch (e) { $('msg').textContent = e.kind === 'auth' ? 'Codul nu se potrivește.' : e.kind === 'net' ? 'Telefonul nu răspunde la adresa asta. Vigor e deschis și pe același Wi-Fi?' : e.message; }
 };
 
+/* ------------------------------------------------------------------ iconița de lângă ceas */
+let trayOn = false, trayKey = '';
+function trayIcon(col) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.save(); x.translate(32, 35); x.scale(2.55, 2.55); x.translate(-12, -12.5); x.fillStyle = col;
+  x.fill(new Path2D('M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4h2c.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z')); x.restore();
+  return c.toDataURL('image/png');
+}
+async function updateTray(force) {
+  if (!trayOn || !desktop?.tray) return;
+  const d = T?.today || {}, rec = d.recovery, col = rec == null ? C.heart : recColor(rec);
+  const tip = [bpmNow ? `Puls ${bpmNow} bpm` : 'Puls —', rec != null ? `Recuperare ${rec}%` : null, d.hrv != null ? `HRV ${Math.round(d.hrv)} ms` : null, T?.energyNow != null ? `Energie ${T.energyNow}%` : null].filter(Boolean).join(' · ');
+  const key = col + tip;
+  if (!force && key === trayKey) return;
+  trayKey = key;
+  await desktop.tray.set({ icon: trayIcon(col), iconIsTemplate: false, title: 'Vigor', toolTip: tip.slice(0, 100),
+    menu: [{ label: 'Deschide Vigor', click: () => desktop.window.show().catch(() => {}) }, { type: 'separator' }, { label: tip.slice(0, 60), enabled: false }] }).catch(() => { trayOn = false; });
+}
+async function initTray() {
+  if (!desktop?.tray || !desktop?.permissions) return;
+  const st = await desktop.permissions.state('menu-bar').catch(() => 'unavailable');
+  if (st === 'granted') { trayOn = true; updateTray(true); return; }
+  if (st !== 'prompt') return;
+  const b = document.createElement('button'); b.className = 'pill'; b.style.cursor = 'pointer'; b.textContent = '+ iconiță lângă ceas';
+  b.onclick = async () => { trayOn = true; await updateTray(true); if (trayOn) b.remove(); };
+  $('gear').before(b);
+}
+setInterval(() => updateTray(false), 15000);
+
 /* ------------------------------------------------------------------ pornire */
 function drawIcon() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
@@ -851,6 +888,7 @@ setPhone('', 'se pornește…');
     desktop.app.dock.setIcon(drawIcon()).catch(() => {});
     desktop.window.setOptions({ width: 1280, height: 760, minWidth: 820, minHeight: 520, backgroundColor: '#07090c' }).catch(() => {});
     await loadCfg();
+    initTray();
     if (cfg.ip && cfg.code) {
       try { T = JSON.parse(await desktop.fs.readFile('~/.vigor/ultimele-date.json', 'utf8')); render(); } catch {}
       start(phoneSource, false);

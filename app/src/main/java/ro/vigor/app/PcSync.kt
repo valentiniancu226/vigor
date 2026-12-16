@@ -243,6 +243,18 @@ object PcSync {
             .put("activeWeek", JSONArray().apply { t.activeWeek.forEach { put(it ?: JSONObject.NULL) } })
             .putN("resp", num(t.resp)).putN("respBase", num(t.respBase)).putN("restless", t.restless)
             .put("effortTarget", ro.vigor.app.data.effortTarget13(t.day.recovery)?.let { JSONArray().put(it.first).put(it.second) } ?: JSONObject.NULL)
+        // diagnostic temperatură: câte valori a trimis brățara azi-noapte și câte nopți au temperatură (baza cere 3)
+        try {
+            val D = Repository.DAY
+            val night = repo.db.sessionsEndingBetween(ro.vigor.app.data.SessionType.SLEEP, t.day.dayStart, t.day.dayStart + D).maxByOrNull { (it.end ?: 0) - it.start }
+            val raw = night?.end?.let { repo.db.tempBetween(night.start, it) } ?: emptyList()
+            val nights = (0..14).count { k ->
+                repo.db.sessionsEndingBetween(ro.vigor.app.data.SessionType.SLEEP, t.day.dayStart - k * D, t.day.dayStart - (k - 1) * D)
+                    .maxByOrNull { (it.end ?: 0) - it.start }?.let { repo.nightTemp(it) } != null
+            }
+            o.put("temp", JSONObject().put("samples", raw.size).putN("min", raw.minOrNull()).putN("max", raw.maxOrNull())
+                .putN("median", raw.sorted().getOrNull(raw.size / 2)).put("valid", raw.count { it in 550..2040 }).put("nights", nights))
+        } catch (_: Exception) { }
         t.bodyAge?.let { b ->
             o.put("bodyAge", JSONObject().put("age", b.age).put("realAge", b.realAge).put("pace", b.pace).put("days", b.days)
                 .put("factors", JSONArray().apply { b.factors.forEach { put(JSONObject().put("name", it.name).put("detail", it.detail).put("years", it.years)) } }))
