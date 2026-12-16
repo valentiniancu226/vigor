@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vigor</title>
+<meta name="claude:search" content="Vigor pentru desktop: tabloul zilei pentru o brățară de puls, cu recuperare, puls live, HRV, somn pe faze, stres, efort pe scara 1–13, energie, minute active și vârsta corpului. Datele vin din aplicația Vigor de pe telefon prin Wi-Fi-ul de acasă. Temă întunecată cu inele colorate și grafice pe care le poți răsfoi cu mouse-ul, în stilul unui tracker de fitness.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07090c;--card:#11151b;--card2:#1a2029;--line:#262d38;--ink:#fff;--sub:#8a94a6;--dim:#5d6676;
+--green:#2fd07a;--yellow:#f2c94c;--red:#ff5a5f;--strain:#3e8bff;--sleep:#8c7cff;--hrv:#36d6c3;--heart:#ff4d6d;--deep:#5b48e8;--light:#9c8cff;--rem:#4fc3f7;--awake:#e6e8ec;--tint:transparent}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font:15px/1.45 Inter,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;
+ background:radial-gradient(1200px 520px at 18% -10%,var(--tint),transparent 70%),var(--bg);min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--hrv);outline-offset:2px}
+.wrap{max-width:1400px;margin:0 auto;padding:18px 24px 40px}
+header{display:flex;align-items:flex-end;gap:16px;margin-bottom:18px;app-region:drag}
+header button,header .pill{app-region:no-drag}
+.brand small{display:block;color:var(--sub);font-weight:700;font-size:12px;letter-spacing:.08em}
+.brand h1{margin:0;font-size:34px;line-height:1.05;font-weight:900}
+.brand h1 span{color:var(--sub);font-weight:600;font-size:18px;margin-left:10px}
+.hd-r{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--sub);white-space:nowrap}
+.pill b{color:var(--ink)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.gear{width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;padding:0}
+.banner{background:#1b1630;border:1px solid #3a2f6b;color:#d9d2ff;border-radius:16px;padding:12px 16px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.banner[hidden]{display:none}
+.banner b{color:#fff}
+.banner button{margin-left:auto}
+.btn{background:var(--hrv);color:#04201d;border:0;border-radius:12px;padding:10px 16px;font-weight:800;min-height:40px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+.card{background:var(--card);border-radius:22px;padding:18px 20px;border:1px solid #161b22;position:relative}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media(max-width:1180px){.c3{grid-column:span 6}.c4,.c5,.c7,.c8{grid-column:span 6}}
+@media(max-width:820px){.grid>*{grid-column:span 12!important}}
+.ct{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ct h2{margin:0;font-size:15px;font-weight:800}
+.ct .r{margin-left:auto;color:var(--sub);font-size:13px;font-weight:600}
+.ico{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;flex:none}
+.big{font-size:42px;font-weight:900;line-height:1}
+.big small{font-size:16px;color:var(--sub);font-weight:700;margin-left:4px}
+.sub{color:var(--sub);font-size:13px}
+.note{color:var(--dim);font-size:12px;margin-top:8px}
+.row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--card2);border-radius:10px;padding:3px;gap:2px}
+.seg button{background:transparent;border:0;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;color:var(--sub)}
+.seg button[aria-pressed=true]{background:#2a3340;color:#fff}
+svg text{font-family:Inter,system-ui,sans-serif}
+.chart{width:100%;display:block}
+/* hero */
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:26px;align-items:center}
+.ring{position:relative;width:230px;height:230px}
+.ring .in{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .in b{font-size:58px;font-weight:900;line-height:1;display:block}
+.ring .in span{color:var(--sub);font-size:13px;font-weight:700;letter-spacing:.04em}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kpi{background:var(--card2);border-radius:16px;padding:12px 14px}
+.kpi .v{font-size:26px;font-weight:900}
+.kpi .v small{font-size:13px;color:var(--sub);font-weight:700;margin-left:3px}
+.kpi .l{color:var(--sub);font-size:12px;font-weight:600}
+.kpi .d{font-size:12px;font-weight:700}
+.advice{margin-top:12px;color:#cfd6e2;font-size:14px}
+@media(max-width:700px){.hero{grid-template-columns:1fr;justify-items:center}}
+/* live */
+.live{display:flex;align-items:center;gap:18px}
+.heart{width:64px;height:64px;flex:none;animation:beat 1s infinite;transform-origin:center}
+@keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.18)}24%{transform:scale(.96)}36%{transform:scale(1.08)}}
+.bpm{font-size:64px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.bpm small{font-size:18px;color:var(--sub);font-weight:700;margin-left:6px}
+#wave{width:100%;height:90px;display:block;margin-top:10px}
+/* explorer */
+#hrx{width:100%;height:300px;display:block;cursor:grab;touch-action:none}
+#hrx.drag{cursor:grabbing}
+/* bars */
+.stage{display:grid;grid-template-columns:70px minmax(0,1fr) 92px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+.stage .bar{height:10px;background:var(--card2);border-radius:6px;overflow:hidden}
+.stage .bar i{display:block;height:100%;border-radius:6px}
+.stage .n{text-align:right;color:var(--sub);font-variant-numeric:tabular-nums}
+.stage .n b{color:var(--ink)}
+.scale{position:relative;height:16px;border-radius:9px;background:linear-gradient(90deg,#1f3b67,var(--strain) 60%,#9fc3ff);margin:16px 0 6px}
+.scale .band{position:absolute;top:-5px;bottom:-5px;border:2px solid #fff6;border-radius:10px}
+.scale .mk{position:absolute;top:-7px;width:6px;height:30px;border-radius:3px;background:#fff;box-shadow:0 0 0 3px #11151b}
+.ticks{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}
+.factor{display:grid;grid-template-columns:minmax(0,1fr) 150px 56px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+.factor .t b{display:block;font-weight:700}
+.factor .t span{color:var(--sub);font-size:12px}
+.fbar{position:relative;height:8px;background:var(--card2);border-radius:5px}
+.fbar:after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--dim)}
+.fbar i{position:absolute;top:0;bottom:0;border-radius:5px}
+.factor .y{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+#orb{width:150px;height:150px;flex:none}
+.empty{color:var(--sub);font-size:13px;padding:14px 0}
+/* dialog */
+.modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:9;padding:16px}
+.modal.open{display:grid}
+.dlg{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px;width:min(480px,100%)}
+.dlg h3{margin:0 0 6px;font-size:22px}
+.dlg label{display:block;color:var(--sub);font-size:12px;font-weight:700;margin:14px 0 6px;letter-spacing:.04em}
+.dlg input{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;color:#fff;font:600 16px Inter,system-ui,sans-serif}
+.dlg .acts{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.dlg .msg{min-height:20px;margin-top:12px;font-size:13px;color:var(--sub)}
+.found{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.found button{text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tip{position:fixed;pointer-events:none;background:#0b0e13f0;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:12px;display:none;z-index:8;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.heart{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><small>VIGOR</small><h1 id="title">Azi<span id="date"></span></h1></div>
+    <div class="hd-r">
+      <span class="pill" id="pPhone"><i class="dot" id="dPhone"></i><span id="tPhone">telefon</span></span>
+      <span class="pill" id="pStrap" title="Brățara"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M9 6V2h6v4M9 18v4h6v-4"/></svg><span id="tStrap">—</span></span>
+      <span class="pill" id="pBat" title="Baterie"><svg width="18" height="12" viewBox="0 0 26 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="21" height="12" rx="3"/><path d="M24 5v4"/><rect id="batFill" x="3.5" y="3.5" width="0" height="7" rx="1.5" fill="currentColor" stroke="none"/></svg><b id="tBat">—</b></span>
+      <button class="gear" id="gear" aria-label="Legătura cu telefonul"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#36d6c3" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <div class="grid">
+    <section class="card c7">
+      <div class="hero">
+        <div class="ring"><svg id="ring" width="230" height="230" viewBox="0 0 230 230"></svg><div class="in"><div><b id="recV">—</b><span>RECUPERARE</span></div></div></div>
+        <div>
+          <div class="kpis" id="kpis"></div>
+          <div class="advice" id="advice"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card c5">
+      <div class="ct"><h2>Puls acum</h2><span class="r" id="liveAgo"></span></div>
+      <div class="live">
+        <svg class="heart" id="heart" viewBox="0 0 24 24"><path fill="#ff4d6d" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4h2c.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>
+        <div><div class="bpm"><span id="bpm">—</span><small>bpm</small></div><div class="sub" id="zone"></div></div>
+      </div>
+      <canvas id="wave"></canvas>
+    </section>
+
+    <section class="card c12">
+      <div class="ct"><div class="ico" style="background:#ff4d6d22"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff4d6d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></div><h2 id="hrxT">Ultimele 10 min</h2><span class="r" id="hrxS"></span>
+        <div class="seg" id="hrxSeg" style="margin-left:12px"></div></div>
+      <canvas id="hrx"></canvas>
+      <div class="note">Trage stânga-dreapta ca să mergi în trecut, rotița mouse-ului mărește sau micșorează (2 min – 30 zile), dublu clic = ultimele 10 min. După 5 secunde revine la „acum”, păstrând mărirea.</div>
+    </section>
+
+    <section class="card c6" id="cHrv">
+      <div class="ct"><div class="ico" style="background:#36d6c322"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#36d6c3" stroke-width="2.4" stroke-linecap="round"><path d="M2 13h3l2-6 3 12 3-9 2 3h7"/></svg></div><h2>HRV</h2><div class="seg r" data-k="hrv"></div></div>
+      <div class="row"><div class="big" id="hrvV">—<small>ms</small></div><div class="sub" id="hrvS"></div></div>
+      <svg class="chart" id="hrvC" height="190"></svg>
+    </section>
+
+    <section class="card c6" id="cSleep">
+      <div class="ct"><div class="ico" style="background:#8c7cff22"><svg width="18" height="18" viewBox="0 0 24 24" fill="#8c7cff"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/></svg></div><h2>Somn</h2><div class="seg r" data-k="sleep"></div></div>
+      <div class="row"><div class="big" id="slV">—</div><div class="sub" id="slS"></div></div>
+      <svg class="chart" id="slC" height="150"></svg>
+    </section>
+
+    <section class="card c7">
+      <div class="ct"><h2>Azi-noapte</h2><span class="r" id="nightR"></span></div>
+      <svg class="chart" id="hyp" height="150"></svg>
+      <div id="stages"></div>
+      <div class="sub" id="nightX" style="margin-top:6px"></div>
+    </section>
+
+    <section class="card c5">
+      <div class="ct"><div class="ico" style="background:#f2c94c22"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f2c94c" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v3M12 18v3M4.2 6.2l2 2M17.8 15.8l2 2M3 12h3M18 12h3M4.2 17.8l2-2M17.8 8.2l2-2"/><circle cx="12" cy="12" r="3.5"/></svg></div><h2>Stres</h2><span class="r" id="stR"></span></div>
+      <div class="row"><div class="big" id="stV">—</div><div class="sub" id="stS"></div></div>
+      <svg class="chart" id="stC" height="140"></svg>
+    </section>
+
+    <section class="card c4">
+      <div class="ct"><div class="ico" style="background:#3e8bff22"><svg width="18" height="18" viewBox="0 0 24 24" fill="#3e8bff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div><h2>Efort</h2><span class="r">scara 1–13</span></div>
+      <div class="row"><div class="big" id="efV">—<small>/ 13</small></div><div class="sub" id="efS"></div></div>
+      <div class="scale" id="efScale"></div>
+      <div class="ticks"><span>1</span><span>4</span><span>7</span><span>10</span><span>13</span></div>
+      <svg class="chart" id="efC" height="110" style="margin-top:10px"></svg>
+    </section>
+
+    <section class="card c4">
+      <div class="ct"><div class="ico" style="background:#2fd07a22"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2fd07a" stroke-width="2.4"><rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M21 10v4" stroke-linecap="round"/><path d="M6 10v4M9 10v4" stroke-linecap="round"/></svg></div><h2>Energie</h2><span class="r" id="enR"></span></div>
+      <div class="row"><div class="big" id="enV">—<small>%</small></div><div class="sub" id="enS"></div></div>
+      <svg class="chart" id="enC" height="150"></svg>
+    </section>
+
+    <section class="card c4">
+      <div class="ct"><div class="ico" style="background:#4fc3f722"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4fc3f7" stroke-width="2.4" stroke-linecap="round"><circle cx="14" cy="4" r="2"/><path d="M8 21l3-6 3 2v4M6 12l3-4 4 1 3 4h3"/></svg></div><h2>Minute active</h2><span class="r">țintă 150 / săpt.</span></div>
+      <div class="row"><div class="big" id="acV">—<small>min</small></div><div class="sub" id="acS"></div></div>
+      <svg class="chart" id="acC" height="150"></svg>
+    </section>
+
+    <section class="card c12">
+      <div class="ct"><h2>Vârsta corpului</h2><span class="r" id="agR"></span></div>
+      <div class="row" style="align-items:flex-start;gap:26px">
+        <canvas id="orb" width="300" height="300"></canvas>
+        <div style="flex:0 0 200px"><div class="big" id="agV">—</div><div class="sub" id="agS"></div></div>
+        <div style="flex:1 1 380px" id="factors"></div>
+      </div>
+    </section>
+  </div>
+  <p class="note" style="text-align:center;margin-top:18px">Datele vin direct din telefon, prin Wi-Fi-ul de acasă, și nu trec prin internet. Valorile sunt orientative, nu sfaturi medicale.</p>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="dlg">
+    <h3 id="dlgT">Legătura cu telefonul</h3>
+    <div class="sub">Pe telefon: Vigor → Setări (rotița) → <b>Sincronizare cu PC</b>. Acolo vezi adresa și codul.</div>
+    <div class="acts"><button class="btn ghost" id="scan">Caută telefonul în rețea</button></div>
+    <div class="found" id="found"></div>
+    <label for="ip">ADRESA TELEFONULUI</label>
+    <input id="ip" inputmode="decimal" placeholder="ex. 192.168.1.23" autocomplete="off">
+    <label for="code">COD (6 CIFRE)</label>
+    <input id="code" inputmode="numeric" maxlength="7" placeholder="ex. 482 913" autocomplete="off">
+    <div class="msg" id="msg"></div>
+    <div class="acts"><button class="btn" id="save">Conectează</button><button class="btn ghost" id="close">Închide</button><button class="btn ghost" id="demoBtn" style="margin-left:auto">Arată date demo</button></div>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const PORT = 47321, DAY = 864e5;
+const C = {green:'#2fd07a',yellow:'#f2c94c',red:'#ff5a5f',strain:'#3e8bff',sleep:'#8c7cff',hrv:'#36d6c3',heart:'#ff4d6d',deep:'#5b48e8',light:'#9c8cff',rem:'#4fc3f7',awake:'#e6e8ec',sub:'#8a94a6',dim:'#5d6676',line:'#262d38',card2:'#1a2029'};
+const recColor = v => v == null ? C.sub : v >= 67 ? C.green : v >= 34 ? C.yellow : C.red;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm = m => m == null ? '—' : `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+const MON = ['ian.','feb.','mar.','apr.','mai','iun.','iul.','aug.','sep.','oct.','nov.','dec.'];
+const WD = ['duminică','luni','marți','miercuri','joi','vineri','sâmbătă'];
+const WDs = ['D','L','Ma','Mi','J','V','S'];
+const tm = t => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const dm = t => { const d = new Date(t); return `${d.getDate()} ${MON[d.getMonth()]}`; };
+const fmt1 = v => v == null ? '—' : (Math.round(v * 10) / 10).toString().replace('.', ',');
+
+/* ------------------------------------------------------------------ surse de date */
+let desktop = null, cfg = { ip: '', code: '' }, source = null, demo = false;
+const CFG_FILE = '~/.vigor/desktop.json';
+
+async function loadCfg() {
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem('vigor.cfg') || '{}')); } catch {}
+  if (desktop?.fs) try { Object.assign(cfg, JSON.parse(await desktop.fs.readFile(CFG_FILE, 'utf8'))); } catch {}
+}
+async function saveCfg() {
+  try { localStorage.setItem('vigor.cfg', JSON.stringify(cfg)); } catch {}
+  if (desktop?.fs) try { await desktop.fs.mkdir('~/.vigor', { recursive: true }); await desktop.fs.writeFile(CFG_FILE, JSON.stringify(cfg)); } catch {}
+}
+
+let tmpDir = null, seq = 0;
+async function curl(ip, path, code, timeout = 12) {
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) throw new Error('adresă greșită');
+  if (code && !/^\d{6}$/.test(code)) throw new Error('codul are 6 cifre');
+  tmpDir ??= await desktop.os.tmpdir();
+  const win = (await desktop.os.platform()) === 'win32';
+  const file = `${tmpDir}${win ? '\\' : '/'}vigor-${Date.now()}-${seq++}.json`;
+  const hdr = code ? `-H "X-Vigor-Code: ${code}" ` : '';
+  const cmd = `${win ? 'curl.exe' : 'curl'} -s --noproxy "*" -m ${timeout} ${hdr}-o "${file}" -w "%{http_code}" "http://${ip}:${PORT}${path}"`;
+  const r = await desktop.childProcess.exec(cmd, { timeout: (timeout + 3) * 1000 });
+  const status = parseInt((r.stdout || '').trim().slice(-3)) || 0;
+  let body = null;
+  try { body = JSON.parse(await desktop.fs.readFile(file, 'utf8')); } catch {}
+  desktop.fs.rm(file, { force: true }).catch(() => {});
+  if (status === 0) throw Object.assign(new Error('telefonul nu răspunde'), { kind: 'net' });
+  if (status === 401) throw Object.assign(new Error('cod greșit'), { kind: 'auth' });
+  if (status !== 200) throw Object.assign(new Error(body?.error || `eroare ${status}`), { kind: 'srv' });
+  return body;
+}
+
+const phoneSource = {
+  today: () => curl(cfg.ip, '/vigor/today', cfg.code, 60),
+  live: () => curl(cfg.ip, '/vigor/live', cfg.code, 6),
+  history: d => curl(cfg.ip, `/vigor/history?days=${d}`, cfg.code, 60),
+  long: d => curl(cfg.ip, `/vigor/long?days=${d}`, cfg.code, 90),
+  hr: (f, t, b) => curl(cfg.ip, `/vigor/hr?from=${Math.round(f)}&to=${Math.round(t)}&bucket=${Math.round(b)}`, cfg.code, 30),
+};
+
+/* Găsește telefonul: un singur script PowerShell încearcă portul Vigor pe toată rețeaua locală. */
+const SCAN_PS1 = `$ErrorActionPreference='SilentlyContinue'
+$ips = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixLength -ge 16 } | Select-Object -ExpandProperty IPAddress
+foreach ($ip in $ips) {
+  $p = ($ip.Split('.')[0..2]) -join '.'
+  $t = @{}
+  foreach ($i in 1..254) { $c = New-Object System.Net.Sockets.TcpClient; $t["$p.$i"] = @($c, $c.ConnectAsync("$p.$i", ${PORT})) }
+  Start-Sleep -Milliseconds 1500
+  foreach ($k in $t.Keys) { $x = $t[$k]; if ($x[1].IsCompleted -and -not $x[1].IsFaulted -and $x[0].Connected) { Write-Output $k }; $x[0].Close() }
+}`;
+async function scan() {
+  tmpDir ??= await desktop.os.tmpdir();
+  const f = `${tmpDir}\\vigor-scan.ps1`;
+  await desktop.fs.writeFile(f, SCAN_PS1);
+  const r = await desktop.childProcess.exec(`powershell -NoProfile -ExecutionPolicy Bypass -File "${f}"`, { timeout: 30000 });
+  const ips = [...new Set((r.stdout || '').split(/\s+/).filter(s => /^\d+\.\d+\.\d+\.\d+$/.test(s)))];
+  const out = [];
+  for (const ip of ips) { try { const h = await curl(ip, '/vigor/hello', null, 4); if (h?.app === 'vigor') out.push({ ip, ...h }); } catch {} }
+  return out;
+}
+
+/* ------------------------------------------------------------------ date demo */
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const demoSource = (() => {
+  const R = rng(7), now = Date.now();
+  const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const today0 = sod(now);
+  const days = [];
+  let hrvT = 48;
+  for (let i = 400; i >= 0; i--) {
+    const day = today0 - i * DAY;
+    hrvT += (52 - hrvT) * 0.04 + (R() - .5) * 3;
+    const hrv = Math.max(22, hrvT + (R() - .5) * 14), rhr = Math.round(58 - (hrv - 48) * 0.18 + (R() - .5) * 4);
+    const inBed = Math.round(400 + R() * 110), deep = Math.round(inBed * (.11 + R() * .08)), rem = Math.round(inBed * (.16 + R() * .07)), awake = Math.round(inBed * (.03 + R() * .04));
+    const start = day - (80 - R() * 60) * 60000, end = start + inBed * 60000;
+    const rec = Math.round(Math.max(8, Math.min(99, 55 + (hrv - 48) * 2.2 - (rhr - 56) * 1.5 + (R() - .5) * 14)));
+    const strain = Math.max(2, Math.min(19, 9 + (R() - .4) * 9));
+    days.push({ day, recovery: rec, strain, effort: 1 + strain / 21 * 12, hrv, rhr, avgHr: 74, maxHr: 150,
+      baseHrv: 48, baseRhr: 57, tempDev: (R() - .5) * .6,
+      sleep: { start, end, inBed, asleep: inBed - awake, need: 480, performance: Math.min(100, Math.round((inBed - awake) / 4.8)), efficiency: Math.round((inBed - awake) / inBed * 100), deep, rem, light: inBed - deep - rem - awake, awake, rhr, avgHr: rhr + 4, rmssd: hrv } });
+  }
+  const last = days[days.length - 1];
+  last.sleep.end = Math.min(last.sleep.end, now - 6 * 36e5); last.sleep.start = last.sleep.end - last.sleep.inBed * 60000;
+  const ep = Math.floor(last.sleep.inBed / 5); let hyp = '';
+  for (let i = 0; i < ep; i++) { const f = i / ep, c = (i % 18) / 18; hyp += i < 3 ? 'W' : (c > .3 && c < .55 && f < .55) ? 'D' : (c > .75 && f > .3) ? 'R' : (R() < .04 ? 'W' : 'L'); }
+  last.sleep.hypnogram = hyp;
+  last.strain = 6.8; last.effort = 1 + 6.8 / 21 * 12;
+  const hrAt = t => { const h = new Date(t).getHours() + new Date(t).getMinutes() / 60; const asleep = h < 6.3 || h > 22.8; const base = asleep ? 54 : 72 + 8 * Math.sin(h / 3); const spike = (Math.floor(t / DAY) % 2 === 0 && h > 18 && h < 19) ? 70 : 0; return base + spike + 6 * Math.sin(t / 7e5) + 4 * Math.sin(t / 9e4); };
+  const wake = last.sleep.end, stressHours = [], energySeries = [[wake, last.recovery]];
+  let e = last.recovery;
+  for (let t = Math.floor(wake / 36e5) * 36e5; t < now; t += 36e5) { const s = Math.max(0, Math.min(3, .6 + Math.sin(t / 1e7) * .8 + R() * .7)); stressHours.push([t, s]); e = Math.max(0, e - 1.5 - s * 1.2 - R() * 2); energySeries.push([Math.min(now, t + 36e5), Math.round(e)]); }
+  const hist = days.slice(-30).map(d => { const { hypnogram, ...s } = d.sleep; return { ...d, sleep: s }; });
+  const T = { now, version: 'demo', profile: { age: 34, maxHr: 184, sleepNeed: 480 },
+    strap: { state: 'CONNECTED', name: 'WHOOP 4C1825851', battery: 64, bpm: 66, bpmTs: now, lastSync: now - 12 * 60000 },
+    today: last, history: hist, stressHours, stress: stressHours.reduce((a, b) => a + b[1], 0) / Math.max(1, stressHours.length),
+    energyNow: Math.round(e), energyStart: last.recovery, energySeries, activeMin: 38, activeWeek: [22, 41, 0, 65, 30, 18, 38],
+    resp: 13.4, respBase: 13.1, restless: 9, effortTarget: [1 + 14 / 21 * 12, 1 + 18 / 21 * 12],
+    bodyAge: { age: 31.6, realAge: 34, pace: .93, days: 30, factors: [
+      { name: 'Condiție aerobă (VO₂max estimat)', detail: '49 ml/kg/min · peste media vârstei', years: -1.4 },
+      { name: 'Puls în repaus', detail: '56 bpm', years: -0.9 },
+      { name: 'HRV', detail: '52 ms · peste media vârstei (~47)', years: -0.3 },
+      { name: 'Minute active pe săptămână', detail: '214 min · țintă 150+', years: -0.4 },
+      { name: 'Regularitatea somnului', detail: 'ora de culcare variază ±41 min · media 7:18', years: 0.6 } ] } };
+  const wait = v => new Promise(r => setTimeout(() => r(v), 120));
+  return {
+    today: () => wait(T),
+    live: () => { const b = Math.round(hrAt(Date.now()) + (R() - .5) * 3); return wait({ now: Date.now(), state: 'CONNECTED', name: T.strap.name, battery: 64, bpm: b, bpmTs: Date.now() }); },
+    history: n => wait({ days: days.slice(-n).map(d => ({ ...d })) }),
+    long: n => { const src = n ? days.slice(-n) : days, monthly = !n, pts = []; let cur = null;
+      for (const d of src) { const k = monthly ? new Date(d.day).getFullYear() * 12 + new Date(d.day).getMonth() : Math.floor((d.day - src[0].day) / (7 * DAY));
+        if (!cur || cur.k !== k) { cur = { k, start: d.day, end: d.day, a: [], r: [], s: [] }; pts.push(cur); } cur.end = d.day; cur.a.push(d.hrv); cur.r.push(d.rhr); cur.s.push(d.sleep.asleep); }
+      const av = a => a.reduce((x, y) => x + y, 0) / a.length;
+      return wait({ points: pts.map(p => ({ start: p.start, end: p.end, hrv: av(p.a), rhr: av(p.r), sleep: av(p.s) })) }); },
+    hr: (f, t, b) => { const pts = []; for (let x = Math.floor(f / b) * b; x < t; x += b) { const v = hrAt(x); pts.push([x, Math.round(v - 1 - R() * (b > 6e4 ? 6 : 1.5)), v, Math.round(v + 1 + R() * (b > 6e4 ? 8 : 1.5))]); } return wait({ from: f, to: t, bucket: b, first: days[0].day, points: pts }); },
+  };
+})();
+
+/* ------------------------------------------------------------------ stare și UI */
+let T = null, lastOk = 0, liveData = null;
+const ranges = { hrv: 30, sleep: 30 };
+const RANGES = [[7, '7 z'], [30, '30 z'], [90, '90 z'], [365, '1 an'], [0, 'Tot']];
+const cache = {};
+
+function setPhone(state, text) {
+  $('dPhone').style.background = { ok: C.green, warn: C.yellow, err: C.red, demo: C.sleep }[state] || C.dim;
+  $('tPhone').textContent = text;
+}
+
+function banner(html, btn) {
+  const b = $('banner');
+  if (!html) { b.hidden = true; return; }
+  b.hidden = false; b.innerHTML = html + (btn ? `<button class="btn" id="bannerBtn">${btn.label}</button>` : '');
+  if (btn) $('bannerBtn').onclick = btn.click;
+}
+
+function dateTitle() { const d = new Date(); $('date').textContent = `${WD[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`; }
+
+/* --- svg helpers --- */
+function size(svg) { return { w: svg.clientWidth || svg.parentNode.clientWidth || 500, h: +svg.getAttribute('height') }; }
+function lineChart(svg, pts, o = {}) {
+  const { w, h } = size(svg), padL = 34, padB = 22, padT = 8, padR = 8;
+  const vals = pts.filter(p => p[1] != null).map(p => p[1]);
+  if (!vals.length) { svg.innerHTML = `<text x="0" y="40" fill="${C.sub}" font-size="13">Încă nu am date pentru perioada asta.</text>`; return; }
+  let lo = Math.min(...vals, ...(o.base != null ? [o.base] : [])), hi = Math.max(...vals, ...(o.base != null ? [o.base] : []));
+  const span = Math.max(4, hi - lo); lo = Math.floor((lo - span * .15) / 5) * 5; hi = Math.ceil((hi + span * .15) / 5) * 5;
+  const x0 = pts[0][0], x1 = pts[pts.length - 1][0] || x0 + 1;
+  const X = t => padL + (x1 === x0 ? .5 : (t - x0) / (x1 - x0)) * (w - padL - padR), Y = v => padT + (1 - (v - lo) / (hi - lo)) * (h - padT - padB);
+  let g = '';
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v); g += `<line x1="${padL}" x2="${w - padR}" y1="${y}" y2="${y}" stroke="#1e252f"/><text x="${padL - 6}" y="${y + 4}" text-anchor="end" fill="${C.dim}" font-size="11">${Math.round(v)}</text>`; }
+  if (o.base != null) g += `<line x1="${padL}" x2="${w - padR}" y1="${Y(o.base)}" y2="${Y(o.base)}" stroke="${o.color}" stroke-opacity=".45" stroke-dasharray="4 4"/><text x="${w - padR}" y="${Y(o.base) - 5}" text-anchor="end" fill="${o.color}" fill-opacity=".8" font-size="11">baza ta ${Math.round(o.base)}</text>`;
+  let d = '', area = '', pen = false, segStart = null;
+  pts.forEach((p, i) => {
+    if (p[1] == null) { if (pen) area += `L${X(pts[i - 1][0])},${h - padB}L${segStart},${h - padB}Z`; pen = false; return; }
+    const x = X(p[0]), y = Y(p[1]);
+    if (!pen) { d += `M${x},${y}`; area += `M${x},${y}`; segStart = x; pen = true; } else { d += `L${x},${y}`; area += `L${x},${y}`; }
+  });
+  if (pen) area += `L${X(pts[pts.length - 1][0])},${h - padB}L${segStart},${h - padB}Z`;
+  const id = svg.id + 'g';
+  g += `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${o.color}" stop-opacity=".28"/><stop offset="1" stop-color="${o.color}" stop-opacity="0"/></linearGradient></defs>`;
+  g += `<path d="${area}" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${o.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const lastP = [...pts].reverse().find(p => p[1] != null);
+  g += `<circle cx="${X(lastP[0])}" cy="${Y(lastP[1])}" r="4.5" fill="#fff"/>`;
+  const n = Math.min(5, pts.length);
+  for (let i = 0; i < n; i++) { const p = pts[Math.round(i * (pts.length - 1) / Math.max(1, n - 1))]; g += `<text x="${X(p[0])}" y="${h - 5}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" fill="${C.dim}" font-size="11">${o.xl ? o.xl(p[0]) : dm(p[0])}</text>`; }
+  svg.innerHTML = g;
+  hover(svg, pts.filter(p => p[1] != null).map(p => ({ x: X(p[0]), t: o.tip(p) })));
+}
+function barChart(svg, items, o = {}) {
+  const { w, h } = size(svg), padB = 20, padT = 14, max = o.max ?? Math.max(1, ...items.map(i => i.v ?? 0));
+  const n = items.length, gap = n > 40 ? 1 : 4, bw = Math.min(26, (w - gap * n) / n);
+  const tot = n * bw + (n - 1) * gap, off = (w - tot) / 2;
+  let g = '';
+  if (o.line != null) { const y = padT + (1 - o.line / max) * (h - padT - padB); g += `<line x1="0" x2="${w}" y1="${y}" y2="${y}" stroke="#fff" stroke-opacity=".35" stroke-dasharray="4 4"/>${o.lineLabel ? `<text x="${w}" y="${y - 4}" text-anchor="end" fill="${C.sub}" font-size="11">${o.lineLabel}</text>` : ''}`; }
+  const hv = [];
+  items.forEach((it, i) => {
+    const x = off + i * (bw + gap), v = it.v ?? 0, bh = Math.max(it.v == null ? 0 : 3, v / max * (h - padT - padB)), y = h - padB - bh;
+    g += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="${Math.min(6, bw / 2)}" fill="${it.c || o.color}" ${it.v == null ? 'opacity=".15"' : ''}/>`;
+    if (it.l && (n <= 14 || i % Math.ceil(n / 8) === 0)) g += `<text x="${Math.max(14, Math.min(w - 14, x + bw / 2))}" y="${h - 5}" text-anchor="middle" fill="${C.dim}" font-size="11">${esc(it.l)}</text>`;
+    hv.push({ x: x + bw / 2, t: it.t });
+  });
+  svg.innerHTML = g;
+  hover(svg, hv);
+}
+const tip = $('tip');
+function hover(svg, pts) {
+  svg.onmousemove = e => {
+    if (!pts.length) return;
+    const r = svg.getBoundingClientRect(), x = e.clientX - r.left;
+    let best = pts[0]; for (const p of pts) if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p;
+    if (!best.t) { tip.style.display = 'none'; return; }
+    tip.textContent = best.t; tip.style.display = 'block';
+    tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 12) + 'px'; tip.style.top = (e.clientY - 34) + 'px';
+  };
+  svg.onmouseleave = () => tip.style.display = 'none';
+}
+
+/* --- segmented ranges --- */
+document.querySelectorAll('.seg[data-k]').forEach(seg => {
+  const k = seg.dataset.k;
+  seg.innerHTML = RANGES.map(([d, l]) => `<button data-d="${d}" aria-pressed="${d === ranges[k]}">${l}</button>`).join('');
+  seg.onclick = e => { const b = e.target.closest('button'); if (!b) return; ranges[k] = +b.dataset.d; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); k === 'hrv' ? drawHrv() : drawSleepRange(); };
+});
+
+async function rangeData(days) {
+  if (days && days <= 30) return { kind: 'days', list: (T.history || []).slice(-days) };
+  const key = 'r' + days;
+  if (!cache[key] || Date.now() - cache[key].at > 10 * 60000) {
+    const v = days === 90 ? { kind: 'days', list: (await source.history(90)).days } : { kind: 'long', list: (await source.long(days)).points };
+    cache[key] = { at: Date.now(), v };
+  }
+  return cache[key].v;
+}
+
+/* --- render --- */
+function ring(v) {
+  const r = 98, c = 2 * Math.PI * r, col = recColor(v), f = v == null ? 0 : v / 100;
+  $('ring').innerHTML = `<defs><filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+    <circle cx="115" cy="115" r="${r}" fill="none" stroke="#1c232d" stroke-width="16"/>
+    <circle cx="115" cy="115" r="${r}" fill="none" stroke="${col}" stroke-opacity=".45" stroke-width="16" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 115 115)" filter="url(#glow)"/>
+    <circle cx="115" cy="115" r="${r}" fill="none" stroke="${col}" stroke-width="16" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 115 115)"/>`;
+  $('recV').textContent = v == null ? '—' : v + '%'; $('recV').style.color = col;
+  document.documentElement.style.setProperty('--tint', v == null ? 'transparent' : col + '24');
+}
+
+function render() {
+  if (!T) return;
+  const d = T.today || {}, s = d.sleep, hist = T.history || [];
+  ring(d.recovery);
+  const delta = (v, b, inv) => v == null || b == null ? '' : (() => { const x = v - b, good = inv ? x < 0 : x > 0; return `<span class="d" style="color:${Math.abs(x) < .5 ? C.sub : good ? C.green : C.red}">${x > 0 ? '+' : ''}${Math.round(x)} față de bază</span>`; })();
+  $('kpis').innerHTML = [
+    ['HRV', d.hrv != null ? Math.round(d.hrv) : '—', 'ms', delta(d.hrv, d.baseHrv), C.hrv],
+    ['Puls în repaus', d.rhr || '—', 'bpm', delta(d.rhr, d.baseRhr, true), C.heart],
+    ['Somn', s ? hm(s.asleep) : '—', '', s ? `<span class="d" style="color:${C.sleep}">${s.performance}% din necesar</span>` : '', C.sleep],
+    ['Temperatura pielii', d.tempDev != null ? (d.tempDev > 0 ? '+' : '') + fmt1(d.tempDev) : '—', '°C', '<span class="d" style="color:#8a94a6">față de baza ta</span>', C.yellow],
+  ].map(([l, v, u, x]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${esc(v)}<small>${u}</small></div>${x}</div>`).join('');
+  const r = d.recovery;
+  $('advice').textContent = r == null ? 'Poartă brățara la somn ca să-ți calculez recuperarea.' :
+    r >= 67 ? 'Corpul e refăcut. E o zi bună pentru un antrenament mai solicitant.' :
+    r >= 34 ? 'Recuperare medie. Mișcare moderată, fără să forțezi.' : 'Recuperare scăzută. Azi pune accent pe odihnă, apă și un somn mai lung.';
+
+  // HRV
+  $('hrvV').innerHTML = `${d.hrv != null ? Math.round(d.hrv) : '—'}<small>ms</small>`;
+  $('hrvS').innerHTML = d.baseHrv != null ? `baza ta (14 nopți): <b>${Math.round(d.baseHrv)} ms</b>` : 'baza se formează după 3 nopți';
+  drawHrv();
+
+  // somn
+  $('slV').textContent = s ? hm(s.asleep) : '—';
+  $('slS').innerHTML = s ? `din ${hm(s.need)} necesar · <b style="color:${C.sleep}">${s.performance}%</b> · eficiență ${s.efficiency}%` : 'nicio noapte înregistrată încă';
+  drawSleepRange();
+  drawNight(s);
+
+  // stres
+  const st = T.stress, word = v => v < 1 ? 'calm' : v < 2 ? 'moderat' : 'ridicat', scol = v => v < 1 ? C.green : v < 2 ? C.yellow : C.red;
+  $('stV').textContent = st == null ? '—' : fmt1(st); $('stV').style.color = st == null ? '' : scol(st);
+  $('stS').innerHTML = st == null ? 'apare după câteva ore de purtare, în repaus' : `media de azi · <b style="color:${scol(st)}">${word(st)}</b> (0–3)`;
+  $('stR').textContent = (T.stressHours || []).length ? `${T.stressHours.length} ore măsurate` : '';
+  barChart($('stC'), (T.stressHours || []).map(([t, v]) => ({ v, c: scol(v), l: new Date(t).getHours() + '', t: `${tm(t)} · ${fmt1(v)} ${word(v)}` })), { max: 3 });
+
+  // efort
+  const ef = d.effort ?? (d.strain != null ? 1 + Math.min(1, d.strain / 21) * 12 : null), tg = T.effortTarget;
+  $('efV').innerHTML = `${ef == null ? '—' : fmt1(ef)}<small>/ 13</small>`;
+  $('efS').innerHTML = tg ? `ținta de azi, după recuperare: <b>${fmt1(tg[0])}–${fmt1(tg[1])}</b>` : '';
+  const P = v => ((v - 1) / 12 * 100).toFixed(1) + '%';
+  $('efScale').innerHTML = (tg ? `<div class="band" style="left:${P(tg[0])};width:calc(${P(tg[1])} - ${P(tg[0])})"></div>` : '') + (ef != null ? `<div class="mk" style="left:calc(${P(ef)} - 3px)"></div>` : '');
+  barChart($('efC'), hist.slice(-14).map(h => ({ v: h.effort ?? 1 + Math.min(1, (h.strain || 0) / 21) * 12, l: WDs[new Date(h.day).getDay()], t: `${dm(h.day)} · efort ${fmt1(h.effort ?? 0)}` })), { max: 13, color: C.strain });
+
+  // energie
+  $('enV').innerHTML = `${T.energyNow ?? '—'}<small>%</small>`;
+  $('enS').innerHTML = T.energyStart != null ? `ai pornit dimineața cu <b>${T.energyStart}%</b>` : 'pornește de la recuperarea de azi';
+  const es = T.energySeries || [];
+  if (es.length > 1) lineChart($('enC'), es, { color: C.green, xl: tm, tip: p => `${tm(p[0])} · ${p[1]}%` });
+  else $('enC').innerHTML = `<text x="0" y="40" fill="${C.sub}" font-size="13">Apare după ce te trezești.</text>`;
+
+  // active
+  const aw = T.activeWeek || [], wsum = aw.reduce((a, b) => a + (b || 0), 0);
+  $('acV').innerHTML = `${T.activeMin ?? '—'}<small>min</small>`;
+  $('acS').innerHTML = `ultimele 7 zile: <b style="color:${wsum >= 150 ? C.green : '#fff'}">${wsum} min</b>`;
+  barChart($('acC'), aw.map((v, i) => { const t = Date.now() - (aw.length - 1 - i) * DAY; return { v, l: WDs[new Date(t).getDay()], t: `${dm(t)} · ${v ?? '—'} min active` }; }), { color: C.rem, line: 150 / 7, lineLabel: '≈21 min/zi' });
+
+  // vârsta corpului
+  const b = T.bodyAge;
+  if (b) {
+    const diff = b.age - b.realAge;
+    $('agV').innerHTML = `${fmt1(b.age)}<small>ani</small>`; $('agV').style.color = diff <= 0 ? C.green : C.yellow;
+    $('agS').innerHTML = `vârsta reală ${b.realAge} · ${diff <= 0 ? `cu <b style="color:${C.green}">${fmt1(-diff)} ani mai tânăr</b>` : `cu <b style="color:${C.yellow}">${fmt1(diff)} ani peste</b>`}<br>ritm de îmbătrânire ${fmt1(b.pace)}×`;
+    $('agR').textContent = `din ultimele ${b.days} zile`;
+    $('factors').innerHTML = b.factors.map(f => { const w = Math.min(50, Math.abs(f.years) / 4 * 50), good = f.years <= 0;
+      return `<div class="factor"><div class="t"><b>${esc(f.name)}</b><span>${esc(f.detail)}</span></div><div class="fbar"><i style="${good ? `right:50%` : `left:50%`};width:${w}%;background:${good ? C.green : C.yellow}"></i></div><div class="y" style="color:${good ? C.green : C.yellow}">${f.years > 0 ? '+' : ''}${fmt1(f.years)}</div></div>`; }).join('');
+  } else {
+    $('agV').textContent = '—'; $('agS').textContent = `Am nevoie de cel puțin 7 nopți cu brățara. Vârsta reală setată: ${T.profile?.age ?? '—'} ani.`; $('factors').innerHTML = '';
+  }
+  strap(T.strap);
+}
+
+async function drawHrv() {
+  if (!T) return;
+  const days = ranges.hrv, r = await rangeData(days).catch(() => null);
+  if (!r) return;
+  const pts = r.kind === 'days' ? r.list.map(h => [h.day, h.hrv ?? null, h]) : r.list.map(p => [p.start, p.hrv ?? null, p]);
+  lineChart($('hrvC'), pts, { color: C.hrv, base: T.today?.baseHrv, xl: r.kind === 'long' && !days ? t => `${MON[new Date(t).getMonth()]} ${String(new Date(t).getFullYear()).slice(2)}` : dm,
+    tip: p => r.kind === 'days' ? `${dm(p[0])} · HRV ${Math.round(p[1])} ms${p[2].rhr ? ` · puls ${p[2].rhr}` : ''}` : `${dm(p[2].start)} – ${dm(p[2].end)} · media ${Math.round(p[1])} ms` });
+}
+async function drawSleepRange() {
+  if (!T) return;
+  const days = ranges.sleep, r = await rangeData(days).catch(() => null);
+  if (!r) return;
+  const need = T.today?.sleep?.need || T.profile?.sleepNeed || 480;
+  const items = r.kind === 'days'
+    ? r.list.map(h => ({ v: h.sleep?.asleep ?? null, c: h.sleep ? (h.sleep.asleep >= need * .85 ? C.sleep : '#5a4fb0') : null, l: days <= 14 ? WDs[new Date(h.day).getDay()] : dm(h.day), t: `${dm(h.day)} · ${h.sleep ? hm(h.sleep.asleep) + ' somn' : 'fără date'}` }))
+    : r.list.map(p => ({ v: p.sleep ?? null, c: C.sleep, l: days ? dm(p.start) : `${MON[new Date(p.start).getMonth()]} ${String(new Date(p.start).getFullYear()).slice(2)}`, t: `${dm(p.start)} – ${dm(p.end)} · media ${hm(p.sleep)}` }));
+  barChart($('slC'), items, { max: 600, color: C.sleep, line: need, lineLabel: `necesar ${hm(need)}` });
+}
+function drawNight(s) {
+  const svg = $('hyp');
+  if (!s) { svg.innerHTML = `<text x="0" y="40" fill="${C.sub}" font-size="13">Nicio noapte înregistrată încă.</text>`; $('stages').innerHTML = ''; $('nightX').textContent = ''; $('nightR').textContent = ''; return; }
+  $('nightR').textContent = `${tm(s.start)} – ${tm(s.end)}${s.imported ? ' · importat' : ''}`;
+  const { w, h } = size(svg), lanes = ['W', 'R', 'L', 'D'], names = { W: 'Treaz', R: 'REM', L: 'Ușor', D: 'Profund' }, col = { W: C.awake, R: C.rem, L: C.light, D: C.deep };
+  const padL = 62, padB = 22, lh = (h - padB) / 4;
+  const hyp = s.hypnogram || '';
+  let g = lanes.map((k, i) => `<text x="0" y="${i * lh + lh / 2 + 4}" fill="${C.sub}" font-size="12">${names[k]}</text><line x1="${padL}" x2="${w}" y1="${i * lh + lh / 2}" y2="${i * lh + lh / 2}" stroke="#1e252f"/>`).join('');
+  if (hyp.length) {
+    const ew = (w - padL) / hyp.length; let i = 0;
+    while (i < hyp.length) { let j = i; while (j < hyp.length && hyp[j] === hyp[i]) j++; const L = lanes.indexOf(hyp[i]);
+      g += `<rect x="${padL + i * ew}" y="${L * lh + lh * .18}" width="${Math.max(1, (j - i) * ew - .5)}" height="${lh * .64}" rx="3" fill="${col[hyp[i]] || C.light}"/>`; i = j; }
+    const t0 = s.start, t1 = s.end || s.start + s.inBed * 60000;
+    for (let k = Math.ceil(t0 / 36e5) * 36e5; k < t1; k += 36e5 * (hyp.length > 120 ? 2 : 1)) { const x = padL + (k - t0) / (t1 - t0) * (w - padL); g += `<text x="${x}" y="${h - 5}" text-anchor="middle" fill="${C.dim}" font-size="11">${new Date(k).getHours()}:00</text>`; }
+  }
+  svg.innerHTML = g;
+  const tot = Math.max(1, s.inBed);
+  $('stages').innerHTML = [['Profund', s.deep, C.deep], ['REM', s.rem, C.rem], ['Ușor', s.light, C.light], ['Treaz', s.awake, C.awake]]
+    .map(([n, m, c]) => `<div class="stage"><span>${n}</span><div class="bar"><i style="width:${(m / tot * 100).toFixed(1)}%;background:${c}"></i></div><span class="n"><b>${hm(m)}</b> · ${Math.round(m / tot * 100)}%</span></div>`).join('');
+  const x = [];
+  if (s.rhr) x.push(`puls în repaus ${s.rhr} bpm`);
+  if (T.resp != null) x.push(`respirație ${fmt1(T.resp)}/min${T.respBase != null ? ` (bază ${fmt1(T.respBase)})` : ''}`);
+  if (T.restless != null) x.push(`agitație: ${T.restless} episoade de mișcare`);
+  $('nightX').textContent = x.join(' · ');
+}
+
+function strap(st) {
+  if (!st) return;
+  const on = st.state === 'CONNECTED';
+  $('tStrap').textContent = on ? 'conectată' : { SCANNING: 'caută', CONNECTING: 'se conectează', RECONNECTING: 'reconectare' }[st.state] || 'deconectată';
+  $('pStrap').style.color = on ? C.green : C.yellow;
+  const bt = st.battery;
+  $('tBat').textContent = bt == null ? '—' : bt + '%';
+  $('batFill').setAttribute('width', bt == null ? 0 : 16 * bt / 100);
+  $('pBat').style.color = bt == null ? C.sub : bt < 20 ? C.red : C.green;
+}
+
+/* --- puls live: valul PPG și inima --- */
+let bpmNow = 0;
+function setLive(l) {
+  liveData = l; strap(l);
+  const fresh = l.bpm > 0 && Date.now() - (l.bpmTs || 0) < 120000 + (demo ? 0 : 60000);
+  bpmNow = fresh ? l.bpm : 0;
+  $('bpm').textContent = fresh ? l.bpm : '—';
+  $('heart').style.animationDuration = fresh ? (60 / l.bpm) + 's' : '0s';
+  $('liveAgo').textContent = fresh ? 'de la brățară, în timp real' : on(l) ? 'aștept pulsul…' : 'brățara nu e conectată la telefon';
+  const max = T?.profile?.maxHr || 185, p = l.bpm / max;
+  $('zone').textContent = !fresh ? '' : p < .5 ? 'repaus' : p < .6 ? 'zona 1 · ușor' : p < .7 ? 'zona 2 · aerob ușor' : p < .8 ? 'zona 3 · aerob' : p < .9 ? 'zona 4 · prag' : 'zona 5 · maxim';
+}
+const on = l => l?.state === 'CONNECTED';
+{
+  const cv = $('wave'), ctx = cv.getContext('2d'); let phase = 0, last = performance.now(); const buf = [];
+  const ppg = f => { f = f % 1; return Math.exp(-((f - .18) ** 2) / .004) + .45 * Math.exp(-((f - .42) ** 2) / .008); };
+  const loop = now => {
+    const dt = Math.min(.1, (now - last) / 1000); last = now;
+    const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    const b = bpmNow; phase += dt * (b || 60) / 60;
+    buf.push(b ? ppg(phase) : 0); const n = Math.floor(W / 2); while (buf.length > n) buf.shift();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const grd = ctx.createLinearGradient(0, 0, W, 0); grd.addColorStop(0, '#ff4d6d00'); grd.addColorStop(1, '#ff4d6d');
+    ctx.strokeStyle = grd; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.beginPath();
+    buf.forEach((v, i) => { const x = W - (buf.length - i) * 2, y = H - 8 - v * (H - 20); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+    if (buf.length) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(W - 2, H - 8 - buf[buf.length - 1] * (H - 20), 3.5, 0, 7); ctx.fill(); }
+    requestAnimationFrame(loop);
+  };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(loop);
+}
+
+/* --- explorator puls (trage, rotiță, dublu clic) --- */
+const HX = { span: 10 * 60000, end: null, data: null, req: 0, idle: null, first: null };
+const PRESETS = [[10 * 60000, '10 min'], [36e5 * 3, '3 h'], [DAY, '1 zi'], [7 * DAY, '7 zile'], [30 * DAY, '30 zile']];
+$('hrxSeg').innerHTML = PRESETS.map(([s, l]) => `<button data-s="${s}">${l}</button>`).join('');
+$('hrxSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; HX.span = +b.dataset.s; HX.end = null; loadHr(); };
+function hxRange() { const end = HX.end ?? Date.now(); return [end - HX.span, end]; }
+async function loadHr() {
+  if (!source) return;
+  const [f, t] = hxRange(), b = Math.max(1000, HX.span / 600), id = ++HX.req;
+  drawHr();
+  try { const r = await source.hr(f, t, b); if (id !== HX.req) return; HX.data = r; HX.first = r.first; drawHr(); } catch {}
+}
+function drawHr() {
+  const cv = $('hrx'), ctx = cv.getContext('2d'), W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const [f, t] = hxRange(), live = HX.end == null;
+  $('hrxSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.s === HX.span));
+  const lbl = live ? (PRESETS.find(p => p[0] === HX.span)?.[1] ? `Ultimele ${PRESETS.find(p => p[0] === HX.span)[1]}` : 'Până acum') : `${dm(f)} ${tm(f)} – ${HX.span > DAY ? dm(t) + ' ' : ''}${tm(t)}`;
+  $('hrxT').textContent = lbl;
+  const pts = (HX.data?.points || []).filter(p => p[0] >= f - HX.span * .02 && p[0] <= t);
+  const padL = 40, padB = 24, padT = 10, padR = 12;
+  if (!pts.length) { $('hrxS').textContent = ''; ctx.fillStyle = C.sub; ctx.font = '13px Inter,sans-serif'; ctx.fillText(source ? 'Fără puls în intervalul ăsta.' : '', padL, 40); return; }
+  const lo0 = Math.min(...pts.map(p => p[1])), hi0 = Math.max(...pts.map(p => p[3]));
+  const step = hi0 - lo0 > 80 ? 50 : hi0 - lo0 > 30 ? 10 : 5, lo = Math.floor((lo0 - 2) / step) * step, hi = Math.ceil((hi0 + 2) / step) * step;
+  const X = x => padL + (x - f) / (t - f) * (W - padL - padR), Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+  ctx.font = '11px Inter,sans-serif'; ctx.textAlign = 'right';
+  for (let v = lo; v <= hi; v += step) { ctx.strokeStyle = '#1e252f'; ctx.beginPath(); ctx.moveTo(padL, Y(v)); ctx.lineTo(W - padR, Y(v)); ctx.stroke(); ctx.fillStyle = C.dim; ctx.fillText(v, padL - 6, Y(v) + 4); }
+  const tsteps = [6e4, 3e5, 6e5, 18e5, 36e5, 72e5, 108e5, 216e5, DAY, 2 * DAY, 7 * DAY];
+  const ts = tsteps.find(s => (t - f) / s <= 7) || 7 * DAY; ctx.textAlign = 'center';
+  const tz = new Date().getTimezoneOffset() * 60000;
+  for (let x = Math.ceil((f - tz) / ts) * ts + tz; x < t; x += ts) { if (ts >= DAY) { const dd = new Date(x); dd.setHours(0, 0, 0, 0); x = dd.getTime(); if (x < f) continue; }
+    ctx.strokeStyle = '#161c24'; ctx.beginPath(); ctx.moveTo(X(x), padT); ctx.lineTo(X(x), H - padB); ctx.stroke(); ctx.fillStyle = C.dim; ctx.fillText(ts >= DAY ? dm(x) : tm(x), X(x), H - 6); }
+  const bw = HX.data.bucket, maxGap = Math.max(bw * 3, 120000);
+  ctx.fillStyle = '#ff4d6d38';
+  let prev = null; ctx.beginPath();
+  const seg = [];
+  for (const p of pts) { if (prev && p[0] - prev[0] > maxGap) { seg.push([]); } if (!seg.length) seg.push([]); seg[seg.length - 1].push(p); prev = p; }
+  for (const s of seg) { if (s.length < 2) continue; ctx.beginPath(); s.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[3])) : ctx.moveTo(X(p[0]), Y(p[3]))); for (let i = s.length - 1; i >= 0; i--) ctx.lineTo(X(s[i][0]), Y(s[i][1])); ctx.closePath(); ctx.fill(); }
+  ctx.strokeStyle = C.heart; ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
+  for (const s of seg) { ctx.beginPath(); s.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[2])) : ctx.moveTo(X(p[0]), Y(p[2]))); ctx.stroke(); }
+  if (live) { const l = pts[pts.length - 1]; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X(l[0]), Y(l[2]), 4.5, 0, 7); ctx.fill(); }
+  const avg = pts.reduce((a, p) => a + p[2], 0) / pts.length;
+  $('hrxS').innerHTML = `<b style="color:#fff">${lo0} · ${Math.round(avg)} · ${hi0} bpm</b>`;
+  HX.pts = pts; HX.X = X; HX.Y = Y;
+}
+{
+  const cv = $('hrx'); let drag = null;
+  const backToNow = () => { clearTimeout(HX.idle); HX.idle = setTimeout(() => { HX.end = null; loadHr(); }, 5000); };
+  cv.onpointerdown = e => { drag = { x: e.clientX, end: HX.end ?? Date.now() }; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); clearTimeout(HX.idle); };
+  cv.onpointermove = e => {
+    if (drag) { const dx = e.clientX - drag.x, per = HX.span / (cv.clientWidth - 52); HX.end = Math.min(Date.now(), drag.end - dx * per); if (HX.end >= Date.now() - 1000) HX.end = null; drawHr(); return; }
+    if (!HX.pts?.length) return;
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left; let best = HX.pts[0];
+    for (const p of HX.pts) if (Math.abs(HX.X(p[0]) - x) < Math.abs(HX.X(best[0]) - x)) best = p;
+    tip.textContent = `${HX.span > DAY ? dm(best[0]) + ' ' : ''}${tm(best[0])} · ${Math.round(best[2])} bpm${best[1] !== best[3] ? ` (${best[1]}–${best[3]})` : ''}`;
+    tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 12) + 'px'; tip.style.top = (e.clientY - 34) + 'px';
+  };
+  cv.onpointerup = () => { if (!drag) return; drag = null; cv.classList.remove('drag'); loadHr(); if (HX.end != null) backToNow(); };
+  cv.onpointerleave = () => tip.style.display = 'none';
+  cv.onwheel = e => {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (e.clientX - r.left - 40) / (r.width - 52)));
+    const [f, t] = hxRange(), anchor = f + fx * (t - f);
+    const ns = Math.max(2 * 60000, Math.min(30 * DAY, HX.span * (e.deltaY > 0 ? 1.25 : .8)));
+    let end = anchor + (1 - fx) * ns; if (end >= Date.now() - 1000 || HX.end == null) end = HX.end == null ? null : Math.min(end, Date.now());
+    HX.span = ns; HX.end = end; drawHr(); clearTimeout(HX.wt); HX.wt = setTimeout(loadHr, 180); if (HX.end != null) backToNow();
+  };
+  cv.ondblclick = () => { HX.span = 10 * 60000; HX.end = null; loadHr(); };
+}
+
+/* --- globul vârstei corpului (animat) --- */
+{
+  const cv = $('orb'), ctx = cv.getContext('2d'), N = 70, R = rng(3), parts = Array.from({ length: N }, () => ({ a: R() * 6.28, r: .25 + R() * .6, s: .2 + R() * .6, z: R() }));
+  const draw = t => {
+    const S = cv.width, c = S / 2; ctx.clearRect(0, 0, S, S);
+    const g = ctx.createRadialGradient(c * .8, c * .75, 8, c, c, c * .9);
+    const good = !T?.bodyAge || T.bodyAge.age <= T.bodyAge.realAge;
+    g.addColorStop(0, good ? '#b6ffd6' : '#fff1b8'); g.addColorStop(.35, good ? '#2fd07a' : '#f2c94c'); g.addColorStop(1, good ? '#06331b' : '#3a2c05');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, c * .72 + Math.sin(t / 900) * 3, 0, 7); ctx.fill();
+    for (const p of parts) { const a = p.a + t / 1000 * p.s * .6, rr = c * (.75 + .2 * Math.sin(t / 1300 + p.z * 6)) * p.r * 1.25;
+      ctx.fillStyle = `rgba(200,255,225,${.25 + .5 * p.z})`; ctx.beginPath(); ctx.arc(c + Math.cos(a) * rr, c + Math.sin(a) * rr * .9, 1.5 + p.z * 2.5, 0, 7); ctx.fill(); }
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+}
+
+/* ------------------------------------------------------------------ ciclul de actualizare */
+let liveTimer = null, todayTimer = null, busy = false;
+async function refreshToday() {
+  if (!source || busy) return; busy = true;
+  try {
+    T = await source.today(); lastOk = Date.now(); Object.keys(cache).forEach(k => delete cache[k]);
+    if (!demo) { setPhone('ok', 'telefon conectat'); banner(null); if (desktop?.fs) desktop.fs.writeFile('~/.vigor/ultimele-date.json', JSON.stringify(T)).catch(() => {}); }
+    render(); loadHr();
+  } catch (e) { onErr(e); } finally { busy = false; }
+}
+async function refreshLive() {
+  if (!source) return;
+  try { setLive(await source.live()); if (!demo) setPhone('ok', 'telefon conectat'); if (HX.end == null && HX.span <= 36e5) loadHr(); } catch (e) { onErr(e); }
+}
+function onErr(e) {
+  if (demo) return;
+  const ago = lastOk ? `ultimele date: ${tm(lastOk)}` : '';
+  if (e.kind === 'auth') { setPhone('err', 'cod greșit'); banner('<b>Codul nu se potrivește.</b> Verifică-l în Vigor pe telefon → Setări → Sincronizare cu PC.', { label: 'Schimbă codul', click: openDlg }); }
+  else { setPhone('warn', 'telefonul nu răspunde'); banner(`<b>Nu ajung la telefon.</b> Verifică să fie pe același Wi-Fi și Vigor deschis. ${ago}`, { label: 'Setări legătură', click: openDlg }); }
+}
+function start(src, isDemo) {
+  source = src; demo = isDemo; clearInterval(liveTimer); clearInterval(todayTimer);
+  if (isDemo) { setPhone('demo', 'date demo'); }
+  refreshToday(); refreshLive();
+  liveTimer = setInterval(refreshLive, 5000);
+  todayTimer = setInterval(refreshToday, 120000);
+}
+addEventListener('focus', () => { if (source && Date.now() - lastOk > 30000) refreshToday(); });
+let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { render(); drawHr(); }, 120); }).observe(document.body);
+setInterval(dateTitle, 60000);
+
+/* ------------------------------------------------------------------ dialogul de legătură */
+const modal = $('modal');
+function openDlg() { $('ip').value = cfg.ip || ''; $('code').value = cfg.code || ''; $('msg').textContent = ''; $('found').innerHTML = ''; modal.classList.add('open'); ($('ip').value ? $('code') : $('ip')).focus(); }
+$('gear').onclick = openDlg;
+$('close').onclick = () => modal.classList.remove('open');
+modal.onclick = e => { if (e.target === modal) modal.classList.remove('open'); };
+addEventListener('keydown', e => { if (e.key === 'Escape') modal.classList.remove('open'); });
+$('demoBtn').onclick = () => { modal.classList.remove('open'); start(demoSource, true); banner('<b>Date demo.</b> Așa arată Vigor pe calculator. Conectează telefonul ca să vezi datele tale.', desktop?.childProcess ? { label: 'Conectează telefonul', click: openDlg } : null); };
+$('scan').onclick = async () => {
+  if (!desktop?.childProcess) { $('msg').textContent = 'Căutarea merge doar în aplicația instalată pe calculator.'; return; }
+  $('msg').textContent = 'Caut telefonul în rețea… (câteva secunde)'; $('found').innerHTML = '';
+  try {
+    const list = await scan();
+    if (!list.length) { $('msg').textContent = 'Nu l-am găsit. Deschide Vigor pe telefon, verifică același Wi-Fi sau scrie adresa de mână.'; return; }
+    $('msg').textContent = list.length === 1 ? 'Am găsit telefonul. Scrie codul și apasă Conectează.' : 'Alege telefonul:';
+    $('found').innerHTML = list.map(p => `<button data-ip="${esc(p.ip)}">${esc(p.device)} · <b>${esc(p.ip)}</b> · Vigor ${esc(p.version)}</button>`).join('');
+    if (list.length === 1) $('ip').value = list[0].ip;
+  } catch (e) { $('msg').textContent = 'Căutarea nu a mers: ' + e.message; }
+};
+$('found').onclick = e => { const b = e.target.closest('button'); if (b) { $('ip').value = b.dataset.ip; $('code').focus(); } };
+$('save').onclick = async () => {
+  const ip = $('ip').value.trim(), code = $('code').value.replace(/\D/g, '');
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) { $('msg').textContent = 'Adresa arată ca 192.168.1.23 (o vezi în Vigor pe telefon).'; return; }
+  if (code.length !== 6) { $('msg').textContent = 'Codul are 6 cifre.'; return; }
+  if (!desktop?.childProcess) { $('msg').textContent = 'Legătura cu telefonul merge doar în aplicația instalată pe calculator.'; return; }
+  $('msg').textContent = 'Mă conectez…';
+  try { await curl(ip, '/vigor/live', code, 6); cfg.ip = ip; cfg.code = code; await saveCfg(); modal.classList.remove('open'); banner(null); start(phoneSource, false); }
+  catch (e) { $('msg').textContent = e.kind === 'auth' ? 'Codul nu se potrivește.' : e.kind === 'net' ? 'Telefonul nu răspunde la adresa asta. Vigor e deschis și pe același Wi-Fi?' : e.message; }
+};
+
+/* ------------------------------------------------------------------ pornire */
+function drawIcon() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 256, 256); g.addColorStop(0, '#141a22'); g.addColorStop(1, '#07090c');
+  x.fillStyle = g; x.beginPath(); x.roundRect(8, 8, 240, 240, 56); x.fill();
+  x.save(); x.translate(128, 136); x.scale(8.2, 8.2); x.translate(-12, -12.5);
+  x.fillStyle = '#ff4d6d'; x.shadowColor = '#ff4d6d'; x.shadowBlur = 2;
+  x.fill(new Path2D('M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4h2c.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z')); x.restore();
+  x.strokeStyle = '#fff'; x.lineWidth = 10; x.lineJoin = 'round'; x.lineCap = 'round'; x.beginPath();
+  x.moveTo(60, 132); x.lineTo(100, 132); x.lineTo(116, 100); x.lineTo(138, 162); x.lineTo(152, 132); x.lineTo(196, 132); x.stroke();
+  return c.toDataURL('image/png');
+}
+
+dateTitle();
+setPhone('', 'se pornește…');
+(async () => {
+  const cl = window.claude;
+  desktop = cl?.use ? await Promise.race([cl.use('desktop'), new Promise(r => setTimeout(() => r(null), 8000))]).catch(() => null) : null;
+  if (desktop?.fs) {
+    desktop.app.dock.setIcon(drawIcon()).catch(() => {});
+    desktop.window.setOptions({ width: 1320, height: 900, minWidth: 900, minHeight: 640, backgroundColor: '#07090c' }).catch(() => {});
+    await loadCfg();
+    if (cfg.ip && cfg.code) {
+      try { T = JSON.parse(await desktop.fs.readFile('~/.vigor/ultimele-date.json', 'utf8')); render(); } catch {}
+      start(phoneSource, false);
+    } else { setPhone('', 'neconectat'); banner('<b>Bun venit în Vigor pentru calculator.</b> Leagă telefonul o singură dată: pe telefon, Setări → Sincronizare cu PC.', { label: 'Leagă telefonul', click: openDlg }); start(demoSource, true); setPhone('demo', 'date demo'); }
+  } else {
+    start(demoSource, true);
+    const st = await desktop?.install?.state?.().catch(() => 'unavailable');
+    if (st === 'available' || (st === 'installed' && desktop.install.open)) {
+      banner(`<b>Date demo.</b> Instalează Vigor ca aplicație pe calculator ca să-ți tragă datele din telefon.`, { label: st === 'installed' ? 'Deschide aplicația' : 'Instalează aplicația', click: () => desktop.install[st === 'installed' ? 'open' : 'request']().catch(() => {}) });
+    } else banner('<b>Date demo.</b> Legătura cu telefonul merge în aplicația instalată din Claude pentru desktop (meniul artefactului → Install as app).');
+  }
+})();
+}
+</script>
+</body>
+</html>

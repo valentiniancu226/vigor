@@ -142,6 +142,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private val updBox = ctx.vbox()
     private val advanced = ctx.vbox()
     private val impBox = ctx.vbox()
+    private val pcBox = ctx.vbox()
     private var impStatus: String? = null
     private var advOpen = false
     private val diagText = ctx.label("", 11f, C.sub).apply { typeface = android.graphics.Typeface.MONOSPACE }
@@ -177,6 +178,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             addView(block(strap)); addView(divider())
             addView(block(profile)); addView(divider())
             addView(block(night)); addView(divider())
+            addView(block(pcBox)); addView(divider())
             addView(block(impBox)); addView(divider())
             addView(block(updBox)); addView(divider())
             addView(block(advanced))
@@ -192,7 +194,8 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         watch(app.hr.diag.observe { diagText.text = if (it.isEmpty()) "Nicio conexiune încă." else it.takeLast(12).joinToString("\n") })
         watch(ro.vigor.app.Updater.available.observe { renderUpdate() })
         watch(ro.vigor.app.Updater.status.observe { renderUpdate() })
-        renderProfile(); renderNight(); renderImport(); renderAdvanced()
+        watch(ro.vigor.app.PcSync.lastClient.observe { renderPc() })
+        renderProfile(); renderNight(); renderImport(); renderPc(); renderAdvanced()
     }
 
     // ---------------------------------------------------------------- brățara
@@ -329,6 +332,42 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         }
     }
 
+    // ---------------------------------------------------------------- sincronizare cu PC
+    private fun renderPc() {
+        pcBox.removeAllViews()
+        val P = ro.vigor.app.PcSync
+        val on = app.repo.prefs.pcSyncOn
+        val last = P.lastClient.value
+        val sub = when {
+            !on -> "oprită"
+            last > 0 -> "ultima citire: " + java.text.SimpleDateFormat("HH:mm", RO).format(java.util.Date(last))
+            else -> "vezi datele pe laptop, prin Wi-Fi-ul de acasă"
+        }
+        pcBox.addView(section("💻", "Sincronizare cu PC", sub, if (on) ctx.pill("pornită", C.green) else ctx.pill("oprită", C.sub)))
+        if (on) {
+            val ips = P.localIps()
+            pcBox.add(ctx.label("Deschide Vigor pe calculator. Dacă îți cere, scrie:", 12f, C.sub), top = 8)
+            pcBox.add(ctx.hbox {
+                add(ctx.vbox {
+                    addView(ctx.label("ADRESA", 10f, C.sub, BOLD).apply { letterSpacing = 0.08f })
+                    addView(ctx.label(ips.firstOrNull() ?: "fără Wi-Fi", 18f, C.text, BOLD))
+                }, 0, weight = 1f)
+                add(ctx.vbox {
+                    addView(ctx.label("COD", 10f, C.sub, BOLD).apply { letterSpacing = 0.08f })
+                    addView(ctx.label(P.code(app).chunked(3).joinToString(" "), 18f, C.hrv, BOLD))
+                })
+            }, top = 8)
+            pcBox.add(ctx.label("Telefonul și laptopul trebuie să fie în aceeași rețea Wi-Fi, iar Vigor deschis sau pornit în fundal. Datele nu trec prin internet.", 11f, C.sub), top = 8)
+            pcBox.add(ctx.hbox {
+                add(ctx.button("Cod nou", C.hrv, filled = false) { P.newCode(app); renderPc() }, 0, weight = 1f)
+                add(ctx.space(1), dp(10))
+                add(ctx.button("Oprește", C.sub, filled = false) { app.repo.prefs.pcSyncOn = false; P.stop(); renderPc() }, 0, weight = 1f)
+            }, top = 12)
+        } else {
+            pcBox.add(ctx.button("Pornește", C.green) { app.repo.prefs.pcSyncOn = true; P.start(app); renderPc() }, top = 12)
+        }
+    }
+
     // ---------------------------------------------------------------- import Noop / WHOOP
     private fun renderImport() {
         impBox.removeAllViews()
@@ -405,7 +444,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         errBox.text = ""; errBox.visibility = android.view.View.GONE
         if (errBox.parent == null) col.addView(errBox, 1)
         safe("brățară") { renderStrap() }; safe("noapte") { renderNight() }; safe("actualizări") { renderUpdate() }
-        safe("profil") { renderProfile() }; safe("import") { renderImport() }
+        safe("profil") { renderProfile() }; safe("import") { renderImport() }; safe("pc") { renderPc() }
         root.scrollTo(0, 0)
         root.post { root.scrollTo(0, 0) }
     }

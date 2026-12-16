@@ -53,5 +53,13 @@ class Prefs(context: Context) {
         get() = sp.getLong("alarmFired", 0L)
         set(v) = sp.edit().putLong("alarmFired", v).apply()
 
+    /** codul de 6 cifre cerut de aplicația Vigor de pe calculator */
+    var pcCode: String
+        get() = sp.getString("pcCode", "") ?: ""
+        set(v) = sp.edit().putString("pcCode", v).apply()
+    var pcSyncOn: Boolean
+        get() = sp.getBoolean("pcSync", true)
+        set(v) = sp.edit().putBoolean("pcSync", v).apply()
+
     val maxHr: Int get() = if (maxHrOverride > 0) maxHrOverride else (208 - 0.7 * age).toInt()
 }

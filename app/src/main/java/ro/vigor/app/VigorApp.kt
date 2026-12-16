@@ -46,6 +46,7 @@ class VigorApp : Application() {
             repo.db.openSession(SessionType.MORNING)?.let { repo.db.endSession(it.id, minOf(System.currentTimeMillis(), it.start + MEASURE_MS)) }
         }
         main.postDelayed(autoSleep, 5_000)
+        if (repo.prefs.pcSyncOn) PcSync.start(this)
         alarm = SmartAlarm(this).also { repo.prefs.alarmOn = false; it.start() }
     }
 
