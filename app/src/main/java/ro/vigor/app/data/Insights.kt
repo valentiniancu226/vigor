@@ -98,11 +98,22 @@ object Insights {
             val sl = ds.sleep?.session
             val env = repo.db.envBetween(ds.dayStart, end)
             if (env.isNotEmpty()) return env.count { it.move > Repository.MOVE_ACTIVE && (sl == null || it.minute !in sl.start..(sl.end ?: now)) }
-            // fără senzor de mișcare: minutele cu puls peste 50% din maxim
+            // fără senzor de mișcare: minute în care pulsul mediu trece de 40% din rezerva cardiacă (începutul efortului
+            // moderat), numărate doar în reprize de cel puțin 3 minute la rând, ca stresul sau o cafea la birou să nu conteze
             val hr = repo.db.hrBetween(ds.dayStart, end)
             if (hr.isEmpty()) return null
-            val thr = repo.prefs.maxHr * 0.5
-            return hr.filter { it.bpm > thr && (sl == null || it.ts !in sl.start..(sl.end ?: now)) }.map { it.ts / 60_000 }.toSet().size
+            val rest = (ds.hrv?.restingHr ?: repo.restHr()).takeIf { it in 30..100 } ?: 60
+            val thr = rest + 0.4 * (repo.prefs.maxHr - rest)
+            val perMin = hr.filter { sl == null || it.ts !in sl.start..(sl.end ?: now) }
+                .groupBy { it.ts / 60_000 }.mapValues { (_, v) -> v.map { it.bpm }.average() }
+            var total = 0; var run = 0; var prev = Long.MIN_VALUE
+            for (m in perMin.keys.sorted()) {
+                val hot = perMin[m]!! >= thr
+                run = if (hot && m == prev + 1 && run > 0) run + 1 else if (hot) 1 else 0
+                if (run == 3) total += 3 else if (run > 3) total += 1
+                prev = m
+            }
+            return total
         }
         val week = hist.takeLast(7).map { activeFor(it) }
 
