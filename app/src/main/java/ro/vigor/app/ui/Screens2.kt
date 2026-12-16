@@ -357,7 +357,14 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
                     addView(ctx.label(P.code(app).chunked(3).joinToString(" "), 18f, C.hrv, BOLD))
                 })
             }, top = 8)
-            pcBox.add(ctx.label("Telefonul și laptopul trebuie să fie în aceeași rețea Wi-Fi, iar Vigor deschis sau pornit în fundal. Datele nu trec prin internet.", 11f, C.sub), top = 8)
+            val ts = P.tailscaleIp()
+            if (ts != null) pcBox.add(ctx.hbox {
+                add(ctx.label("TAILSCALE ", 10f, C.sub, BOLD).apply { letterSpacing = 0.08f })
+                add(ctx.label(ts, 14f, C.green, BOLD))
+                add(ctx.label("  · merge și când nu ești acasă", 11f, C.sub))
+            }, top = 8)
+            pcBox.add(ctx.label(if (ts != null) "Acasă laptopul folosește Wi-Fi-ul. În altă parte trece singur pe Tailscale (pornit pe ambele). Vigor trebuie să fie deschis sau pornit în fundal."
+                else "Telefonul și laptopul trebuie să fie în aceeași rețea Wi-Fi. Ca să meargă de oriunde, instalează Tailscale pe telefon și pe laptop, cu același cont.", 11f, C.sub), top = 8)
             pcBox.add(ctx.hbox {
                 add(ctx.button("Cod nou", C.hrv, filled = false) { P.newCode(app); renderPc() }, 0, weight = 1f)
                 add(ctx.space(1), dp(10))

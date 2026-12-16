@@ -59,16 +59,26 @@ object PcSync {
 
     fun stop() { try { server?.close() } catch (_: Exception) {}; server = null }
 
-    /** Adresele IPv4 locale ale telefonului (Wi-Fi), de arătat în Setări. */
-    fun localIps(): List<String> = try {
+    /** Adresele IPv4 locale ale telefonului (întâi Wi-Fi), de arătat în Setări. */
+    fun localIps(): List<String> = addrs().filter { !it.second }.map { it.first }
+
+    /** Adresa Tailscale (100.64.0.0/10 pe o interfață VPN „tun”), dacă Tailscale e pornit. */
+    fun tailscaleIp(): String? = addrs().firstOrNull { it.second }?.first
+
+    /** (adresă, e Tailscale) pentru toate interfețele active. */
+    private fun addrs(): List<Pair<String, Boolean>> = try {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
             .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
-            .flatMap { it.inetAddresses.toList() }
-            .filterIsInstance<Inet4Address>()
-            .map { it.hostAddress ?: "" }
-            .filter { it.isNotEmpty() && !it.startsWith("127.") }
+            .flatMap { ni -> ni.inetAddresses.toList().filterIsInstance<Inet4Address>().map { ni.name to (it.hostAddress ?: "") } }
+            .filter { it.second.isNotEmpty() && !it.second.startsWith("127.") }
+            .map { (name, ip) ->
+                val p = ip.split('.').map { it.toIntOrNull() ?: 0 }
+                ip to (name.startsWith("tun") && p[0] == 100 && p[1] in 64..127)
+            }
     } catch (_: Exception) { emptyList() }
+
+    private fun ipsJson() = JSONArray().apply { tailscaleIp()?.let { put(it) }; localIps().forEach { put(it) } }
 
     // ------------------------------------------------------------------ HTTP
 
@@ -133,6 +143,7 @@ object PcSync {
         if (path == "/vigor/hello") return 200 to JSONObject()
             .put("app", "vigor").put("version", Updater.currentName(app))
             .put("device", android.os.Build.MODEL ?: "telefon").toString()
+        // (adresele nu sunt trimise aici, fără cod: doar după autentificare, în /live și /today)
 
         val now = System.currentTimeMillis()
         if (now < lockedUntil) return 429 to err("prea multe încercări, așteaptă un minut")
@@ -149,6 +160,7 @@ object PcSync {
                 .put("now", now).put("state", app.hr.state.value.name)
                 .putN("name", app.hr.deviceName.value).putN("battery", live.battery)
                 .put("bpm", live.bpm).put("bpmTs", live.ts)
+                .put("ips", ipsJson())
                 .put("recent", JSONArray().apply { app.hr.recent.value.takeLast(120).forEach { put(JSONArray().put(it.first).put(it.second)) } })
                 .toString()
         }

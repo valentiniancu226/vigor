@@ -272,12 +272,36 @@ async function curl(ip, path, code, timeout = 12) {
   return body;
 }
 
+/* Telefonul are mai multe adrese: Wi-Fi acasă și Tailscale oriunde. Încercăm întâi ultima care a mers,
+   apoi pe celelalte, și o păstrăm pe cea care răspunde. */
+const isTs = ip => { const p = (ip || '').split('.').map(Number); return p[0] === 100 && p[1] >= 64 && p[1] <= 127; };
+let switching = null;
+async function phone(path, timeout) {
+  try { return await curl(cfg.ip, path, cfg.code, timeout); }
+  catch (e) {
+    if (e.kind !== 'net') throw e;
+    const others = (cfg.ips || []).filter(ip => ip !== cfg.ip);
+    if (!others.length) throw e;
+    switching ??= (async () => {
+      for (const ip of others) { try { await curl(ip, '/vigor/live', cfg.code, 5); cfg.ip = ip; await saveCfg(); return ip; } catch (e2) { if (e2.kind === 'auth') throw e2; } }
+      return null;
+    })().finally(() => setTimeout(() => switching = null, 0));
+    const ip = await switching;
+    if (!ip) throw e;
+    return curl(ip, path, cfg.code, timeout);
+  }
+}
+function learnIps(l) {
+  if (!Array.isArray(l?.ips)) return;
+  const list = [...new Set([cfg.ip, ...l.ips.filter(ip => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip))])];
+  if (list.join() !== (cfg.ips || []).join()) { cfg.ips = list; saveCfg(); }
+}
 const phoneSource = {
-  today: () => curl(cfg.ip, '/vigor/today', cfg.code, 60),
-  live: () => curl(cfg.ip, '/vigor/live', cfg.code, 6),
-  history: d => curl(cfg.ip, `/vigor/history?days=${d}`, cfg.code, 60),
-  long: d => curl(cfg.ip, `/vigor/long?days=${d}`, cfg.code, 90),
-  hr: (f, t, b) => curl(cfg.ip, `/vigor/hr?from=${Math.round(f)}&to=${Math.round(t)}&bucket=${Math.round(b)}`, cfg.code, 30),
+  today: () => phone('/vigor/today', 60),
+  live: () => phone('/vigor/live', 6).then(l => { learnIps(l); return l; }),
+  history: d => phone(`/vigor/history?days=${d}`, 60),
+  long: d => phone(`/vigor/long?days=${d}`, 90),
+  hr: (f, t, b) => phone(`/vigor/hr?from=${Math.round(f)}&to=${Math.round(t)}&bucket=${Math.round(b)}`, 30),
 };
 
 /* Găsește telefonul: un singur script PowerShell încearcă portul Vigor pe toată rețeaua locală. */
@@ -715,19 +739,19 @@ async function refreshToday() {
   if (!source || busy) return; busy = true;
   try {
     T = await source.today(); lastOk = Date.now(); Object.keys(cache).forEach(k => delete cache[k]);
-    if (!demo) { setPhone('ok', 'telefon conectat'); banner(null); if (desktop?.fs) desktop.fs.writeFile('~/.vigor/ultimele-date.json', JSON.stringify(T)).catch(() => {}); }
+    if (!demo) { setPhone('ok', isTs(cfg.ip) ? 'telefon · Tailscale' : 'telefon · Wi-Fi'); banner(null); if (desktop?.fs) desktop.fs.writeFile('~/.vigor/ultimele-date.json', JSON.stringify(T)).catch(() => {}); }
     render(); loadHr();
   } catch (e) { onErr(e); } finally { busy = false; }
 }
 async function refreshLive() {
   if (!source) return;
-  try { setLive(await source.live()); if (!demo) setPhone('ok', 'telefon conectat'); if (HX.end == null && HX.span <= 36e5) loadHr(); } catch (e) { onErr(e); }
+  try { setLive(await source.live()); if (!demo) setPhone('ok', isTs(cfg.ip) ? 'telefon · Tailscale' : 'telefon · Wi-Fi'); if (HX.end == null && HX.span <= 36e5) loadHr(); } catch (e) { onErr(e); }
 }
 function onErr(e) {
   if (demo) return;
   const ago = lastOk ? `ultimele date: ${tm(lastOk)}` : '';
   if (e.kind === 'auth') { setPhone('err', 'cod greșit'); banner('<b>Codul nu se potrivește.</b> Verifică-l în Vigor pe telefon → Setări → Sincronizare cu PC.', { label: 'Schimbă codul', click: openDlg }); }
-  else { setPhone('warn', 'telefonul nu răspunde'); banner(`<b>Nu ajung la telefon.</b> Verifică să fie pe același Wi-Fi și Vigor deschis. ${ago}`, { label: 'Setări legătură', click: openDlg }); }
+  else { setPhone('warn', 'telefonul nu răspunde'); banner((cfg.ips || []).some(isTs) ? `<b>Nu ajung la telefon.</b> Verifică să fie Tailscale pornit pe telefon și pe laptop, și Vigor deschis. ${ago}` : `<b>Nu ajung la telefon.</b> Nu sunteți pe același Wi-Fi? Instalează Tailscale pe amândouă, cu același cont, și merge de oriunde. ${ago}`, { label: 'Setări legătură', click: openDlg }); }
 }
 function start(src, isDemo) {
   source = src; demo = isDemo; clearInterval(liveTimer); clearInterval(todayTimer);
@@ -774,7 +798,7 @@ $('save').onclick = async () => {
   if (code.length !== 6) { $('msg').textContent = 'Codul are 6 cifre.'; return; }
   if (!desktop?.childProcess) { $('msg').textContent = 'Legătura cu telefonul merge doar în aplicația instalată pe calculator.'; return; }
   $('msg').textContent = 'Mă conectez…';
-  try { await curl(ip, '/vigor/live', code, 6); cfg.ip = ip; cfg.code = code; await saveCfg(); modal.classList.remove('open'); banner(null); start(phoneSource, false); }
+  try { const l = await curl(ip, '/vigor/live', code, 6); cfg.ip = ip; cfg.code = code; cfg.ips = []; learnIps(l); await saveCfg(); modal.classList.remove('open'); banner(null); start(phoneSource, false); }
   catch (e) { $('msg').textContent = e.kind === 'auth' ? 'Codul nu se potrivește.' : e.kind === 'net' ? 'Telefonul nu răspunde la adresa asta. Vigor e deschis și pe același Wi-Fi?' : e.message; }
 };
 
