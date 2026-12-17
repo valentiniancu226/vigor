@@ -189,6 +189,15 @@ class Repository(context: Context) {
         return v
     }
 
+    /** Antrenamentele detectate singure azi: (început, sfârșit, efort 0–21 al antrenamentului, puls mediu). */
+    fun detectedWorkouts(dayStart: Long): List<DetectedWorkout> {
+        val hr = awakeHr(dayStart, minOf(dayStart + DAY, System.currentTimeMillis()))
+        return Metrics.detectWorkouts(hr).map { (a, b) ->
+            val part = hr.filter { it.ts in a..b }
+            DetectedWorkout(a, b, Metrics.strain(part, restHr(), prefs.maxHr), part.map { it.bpm }.average().toInt(), part.maxOf { it.bpm })
+        }
+    }
+
     private fun awakeHr(from: Long, to: Long): List<HrSample> {
         val sleeps = db.sessionsOverlapping(SessionType.SLEEP, from, to)
         return db.hrBetween(from, to).filter { s -> sleeps.none { s.ts >= it.start && s.ts < (it.end ?: Long.MAX_VALUE) } }
@@ -389,3 +398,5 @@ class Repository(context: Context) {
         }.timeInMillis
     }
 }
+
+data class DetectedWorkout(val start: Long, val end: Long, val strain: Double, val avgHr: Int, val maxHr: Int)

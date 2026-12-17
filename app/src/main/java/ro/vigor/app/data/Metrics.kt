@@ -214,16 +214,47 @@ object Metrics {
         return HrvReading(rmssd(clean), percentile(hr.map { it.bpm }, 0.2), sdnn(clean), source)
     }
 
-    /** Efort zilnic pe scară 0–21, din TRIMP (Banister) cu saturare logaritmică. */
+    /**
+     * Antrenamente detectate singure din puls: reprize de cel puțin 1 minut peste 110 bpm, unite când pauza dintre
+     * ele e sub 8 minute (seturile de la sală: urci peste 110, cobori la pauză, urci iar). Păstrez doar ce durează
+     * minimum 10 minute în total și are cel puțin 4 minute peste 110.
+     */
+    fun detectWorkouts(hr: List<HrSample>): List<Pair<Long, Long>> {
+        // 1) reprize peste prag (tolerez goluri de semnal sub 30 s)
+        val bouts = ArrayList<LongArray>()   // [start, end, secunde peste prag]
+        var st = -1L; var last = -1L; var above = 0L
+        for (i in hr.indices) {
+            val s = hr[i]
+            if (s.bpm >= STRAIN_MIN_BPM) {
+                if (st < 0 || s.ts - last > 30_000) { if (st >= 0) bouts += longArrayOf(st, last, above); st = s.ts; above = 0 }
+                else above += (s.ts - last).coerceAtMost(10_000)
+                last = s.ts
+            }
+        }
+        if (st >= 0) bouts += longArrayOf(st, last, above)
+        val real = bouts.filter { it[1] - it[0] >= 60_000 }
+        // 2) unesc reprizele apropiate
+        val merged = ArrayList<LongArray>()
+        for (bt in real) {
+            val m = merged.lastOrNull()
+            if (m != null && bt[0] - m[1] <= 8 * 60_000L) { m[1] = bt[1]; m[2] += bt[2] } else merged += bt.copyOf()
+        }
+        return merged.filter { it[1] - it[0] >= 10 * 60_000L && it[2] >= 4 * 60_000L }.map { it[0] to it[1] }
+    }
+
+    /**
+     * Efort zilnic pe scară 0–21, din TRIMP (Banister) cu saturare logaritmică. Se adună doar peste 110 bpm
+     * (cerința utilizatorului), cu o excepție: în antrenamentele detectate se socotesc și pauzele dintre seturi.
+     */
     fun strain(hr: List<HrSample>, restHr: Int, maxHr: Int): Double {
         if (hr.size < 2 || maxHr <= restHr) return 0.0
+        val workouts = detectWorkouts(hr)
         var trimp = 0.0
         for (i in 1 until hr.size) {
             val dt = ((hr[i].ts - hr[i - 1].ts) / 1000.0).coerceAtMost(10.0)
             val x = ((hr[i].bpm - restHr).toDouble() / (maxHr - restHr)).coerceIn(0.0, 1.0)
-            // efortul se adună doar peste 110 bpm (cerința utilizatorului): statul la birou, mersul prin casă sau
-            // un somn nedetectat încă nu cresc efortul
-            if (hr[i].bpm < STRAIN_MIN_BPM) continue
+            val inWorkout = workouts.any { hr[i].ts in it.first..it.second }
+            if (hr[i].bpm < STRAIN_MIN_BPM && !inWorkout) continue
             trimp += dt / 60.0 * x * 0.64 * exp(1.92 * x)
         }
         return 21.0 * (1 - exp(-trimp / 55.0))   // 55 (nu 110): crește mai repede, ca să se vadă pe inel

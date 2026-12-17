@@ -728,6 +728,24 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun effortDetail(box: LinearLayout) {
         val t = t ?: return
         val tgt = effortTarget13(t.day.recovery)
+        val wkBox = ctx.vbox()
+        box.add(wkBox)
+        app.bg({ app.repo.detectedWorkouts(t.day.dayStart) }) { list ->
+            wkBox.removeAllViews()
+            if (list.isEmpty()) return@bg
+            wkBox.add(ctx.label("Antrenamente detectate azi", 13f, C.text, BOLD))
+            list.forEach { w ->
+                wkBox.add(ctx.hbox {
+                    add(ctx.vbox {
+                        addView(ctx.label("${clock(w.start)} – ${clock(w.end)} · ${hm(((w.end - w.start) / 60_000L).toInt())}", 13f, C.text, BOLD))
+                        addView(ctx.label("puls mediu ${w.avgHr} · maxim ${w.maxHr} bpm", 11f, C.sub))
+                    }, 0, weight = 1f)
+                    addView(ctx.label("%.1f".format(effort13(w.strain)), 18f, T.orange, BLACK))
+                }, top = 8)
+            }
+            wkBox.add(ctx.label("Le găsesc singur: urcări peste 110 bpm apropiate între ele (sub 8 minute pauză) se unesc într-un antrenament, iar pauzele dintre seturi intră și ele la efort.", 11f, C.sub), top = 6)
+            wkBox.add(ctx.space(12), h = ctx.dp(14))
+        }
         title(box, "Efortul pe ultimele 7 zile (1–13)")
         val w = t.history.takeLast(7)
         val chart = BarChartView(ctx).apply {
