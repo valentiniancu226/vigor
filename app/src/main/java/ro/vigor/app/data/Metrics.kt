@@ -55,6 +55,7 @@ data class RecoveryPart(val name: String, val detail: String, val score: Int, va
 data class Baseline(val lnHrv: Double, val lnHrvSd: Double, val rhr: Double, val rhrSd: Double, val nights: Int)
 
 object Metrics {
+    const val STRAIN_MIN_BPM = 110
 
     /** Elimină artefactele: valori în afara 300–2000 ms și salturi >20% față de valoarea anterioară acceptată. */
     fun cleanRr(rr: List<Int>): List<Int> {
@@ -220,12 +221,12 @@ object Metrics {
         for (i in 1 until hr.size) {
             val dt = ((hr[i].ts - hr[i - 1].ts) / 1000.0).coerceAtMost(10.0)
             val x = ((hr[i].bpm - restHr).toDouble() / (maxHr - restHr)).coerceIn(0.0, 1.0)
-            // sub ~30% din rezerva cardiacă (stat la birou, mers prin casă, somn nedetectat încă) nu se adună efort,
-            // ca la WHOOP/Firstbeat unde încărcarea vine din pulsul de antrenament, nu din pulsul de zi cu zi
-            if (x < 0.30) continue
+            // efortul se adună doar peste 110 bpm (cerința utilizatorului): statul la birou, mersul prin casă sau
+            // un somn nedetectat încă nu cresc efortul
+            if (hr[i].bpm < STRAIN_MIN_BPM) continue
             trimp += dt / 60.0 * x * 0.64 * exp(1.92 * x)
         }
-        return 21.0 * (1 - exp(-trimp / 110.0))
+        return 21.0 * (1 - exp(-trimp / 55.0))   // 55 (nu 110): crește mai repede, ca să se vadă pe inel
     }
 
     /** Varianta veche (fără bază personală): o păstrăm pentru zilele de dinainte de prima săptămână de date. */

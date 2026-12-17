@@ -38,6 +38,7 @@ data class Today(
     val loadChronic: Double? = null,
     /** Stresul la fiecare 3 minute (început, 0–100) */
     val stressWin: List<Pair<Long, Int>> = emptyList(),
+    val loadSeries: List<Pair<Long, Double>> = emptyList(),
 )
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
@@ -185,10 +186,16 @@ object Insights {
             return m
         }
         val acute = ewma(7)
+        // seria încărcării pe ultimele 28 de zile (pentru cardul „Încărcare cardio”)
+        val loadSeries = ArrayList<Pair<Long, Double>>()
+        run {
+            val a = 2.0 / 8; var m = past.firstOrNull() ?: 0.0
+            hist.dropLast(1).forEachIndexed { i, ds -> m = if (i == 0) ds.strain else a * ds.strain + (1 - a) * m; loadSeries += ds.dayStart to m }
+        }
         val chronic = if (past.size >= 14) ewma(28) else null
 
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
-            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin)
+            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28))
     }
 
     /**

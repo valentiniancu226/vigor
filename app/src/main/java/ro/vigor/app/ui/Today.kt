@@ -210,6 +210,12 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val tActive = Tile("active", "🏃", "Minute active") { activeDetail(it) }
     private val tAge = Tile("age", "🟢", "Vârsta corpului") { ageDetail(it) }
 
+    // ---- încărcarea cardio ----
+    private val loadValue = ctx.label("–", 30f, C.text, BLACK)
+    private val loadWord = ctx.label("", 12f, C.sub, BOLD)
+    private val loadChart = LineChartView(ctx).apply { color = 0xFF8E7CFF.toInt(); minY = 1f; maxY = 13f }
+    private val hostLoad = ctx.vbox()
+
     // ---- somnul de azi-noapte ----
     private val sleepTitle = ctx.label("–", 16f, C.text, BLACK)
     private val sleepStrip = MetricBar(ctx)
@@ -257,6 +263,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "resp" to (hostGrid[1] to tResp.build), "temp" to (hostGrid[1] to tTemp.build),
             "active" to (hostGrid[2] to tActive.build), "age" to (hostGrid[2] to tAge.build),
             "sleep" to (hostSleep to { b: LinearLayout -> sleepDetail(b) }),
+            "load" to (hostLoad to { b: LinearLayout -> effortDetail(b) }),
         )
     }
     private fun hostOf(key: String) = builders[key]?.first
@@ -267,7 +274,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         (explorer.parent as? LinearLayout)?.removeView(explorer)
         (explorerTitle.parent as? LinearLayout)?.removeView(explorerTitle)
         (explorerStats.parent as? LinearLayout)?.removeView(explorerStats)
-        (listOf(hostRings, hostStress, hostSleep) + hostGrid).forEach { it.removeAllViews() }
+        (listOf(hostRings, hostStress, hostSleep, hostLoad) + hostGrid).forEach { it.removeAllViews() }
         val tiles = listOf(tRhr, tHrv, tResp, tTemp, tActive, tAge)
         tiles.forEach { it.root.background = rounded(if (it.key == openKey) T.tileHi else T.tile, ctx.dp(20).toFloat(), if (it.key == openKey) ctx.dp(1) else 0, C.alpha(C.green, 0.5f)) }
         val k = openKey ?: return
@@ -380,6 +387,20 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             }, top = if (i == 0) 4 else 12)
             col.add(hostGrid[i])
         }
+
+        // încărcarea cardio (ca „Cardio Load” la Bevel)
+        section("Încărcare cardio")
+        col.add(ctx.vbox {
+            background = rounded(T.tile, dp(20).toFloat())
+            setPadding(dp(14), dp(14), dp(14), dp(12))
+            add(ctx.hbox { add(ctx.label("⚡  Încărcare cardio · 7 zile", 14f, C.text, BLACK), 0, weight = 1f); add(ctx.label("›", 20f, C.sub, BOLD)) })
+            add(ctx.hbox(Gravity.BOTTOM) {
+                add(ctx.vbox { addView(loadValue); addView(loadWord) }, dp(120))
+                add(loadChart, 0, dp(80), weight = 1f)
+            }, top = 6)
+            setOnClickListener { toggle("load") }
+        }, top = 4)
+        col.add(hostLoad)
 
         // somnul de azi-noapte
         section("Somn azi-noapte")
@@ -550,6 +571,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             b?.let { val df = it.age - it.realAge; if (df <= 0) "%.1f sub vârsta reală".format(-df) else "%.1f peste vârsta reală".format(df) } ?: "se strâng date ($days / 7)",
             b?.let { ((it.realAge + 12 - it.age) / 24.0).toFloat() }, b?.let { if (it.age <= it.realAge) C.green else C.yellow } ?: C.sub)
 
+        // încărcare cardio, pe scara efortului 1–13
+        val la = t.loadAcute; val lc = t.loadChronic
+        loadValue.text = la?.let { "%.1f".format(effort13(it)) } ?: "–"
+        loadWord.text = if (la != null && lc != null && lc >= 0.5) { val r = la / lc
+            when { r < 0.8 -> "în scădere"; r <= 1.3 -> "echilibrată"; r <= 1.5 -> "în creștere"; else -> "prea mult" } } else "se strâng date"
+        loadWord.setTextColor(if (loadWord.text == "prea mult") C.red else if (loadWord.text == "echilibrată") C.green else C.sub)
+        loadChart.values = t.loadSeries.map { effort13(it.second).toFloat() }
+
         // somn
         sleepTitle.text = s?.let { "🌙  ${hm(it.asleepMin)} · ${it.performance}% din necesar" } ?: "🌙  Niciun somn azi-noapte"
         sleepStrip.apply {
@@ -710,7 +739,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
         box.add(chart, h = ctx.dp(120), top = 8)
         note(box, (tgt?.let { "Ținta de azi, după recuperarea ta (${t.day.recovery}%%): %.0f–%.0f.\n".format(it.first, it.second) } ?: "") +
-            "Efortul crește cu timpul petrecut la puls ridicat. 1–5 ușor, 6–9 moderat, 10–13 intens.")
+            "Efortul crește cu timpul petrecut peste 110 bpm, mai repede cu cât pulsul e mai mare. 1–5 ușor, 6–9 moderat, 10–13 intens.")
         val a = t.loadAcute; val c = t.loadChronic
         title(box, "Încărcarea cardio", 12)
         if (a == null || c == null || c < 0.5) note(box, "Compar efortul din ultimele 7 zile cu ultimele 4 săptămâni. Am nevoie de cel puțin 2 săptămâni de date.", 4)
