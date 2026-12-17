@@ -766,13 +766,13 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val w = t.history.takeLast(7)
         val chart = BarChartView(ctx).apply {
             values = t.activeWeek.map { it?.toFloat() }
-            colors = listOf(C.strain); target = 90f
+            colors = listOf(C.strain); target = 30f
             labels = w.map { dayLabel(it.dayStart) }
             scrub.tip = { i -> w.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (t.activeWeek.getOrNull(i)?.let { "$it minute active" } ?: "fără date") } }
         }
         box.add(chart, h = ctx.dp(120), top = 8)
         val wk = t.activeWeek.filterNotNull().sum()
-        note(box, "Săptămâna asta: $wk minute (recomandat: cel puțin 150). Socotesc minutele în care te miști susținut, fără somn.")
+        note(box, "Săptămâna asta: $wk minute (recomandat: cel puțin 150). Ca la Garmin: socotesc doar minutele de efort cel puțin moderat (puls peste 40% din rezerva ta, de ex. mers alert), în reprize de minimum 3 minute; cele intense (peste 60%) contează dublu. Mersul prin casă nu intră.")
     }
 
     private fun recoveryDetail(box: LinearLayout) {

@@ -220,7 +220,9 @@ object Metrics {
         for (i in 1 until hr.size) {
             val dt = ((hr[i].ts - hr[i - 1].ts) / 1000.0).coerceAtMost(10.0)
             val x = ((hr[i].bpm - restHr).toDouble() / (maxHr - restHr)).coerceIn(0.0, 1.0)
-            if (x <= 0.0) continue
+            // sub ~30% din rezerva cardiacă (stat la birou, mers prin casă, somn nedetectat încă) nu se adună efort,
+            // ca la WHOOP/Firstbeat unde încărcarea vine din pulsul de antrenament, nu din pulsul de zi cu zi
+            if (x < 0.30) continue
             trimp += dt / 60.0 * x * 0.64 * exp(1.92 * x)
         }
         return 21.0 * (1 - exp(-trimp / 110.0))

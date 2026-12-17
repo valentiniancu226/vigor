@@ -135,23 +135,29 @@ object Insights {
 
         // ---- minute active ----
         fun activeFor(ds: DaySummary): Int? {
+            // Ca „minutele de intensitate” de la Garmin: contează doar minutele de efort cel puțin moderat, adică puls
+            // peste 40% din rezerva cardiacă, în reprize de cel puțin 3 minute la rând; cele intense (peste 60%) contează
+            // dublu. Simpla mișcare (te dai jos din pat, mergi prin casă) nu mai e socotită. Dacă brățara are și
+            // senzor de mișcare, minutul trebuie să aibă și mișcare, ca un puls crescut de la stres să nu conteze.
             val end = minOf(ds.dayStart + Repository.DAY, now)
             val sl = ds.sleep?.session
-            val env = repo.db.envBetween(ds.dayStart, end)
-            if (env.isNotEmpty()) return env.count { it.move > Repository.MOVE_ACTIVE && (sl == null || it.minute !in sl.start..(sl.end ?: now)) }
-            // fără senzor de mișcare: minute în care pulsul mediu trece de 40% din rezerva cardiacă (începutul efortului
-            // moderat), numărate doar în reprize de cel puțin 3 minute la rând, ca stresul sau o cafea la birou să nu conteze
             val hr = repo.db.hrBetween(ds.dayStart, end)
             if (hr.isEmpty()) return null
+            val moveAt = repo.db.envBetween(ds.dayStart, end).associate { it.minute / 60_000 to it.move }
             val rest = (ds.hrv?.restingHr ?: repo.restHr()).takeIf { it in 30..100 } ?: 60
-            val thr = rest + 0.4 * (repo.prefs.maxHr - rest)
+            val reserve = repo.prefs.maxHr - rest
+            val thr = rest + 0.4 * reserve
+            val vig = rest + 0.6 * reserve
             val perMin = hr.filter { sl == null || it.ts !in sl.start..(sl.end ?: now) }
                 .groupBy { it.ts / 60_000 }.mapValues { (_, v) -> v.map { it.bpm }.average() }
-            var total = 0; var run = 0; var prev = Long.MIN_VALUE
+            var total = 0; var run = 0; var prev = Long.MIN_VALUE; var pending = 0
             for (m in perMin.keys.sorted()) {
-                val hot = perMin[m]!! >= thr
-                run = if (hot && m == prev + 1 && run > 0) run + 1 else if (hot) 1 else 0
-                if (run == 3) total += 3 else if (run > 3) total += 1
+                val bpm = perMin[m]!!
+                val moved = moveAt[m]?.let { it > Repository.MOVE_SLEEP } ?: true
+                val hot = bpm >= thr && moved
+                val w = if (bpm >= vig) 2 else 1
+                if (hot && m == prev + 1 && run > 0) { run++; if (run < 3) pending += w else if (run == 3) { total += pending + w; pending = 0 } else total += w }
+                else if (hot) { run = 1; pending = w } else { run = 0; pending = 0 }
                 prev = m
             }
             return total
