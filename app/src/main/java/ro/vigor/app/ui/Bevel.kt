@@ -35,6 +35,12 @@ class ScoreRing(ctx: Context) : View(ctx) {
     var c2 = C.green; set(v) { field = v; invalidate() }
     var value = "–"; set(v) { field = v; invalidate() }
     var sub = ""; set(v) { field = v; invalidate() }
+    /** înălțimea = lățimea (inelul ocupă toată coloana, ca la Bevel) */
+    var square = false
+
+    override fun onMeasure(w: Int, h: Int) {
+        if (square) { val sz = MeasureSpec.getSize(w); setMeasuredDimension(sz, sz) } else super.onMeasure(w, h)
+    }
 
     private var shown = 0f
     private var started = false

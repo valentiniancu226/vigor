@@ -160,7 +160,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val strapIcon = StrapIcon(ctx)
     private val batteryIcon = BatteryIcon(ctx)
     private val batteryPct = ctx.label("", 13f, C.text, BOLD)
-    private val greeting = ctx.label("", 26f, C.text, BLACK)
+    private val greeting = ctx.label("", 30f, C.text, BLACK)
     private val status = ctx.label("", 12f, C.sub)
     private val updateBanner = ctx.vbox()
 
@@ -171,25 +171,25 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     // ---- stres și energie ----
     private val stressDial = StressDial(ctx)
-    private val stressUpdated = ctx.label("", 12f, T.dim, BOLD)
+    private val stressUpdated = ctx.label("", 14f, T.dim, BOLD)
     private val stressDot = View(ctx)
-    private val sMax = ctx.label("–", 18f, C.text, BLACK)
-    private val sMin = ctx.label("–", 18f, C.text, BLACK)
-    private val sAvg = ctx.label("–", 18f, C.text, BLACK)
+    private val sMax = ctx.label("–", 22f, C.text, BLACK)
+    private val sMin = ctx.label("–", 22f, C.text, BLACK)
+    private val sAvg = ctx.label("–", 22f, C.text, BLACK)
     private val energyBar = TickBar(ctx)
-    private val energyPct = ctx.label("–", 17f, C.text, BLACK)
+    private val energyPct = ctx.label("–", 21f, C.text, BLACK)
 
     // ---- plăcile „Monitorul sănătății” ----
     private inner class Tile(val key: String, icon: String, name: String, val build: (LinearLayout) -> Unit) {
-        val value = ctx.label("–", 24f, C.text, BLACK)
-        val unit = ctx.label("", 12f, C.sub, BOLD)
-        val sub = ctx.label("", 11f, T.dim)
+        val value = ctx.label("–", 32f, C.text, BLACK)
+        val unit = ctx.label("", 15f, C.sub, BOLD)
+        val sub = ctx.label("", 13f, T.dim)
         val bar = VBar(ctx)
         val root = android.widget.FrameLayout(ctx).apply {
             background = rounded(T.tile, ctx.dp(20).toFloat())
             val inner = ctx.vbox {
-                setPadding(dp(14), dp(12), dp(26), dp(12))
-                add(ctx.label("$icon  $name", 13f, T.label, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                setPadding(dp(16), dp(14), dp(28), dp(14))
+                add(ctx.label("$icon  $name", 16f, T.label, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
                 add(ctx.hbox(Gravity.BOTTOM) { addView(value); addView(unit.apply { setPadding(dp(4), 0, 0, dp(4)) }) }, top = 8)
                 add(sub.apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, top = 1)
             }
@@ -211,8 +211,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val tAge = Tile("age", "🟢", "Vârsta corpului") { ageDetail(it) }
 
     // ---- încărcarea cardio ----
-    private val loadValue = ctx.label("–", 30f, C.text, BLACK)
-    private val loadWord = ctx.label("", 12f, C.sub, BOLD)
+    private val loadValue = ctx.label("–", 36f, C.text, BLACK)
+    private val loadWord = ctx.label("", 14f, C.sub, BOLD)
     private val loadChart = LineChartView(ctx).apply { color = 0xFF8E7CFF.toInt(); minY = 1f; maxY = 13f }
     private val hostLoad = ctx.vbox()
 
@@ -310,15 +310,15 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         return f.format(java.util.Date(st)) + " – " + f2.format(java.util.Date(en))
     }
 
-    private fun section(title: String) = col.add(ctx.label(title, 18f, C.text, BLACK), top = 26)
+    private fun section(title: String) = col.add(ctx.label(title, 22f, C.text, BLACK), top = 30)
 
     init {
         col.setPadding(ctx.dp(18), ctx.dp(10), ctx.dp(18), ctx.dp(100))
         // antet: data în stânga, conexiune + baterie + rotiță într-o pastilă în dreapta
         col.add(ctx.hbox(Gravity.CENTER_VERTICAL) {
             add(ctx.vbox {
-                addView(ctx.label("Azi", 13f, C.sub))
-                addView(ctx.label(dateLong(System.currentTimeMillis()).replaceFirstChar { it.uppercase() }, 19f, C.text, BLACK))
+                addView(ctx.label("Azi", 15f, C.sub))
+                addView(ctx.label(dateLong(System.currentTimeMillis()).replaceFirstChar { it.uppercase() }, 22f, C.text, BLACK))
             }, 0, weight = 1f)
             add(ctx.hbox(Gravity.CENTER_VERTICAL) {
                 background = rounded(T.tile, dp(26).toFloat(), dp(1), 0x14FFFFFF)
@@ -344,8 +344,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(ctx.hbox {
             for ((ring, name, key) in listOf(Triple(ringEffort, "Efort", "effort"), Triple(ringRecovery, "Recuperare", "recovery"), Triple(ringSleep, "Somn", "sleepRing"))) {
                 add(ctx.vbox(Gravity.CENTER_HORIZONTAL) {
-                    add(ring, dp(116), dp(116))
-                    add(ctx.label(name, 13f, T.label, BOLD).apply { gravity = Gravity.CENTER }, top = 8)
+                    setPadding(dp(2), 0, dp(2), 0)
+                    add(ring, -1, 0); ring.layoutParams = LinearLayout.LayoutParams(-1, 0).also { ring.square = true }
+                    add(ctx.label(name, 17f, T.label, BOLD).apply { gravity = Gravity.CENTER }, top = 6)
                     setOnClickListener { toggle(key) }
                 }, 0, weight = 1f)
             }
@@ -359,20 +360,20 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             background = rounded(T.tile, dp(20).toFloat())
             setPadding(dp(16), dp(14), dp(14), dp(14))
             add(ctx.vbox {
-                add(ctx.hbox { add(stressDot, dp(9), dp(9)); add(ctx.label("Stresul de azi", 15f, C.text, BLACK).apply { setPadding(dp(8), 0, 0, 0) }) })
+                add(ctx.hbox { add(stressDot, dp(9), dp(9)); add(ctx.label("Stresul de azi", 18f, C.text, BLACK).apply { setPadding(dp(8), 0, 0, 0) }) })
                 add(stressUpdated, top = 3)
                 add(ctx.hbox {
-                    for ((v, n) in listOf(sMax to "Maxim", sMin to "Minim", sAvg to "Medie")) add(ctx.vbox { addView(v); addView(ctx.label(n, 11f, T.dim, BOLD)) }, 0, weight = 1f)
+                    for ((v, n) in listOf(sMax to "Maxim", sMin to "Minim", sAvg to "Medie")) add(ctx.vbox { addView(v); addView(ctx.label(n, 14f, T.dim, BOLD)) }, 0, weight = 1f)
                 }, top = 14)
             }, 0, weight = 1f)
-            add(stressDial, dp(84), dp(84))
+            add(stressDial, dp(100), dp(100))
             setOnClickListener { toggle("stress") }
         }, top = 4)
         col.add(ctx.hbox {
             background = rounded(T.tile, dp(20).toFloat())
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            add(ctx.label("⚡", 17f, T.orange))
-            add(energyBar, 0, dp(22), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).setMargins(dp(10), 0, dp(10), 0) }
+            add(ctx.label("⚡", 21f, T.orange))
+            add(energyBar, 0, dp(28), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).setMargins(dp(10), 0, dp(10), 0) }
             add(energyPct)
             setOnClickListener { toggle("stress") }
         }, top = 10)
@@ -382,8 +383,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         section("Monitorul sănătății")
         listOf(tRhr to tHrv, tResp to tTemp, tActive to tAge).forEachIndexed { i, (a, b) ->
             col.add(ctx.hbox {
-                add(a.root, 0, dp(112), weight = 1f)
-                add(b.root, 0, dp(112), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
+                add(a.root, 0, dp(132), weight = 1f)
+                add(b.root, 0, dp(132), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
             }, top = if (i == 0) 4 else 12)
             col.add(hostGrid[i])
         }
@@ -393,7 +394,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(ctx.vbox {
             background = rounded(T.tile, dp(20).toFloat())
             setPadding(dp(14), dp(14), dp(14), dp(12))
-            add(ctx.hbox { add(ctx.label("⚡  Încărcare cardio · 7 zile", 14f, C.text, BLACK), 0, weight = 1f); add(ctx.label("›", 20f, C.sub, BOLD)) })
+            add(ctx.hbox { add(ctx.label("⚡  Încărcare cardio · 7 zile", 17f, C.text, BLACK), 0, weight = 1f); add(ctx.label("›", 20f, C.sub, BOLD)) })
             add(ctx.hbox(Gravity.BOTTOM) {
                 add(ctx.vbox { addView(loadValue); addView(loadWord) }, dp(120))
                 add(loadChart, 0, dp(80), weight = 1f)
@@ -402,17 +403,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }, top = 4)
         col.add(hostLoad)
 
-        // somnul de azi-noapte
-        section("Somn azi-noapte")
-        col.add(ctx.vbox {
-            background = rounded(T.tile, dp(20).toFloat())
-            setPadding(dp(14), dp(14), dp(14), dp(12))
-            add(ctx.hbox { add(sleepTitle, 0, weight = 1f); add(ctx.label("›", 20f, C.sub, BOLD)) })
-            add(sleepStrip, h = dp(26), top = 6)
-            add(sleepLegend, top = 2)
-            setOnClickListener { toggle("sleep") }
-        }, top = 4)
-        col.add(hostSleep)
 
         col.add(ctx.label("Valorile sunt estimate din pulsul, HRV-ul și mișcarea înregistrate de brățară. Nu sunt diagnostic medical.", 11f, C.sub).apply { gravity = Gravity.CENTER }, top = 20)
 
