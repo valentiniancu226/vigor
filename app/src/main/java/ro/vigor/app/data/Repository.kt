@@ -313,16 +313,41 @@ class Repository(context: Context) {
      * (cea mai recentă perioadă de cel puțin 3 ore cu puls jos) și salvează noaptea până acum.
      * Întoarce ora adormirii sau null dacă n-am găsit somn în ultimele 16 ore.
      */
-    fun endSleepNow(): Long? {
-        val st = endSleepNowInner() ?: return null
-        learnWake(st, System.currentTimeMillis())
+    fun endSleepNow(): Long? = endSleepAt(System.currentTimeMillis())
+
+    /** Închide somnul la ora aleasă (ora la care te-ai trezit) și învață din pulsul de la acel moment. */
+    fun endSleepAt(end: Long): Long? {
+        val st = endSleepNowInner(end) ?: return null
+        prefs.lastWakePicked = end
+        learnWake(st, end)
         return st
     }
 
-    /** Învață din apăsare: pulsul din ultimele 10 minute față de repausul nopții, plus ora trezirii. */
+    /**
+     * Ora probabilă a trezirii, pentru poziția inițială a mânerului: primul minut după care pulsul stă
+     * peste repausul nopții + pragul tău (învățat) aproape tot timpul până acum.
+     */
+    fun suggestWake(from: Long, to: Long): Long {
+        val hr = db.hrBetween(from, to)
+        if (hr.size < 60) return to
+        val per = hr.groupBy { it.ts / 60_000L }.mapValues { (_, v) -> v.map { it.bpm }.average() }
+        val sorted = per.values.sorted()
+        val rest = sorted[sorted.size / 10]
+        val thr = rest + (prefs.wakeRise.takeIf { it > 0 }?.times(0.6)?.toDouble() ?: 8.0)
+        val keys = per.keys.sorted()
+        var best = to; var hot = 0; var total = 0
+        for (k in keys.reversed()) {
+            total++; if (per[k]!! > thr) hot++
+            if (total >= 10 && hot.toDouble() / total < 0.7) break
+            if (per[k]!! > thr) best = k * 60_000L
+        }
+        return best
+    }
+
+    /** Învață din alegere: pulsul din primele 10 minute după trezire față de repausul nopții, plus ora trezirii. */
     private fun learnWake(sleepStart: Long, now: Long) {
         val night = db.hrBetween(sleepStart, now - 15 * 60_000L).map { it.bpm }.sorted()
-        val last = db.hrBetween(now - 10 * 60_000L, now).map { it.bpm }
+        val last = db.hrBetween(now, now + 10 * 60_000L).map { it.bpm }.ifEmpty { db.hrBetween(now - 10 * 60_000L, now).map { it.bpm } }
         if (night.size < 100 || last.size < 20) return
         val rest = night[night.size / 10].toFloat()
         val rise = (last.average().toFloat() - rest).coerceIn(2f, 40f)
@@ -334,8 +359,7 @@ class Repository(context: Context) {
         prefs.wakeSamples = n + 1
     }
 
-    private fun endSleepNowInner(): Long? {
-        val now = System.currentTimeMillis()
+    private fun endSleepNowInner(now: Long): Long? {
         db.openSession(SessionType.SLEEP)?.let { db.endSession(it.id, now); invalidate(); return it.start }
         val recent = db.sessionsOverlapping(SessionType.SLEEP, now - 16 * 3600_000L, now).maxByOrNull { it.end ?: now }
         if (recent != null && now - (recent.end ?: now) < 3 * 3600_000L) { db.endSession(recent.id, now); invalidate(); return recent.start }

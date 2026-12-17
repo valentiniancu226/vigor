@@ -177,3 +177,69 @@ fun brighten(c: Int, f: Float = 0.35f): Int {
     fun m(v: Int) = (v + (255 - v) * f).toInt()
     return (c.toLong() and 0xFF000000).toInt() or (m(r) shl 16) or (m(g) shl 8) or m(b)
 }
+
+/**
+ * Graficul nopții cu un mâner: tragi cu degetul pe orar ca să alegi ora la care te-ai trezit.
+ * Partea de după mâner (treaz) e colorată, ca să vezi unde pulsul a început să urce.
+ */
+class WakePickerView(ctx: Context) : View(ctx) {
+    var from = 0L; var to = 0L
+    /** pulsul mediu pe fiecare minut, de la [from] */
+    var perMin: List<Float?> = emptyList(); set(v) { field = v; invalidate() }
+    var selected = 0L; set(v) { field = v.coerceIn(from, to); invalidate(); onChange?.invoke(field) }
+    var onChange: ((Long) -> Unit)? = null
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = android.graphics.Path()
+
+    private fun xOf(ts: Long) = dp(8) + (width - dp(16)) * ((ts - from).toFloat() / (to - from).coerceAtLeast(1))
+    private fun tsOf(x: Float) = from + ((x - dp(8)) / (width - dp(16)).coerceAtLeast(1) * (to - from)).toLong()
+
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> parent?.requestDisallowInterceptTouchEvent(true)
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        // mânerul se mișcă din minut în minut
+        selected = tsOf(e.x) / 60_000L * 60_000L
+        return true
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (to <= from) return
+        val top = dp(22).toFloat(); val bottom = height - dp(20).toFloat()
+        val vals = perMin.filterNotNull()
+        if (vals.isEmpty()) return
+        val lo = vals.min() - 3; val hi = vals.max() + 3
+        fun y(v: Float) = bottom - (bottom - top) * ((v - lo) / (hi - lo).coerceAtLeast(1f))
+        // zona „treaz” după mâner
+        val sx = xOf(selected)
+        p.style = Paint.Style.FILL; p.color = C.alpha(C.yellow, 0.12f)
+        c.drawRect(sx, top, width - dp(8).toFloat(), bottom, p)
+        // linia pulsului
+        path.reset(); var started = false
+        perMin.forEachIndexed { i, v ->
+            if (v == null) { started = false; return@forEachIndexed }
+            val x = xOf(from + i * 60_000L); val yy = y(v)
+            if (!started) { path.moveTo(x, yy); started = true } else path.lineTo(x, yy)
+        }
+        p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.color = C.heart
+        c.drawPath(path, p)
+        // ore pe axă
+        p.style = Paint.Style.FILL; p.color = C.sub; p.typeface = BOLD; p.textSize = dp(11).toFloat(); p.textAlign = Paint.Align.CENTER
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = from; set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); add(java.util.Calendar.HOUR_OF_DAY, 1) }
+        val step = if (to - from > 8 * 3600_000L) 2 else 1
+        while (cal.timeInMillis < to) {
+            val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            if (h % step == 0) c.drawText("%02d".format(h), xOf(cal.timeInMillis), height - dp(4).toFloat(), p)
+            cal.add(java.util.Calendar.HOUR_OF_DAY, 1)
+        }
+        // mânerul
+        p.color = C.text; c.drawRect(sx - dp(1), top - dp(4), sx + dp(1), bottom, p)
+        p.color = C.sleep; c.drawCircle(sx, top - dp(6), dp(9).toFloat(), p)
+        p.color = C.text; p.textSize = dp(12).toFloat()
+        val cal2 = java.util.Calendar.getInstance().apply { timeInMillis = selected }
+        val label = "%02d:%02d".format(cal2.get(java.util.Calendar.HOUR_OF_DAY), cal2.get(java.util.Calendar.MINUTE))
+        p.textAlign = if (sx > width * 0.8f) Paint.Align.RIGHT else if (sx < width * 0.2f) Paint.Align.LEFT else Paint.Align.CENTER
+        c.drawText(label, sx + if (p.textAlign == Paint.Align.LEFT) dp(12) else if (p.textAlign == Paint.Align.RIGHT) -dp(12) else 0, top - dp(2) + dp(14), p)
+    }
+}
