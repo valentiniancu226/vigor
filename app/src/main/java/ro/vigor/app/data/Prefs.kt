@@ -10,6 +10,18 @@ class Prefs(context: Context) {
         get() = sp.getString("userName", "Valentin") ?: ""
         set(v) = sp.edit().putString("userName", v).apply()
 
+    /** Învățat din butonul „M-am trezit”: cu cât îți crește pulsul la trezire față de repausul nopții (bpm), -1 = încă nimic */
+    var wakeRise: Float
+        get() = sp.getFloat("wakeRise", -1f)
+        set(v) = sp.edit().putFloat("wakeRise", v).apply()
+    var wakeSamples: Int
+        get() = sp.getInt("wakeSamples", 0)
+        set(v) = sp.edit().putInt("wakeSamples", v).apply()
+    /** ora obișnuită de trezire, în minute de la miezul nopții (medie învățată), -1 = necunoscut */
+    var wakeMinute: Int
+        get() = sp.getInt("wakeMinute", -1)
+        set(v) = sp.edit().putInt("wakeMinute", v).apply()
+
     var age: Int
         get() = sp.getInt("age", 30)
         set(v) = sp.edit().putInt("age", v).apply()

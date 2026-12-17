@@ -35,6 +35,7 @@ class VigorApp : Application() {
             prev?.uncaughtException(th, e)
         }
         instance = this
+        ro.vigor.app.ui.Fonts.init(this)
         repo = Repository(this)
         hr = HeartRateManager(this, repo)
         var first = true

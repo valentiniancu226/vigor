@@ -164,6 +164,17 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val status = ctx.label("", 12f, C.sub)
     private val updateBanner = ctx.vbox()
 
+    // ---- butonul „M-am trezit” (dimineața, cât timp somnul nopții nu e încă închis) ----
+    private val wakeBtn = ctx.button("🌙  M-am trezit · închide somnul", C.sleep) { wakeNow() }
+    private fun wakeNow() {
+        app.bg({ app.repo.endSleepNow() }) { st ->
+            val pr = app.repo.prefs
+            val learned = if (pr.wakeSamples > 0 && pr.wakeRise > 0) "\nÎnvăț tiparul tău (${pr.wakeSamples}× apăsat): la trezire pulsul îți crește cu ~%.0f bpm".format(pr.wakeRise) else ""
+            android.widget.Toast.makeText(ctx, (if (st != null) "Somn salvat: ${clock(st)} – ${clock(System.currentTimeMillis())}" else "Nu am găsit somn în pulsul din ultimele 16 ore") + learned, android.widget.Toast.LENGTH_LONG).show()
+            app.bump()
+        }
+    }
+
     // ---- cele trei inele ----
     private val ringEffort = ScoreRing(ctx).apply { c1 = T.orange; c2 = T.orange2 }
     private val ringRecovery = ScoreRing(ctx).apply { c1 = C.green; c2 = T.teal }
@@ -207,8 +218,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val tHrv = Tile("hrv", "💚", "HRV") { hrvDetail(it) }
     private val tResp = Tile("resp", "🌬️", "Respirație") { respDetail(it) }
     private val tTemp = Tile("temp", "🌡", "Temp. piele") { tempDetail(it) }
-    private val tActive = Tile("active", "🏃", "Minute active") { activeDetail(it) }
-    private val tAge = Tile("age", "🟢", "Vârsta corpului") { ageDetail(it) }
+    private val tActive = Tile("active", "🏃", "Activ") { activeDetail(it) }
+    private val tAge = Tile("age", "🟢", "Vârsta") { ageDetail(it) }
 
     // ---- încărcarea cardio ----
     private val loadValue = ctx.label("–", 36f, C.text, BLACK)
@@ -339,6 +350,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(status, top = 6)
         col.add(updateBanner)
         col.add(greeting, top = 18)
+        col.add(wakeBtn, top = 12)
 
         // inelele
         col.add(ctx.hbox {
@@ -500,6 +512,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val hello = when (hour) { in 5..11 -> "Bună dimineața"; in 12..17 -> "Bună ziua"; else -> "Bună seara" }
         greeting.text = app.repo.prefs.userName.trim().let { if (it.isEmpty()) "$hello!" else "$hello, $it!" }
+
+        // „M-am trezit”: dimineața (4–13), când somnul nopții lipsește sau s-a încheiat în ultima oră (poate prea devreme)
+        val hourNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val sEnd = d.sleep?.session?.end
+        wakeBtn.visibility = if (hourNow in 4..12 && (d.sleep == null || sEnd == null || System.currentTimeMillis() - sEnd < 3600_000L)) View.VISIBLE else View.GONE
 
         // inele
         val eff = effort13(d.strain)
@@ -680,6 +697,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             bars.labels = sparseLabels(hb.map { it.dayStart })
             bars.scrub.tip = { i -> hb.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.sleep?.let { "${hm(it.asleepMin)} dormit · ${it.performance}%" } ?: "fără somn") } }
         }
+        box.add(ctx.button("🌙  M-am trezit acum (închide somnul)", C.sleep, filled = false) { wakeNow() }, top = 10)
         if (s != null && s.session.id > 0) box.add(ctx.button("Șterge somnul ăsta (greșit)", C.red, filled = false) {
             app.bg({ app.repo.db.deleteSession(s.session.id); app.repo.invalidate(); true }) { app.bump() }
         }, top = 10)

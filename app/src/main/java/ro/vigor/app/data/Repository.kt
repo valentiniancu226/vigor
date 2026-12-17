@@ -296,11 +296,74 @@ class Repository(context: Context) {
         val now = System.currentTimeMillis()
         val from = now - 20 * 3600_000L
         if (db.openSession(SessionType.SLEEP) != null) return false
-        val found = Metrics.detectSleep(db.hrBetween(from, now), from, now) ?: return false
+        // după ce ai apăsat de câteva ori „M-am trezit”, folosesc tiparul tău: pragul de veghe = 60% din creșterea ta
+        // obișnuită de puls la trezire, iar trezirea se confirmă după 10 minute în loc de 20
+        val rise = prefs.wakeRise.takeIf { it > 0 && prefs.wakeSamples >= 2 }?.toDouble()
+        val found = Metrics.detectSleep(db.hrBetween(from, now), from, now,
+            margin = rise?.let { (it * 0.6).coerceIn(5.0, 15.0) }, confirm = if (rise != null) 2 else 4) ?: return false
         if (db.sessionsOverlapping(SessionType.SLEEP, found.first - 3600_000L, found.second + 3600_000L).isNotEmpty()) return false
         db.addSession(SessionType.SLEEP, found.first, found.second)
         invalidate()
         return true
+    }
+
+    /**
+     * Butonul „M-am trezit”: închide somnul acum. Dacă detectarea automată a găsit deja noaptea dar a închis-o
+     * mai devreme (sau încă n-a închis-o), o prelungește până acum; altfel caută din puls când ai adormit
+     * (cea mai recentă perioadă de cel puțin 3 ore cu puls jos) și salvează noaptea până acum.
+     * Întoarce ora adormirii sau null dacă n-am găsit somn în ultimele 16 ore.
+     */
+    fun endSleepNow(): Long? {
+        val st = endSleepNowInner() ?: return null
+        learnWake(st, System.currentTimeMillis())
+        return st
+    }
+
+    /** Învață din apăsare: pulsul din ultimele 10 minute față de repausul nopții, plus ora trezirii. */
+    private fun learnWake(sleepStart: Long, now: Long) {
+        val night = db.hrBetween(sleepStart, now - 15 * 60_000L).map { it.bpm }.sorted()
+        val last = db.hrBetween(now - 10 * 60_000L, now).map { it.bpm }
+        if (night.size < 100 || last.size < 20) return
+        val rest = night[night.size / 10].toFloat()
+        val rise = (last.average().toFloat() - rest).coerceIn(2f, 40f)
+        val n = prefs.wakeSamples
+        prefs.wakeRise = if (prefs.wakeRise < 0) rise else (prefs.wakeRise * minOf(n, 9) + rise) / (minOf(n, 9) + 1)
+        val c = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val m = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
+        prefs.wakeMinute = if (prefs.wakeMinute < 0) m else (prefs.wakeMinute * minOf(n, 9) + m) / (minOf(n, 9) + 1)
+        prefs.wakeSamples = n + 1
+    }
+
+    private fun endSleepNowInner(): Long? {
+        val now = System.currentTimeMillis()
+        db.openSession(SessionType.SLEEP)?.let { db.endSession(it.id, now); invalidate(); return it.start }
+        val recent = db.sessionsOverlapping(SessionType.SLEEP, now - 16 * 3600_000L, now).maxByOrNull { it.end ?: now }
+        if (recent != null && now - (recent.end ?: now) < 3 * 3600_000L) { db.endSession(recent.id, now); invalidate(); return recent.start }
+        val from = now - 16 * 3600_000L
+        val hr = db.hrBetween(from, now)
+        if (hr.size < 100) return null
+        val ep = 5 * 60_000L
+        val n = ((now - from) / ep).toInt()
+        val sum = DoubleArray(n); val cnt = IntArray(n)
+        for (x in hr) { val i = ((x.ts - from) / ep).toInt().coerceIn(0, n - 1); sum[i] += x.bpm.toDouble(); cnt[i]++ }
+        val means = (0 until n).map { if (cnt[it] >= 5) sum[it] / cnt[it] else Double.NaN }
+        val valid = means.filter { !it.isNaN() }.sorted()
+        if (valid.isEmpty()) return null
+        val thr = valid[valid.size / 5] + 8
+        // de la acum înapoi: sar peste ultimele minute de veghe, apoi merg cât timp pulsul e jos (tolerez 20 min treaz/fără semnal)
+        var i = n - 1
+        while (i >= 0 && (means[i].isNaN() || means[i] > thr) && n - 1 - i < 18) i--
+        val endIdx = i
+        var gap = 0; var start = i
+        while (i >= 0) {
+            if (!means[i].isNaN() && means[i] <= thr) { start = i; gap = 0 } else if (++gap > 4) break
+            i--
+        }
+        if (endIdx < 0 || (endIdx - start + 1) * 5 < 180) return null
+        val st = from + start * ep
+        db.addSession(SessionType.SLEEP, st, now)
+        invalidate()
+        return st
     }
 
     fun clearAll() { db.clearAll(); importedCache = null; invalidate(); strainCache.clear() }

@@ -59,16 +59,35 @@ fun stageName(s: Stage) = when (s) {
 fun Context.dp(v: Number): Int = (v.toFloat() * resources.displayMetrics.density).toInt()
 fun View.dp(v: Number): Int = context.dp(v)
 
-val BOLD: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
-val BLACK: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+/**
+ * Fontul aplicației: Nunito (rotunjit, ca aspectul din Bevel; licență OFL, inclus în assets/fonts).
+ * Se încarcă în VigorApp.onCreate; până atunci (sau dacă lipsește) rămâne fontul sistemului.
+ */
+object Fonts {
+    var regular: Typeface = Typeface.DEFAULT
+    var bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    var black: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+    /** Toate textele sunt cu atât mai mari decât mărimea scrisă în cod (utilizatorul le vrea mari). */
+    const val SCALE = 1.12f
+
+    fun init(ctx: Context) {
+        try {
+            fun w(weight: Int) = Typeface.createFromAsset(ctx.assets, "fonts/Nunito-$weight.ttf")
+            regular = w(600); bold = w(800); black = w(900)
+        } catch (_: Throwable) {}
+    }
+}
+
+val BOLD: Typeface get() = Fonts.bold
+val BLACK: Typeface get() = Fonts.black
 val CONDENSED: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
 
 fun Context.label(s: String, size: Float = 14f, color: Int = C.text, face: Typeface? = null, caps: Boolean = false) =
     TextView(this).apply {
         text = if (caps) s.uppercase() else s
-        textSize = size
+        textSize = size * Fonts.SCALE
         setTextColor(color)
-        if (face != null) typeface = face
+        typeface = face ?: Fonts.regular
         if (caps) letterSpacing = 0.1f
         setLineSpacing(0f, 1.15f)
     }

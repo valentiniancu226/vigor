@@ -12,8 +12,8 @@ SRC=app/src/main
 echo "> resurse"
 aapt2 compile --dir $SRC/res -o $OUT/res/
 aapt2 link -I "$RES_JAR" --manifest $SRC/AndroidManifest.xml \
-  --min-sdk-version 26 --target-sdk-version 28 --version-code 32 --version-name 3.5 \
-  --auto-add-overlay -o $OUT/base.apk $OUT/res/*.flat
+  --min-sdk-version 26 --target-sdk-version 28 --version-code 33 --version-name 3.6 \
+  -A $SRC/assets --auto-add-overlay -o $OUT/base.apk $OUT/res/*.flat
 
 echo "> kotlin"
 "$KOTLINC/bin/kotlinc" $(find $SRC/java -name '*.kt') -classpath "$ANDROID_JAR" \

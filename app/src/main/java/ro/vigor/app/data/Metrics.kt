@@ -323,7 +323,8 @@ object Metrics {
      * stă aproape de minimul zilei și e stabil, permițând scurte treziri sau pierderi de semnal.
      * Returnează (început, sfârșit) doar dacă după perioadă urmează deja câteva minute de veghe.
      */
-    fun detectSleep(hr: List<HrSample>, from: Long, to: Long): Pair<Long, Long>? {
+    /** [margin]: cât peste pulsul de repaus înseamnă „treaz” (învățat din butonul „M-am trezit”); [confirm]: câte intervale de 5 min de veghe confirmă trezirea. */
+    fun detectSleep(hr: List<HrSample>, from: Long, to: Long, margin: Double? = null, confirm: Int = 4): Pair<Long, Long>? {
         val epochMs = 5 * 60_000L
         val n = ((to - from) / epochMs).toInt()
         if (n < 40) return null
@@ -336,7 +337,7 @@ object Metrics {
         val valid = mean.filter { !it.isNaN() }
         if (valid.size < 36) return null
         val rest = valid.sorted()[(valid.size * 0.1).toInt()]
-        val limit = rest + maxOf(7.0, rest * 0.15)
+        val limit = rest + (margin ?: maxOf(7.0, rest * 0.15))
         // 1 = somn, 0 = veghe, -1 = fără date
         val state = IntArray(n) { i ->
             if (mean[i].isNaN()) -1
@@ -368,7 +369,7 @@ object Metrics {
         if ((b - a + 1) * 5 < 180) return null
         // trezire confirmată: cel puțin 4 intervale de veghe cu date după final
         val awakeAfter = (b + 1 until n).count { state[it] == 0 }
-        if (awakeAfter < 4) return null
+        if (awakeAfter < confirm) return null
         return (from + a * epochMs) to (from + (b + 1) * epochMs)
     }
 
