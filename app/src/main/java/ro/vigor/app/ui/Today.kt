@@ -696,28 +696,45 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             bars.labels = sparseLabels(hb.map { it.dayStart })
             bars.scrub.tip = { i -> hb.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.sleep?.let { "${hm(it.asleepMin)} dormit · ${it.performance}%" } ?: "fără somn") } }
         }
-        // „Când te-ai trezit?”: tragi cu degetul pe graficul nopții și salvezi ora; Vigor învață din alegerea ta
+        // „Când ai adormit / te-ai trezit?”: tragi mânerele pe graficul nopții și salvezi; Vigor învață din alegerea ta
         val now = System.currentTimeMillis()
-        val pFrom = s?.session?.start?.minus(30 * 60_000L) ?: (now - 10 * 3600_000L)
+        val sess = s?.session?.takeIf { it.id > 0 }
+        val pFrom = s?.session?.start?.minus(3 * 3600_000L) ?: (now - 10 * 3600_000L)
         val pTo = maxOf(now, s?.session?.end ?: now)
-        box.add(ctx.label("Când te-ai trezit? Trage cu degetul pe grafic.", 14f, C.text, BOLD), top = 14)
-        val picker = WakePickerView(ctx).apply { from = pFrom; to = pTo; selected = s?.session?.end ?: now }
+        box.add(ctx.label(if (sess != null) "Când ai adormit și când te-ai trezit? Trage mânerele pe grafic." else "Când te-ai trezit? Trage cu degetul pe grafic.", 14f, C.text, BOLD), top = 14)
+        val picker = WakePickerView(ctx).apply { from = pFrom; to = pTo; selected = s?.session?.end ?: now
+            if (sess != null) { twoHandles = true; onset = sess.start } }
         val saveBtn = ctx.label("", 14f, C.sleep, BOLD).apply {
             gravity = Gravity.CENTER; background = rounded(C.alpha(C.sleep, 0.18f), dp(18).toFloat())
             setPadding(dp(16), dp(9), dp(16), dp(9))
         }
-        picker.onChange = { ts -> saveBtn.text = "🌙  M-am trezit la ${clock(ts)}" }
-        saveBtn.setOnClickListener { wakeAt(picker.selected) }
+        picker.onChange = { ts -> saveBtn.text = if (sess != null) "🌙  Salvează ${clock(picker.onset)} – ${clock(ts)}" else "🌙  M-am trezit la ${clock(ts)}" }
+        saveBtn.setOnClickListener {
+            if (sess == null) wakeAt(picker.selected)
+            else { val a = picker.onset; val e = picker.selected
+                app.bg({ app.repo.setSleepTimes(sess.id, a, e) }) {
+                    android.widget.Toast.makeText(ctx, "Somn salvat: ${clock(a)} – ${clock(e)}", android.widget.Toast.LENGTH_LONG).show()
+                    app.bump()
+                } }
+        }
         box.add(picker, h = ctx.dp(150), top = 6)
         box.add(ctx.hbox(Gravity.CENTER_HORIZONTAL) { addView(saveBtn) }, top = 8)
+        val onsetNote = ctx.label("", 12f, C.sub).apply { visibility = View.GONE }
+        box.add(onsetNote, top = 6)
         picker.onChange?.invoke(picker.selected)
         app.bg({
             val hr = app.repo.db.hrBetween(pFrom, pTo)
             val per = arrayOfNulls<Float>(((pTo - pFrom) / 60_000L).toInt() + 1)
             hr.groupBy { ((it.ts - pFrom) / 60_000L).toInt() }.forEach { (i, v) -> if (i in per.indices) per[i] = v.map { it.bpm }.average().toFloat() }
             val end = s?.session?.end
-            per.toList() to (if (end != null && (end == app.repo.prefs.lastWakePicked || end < now - 3 * 3600_000L)) end else app.repo.suggestWake(pFrom, pTo))
-        }) { (per, sug) -> picker.perMin = per; picker.selected = sug }
+            val wake = if (end != null && (end == app.repo.prefs.lastWakePicked || end < now - 3 * 3600_000L)) end else app.repo.suggestWake(pFrom, pTo)
+            // ora adormirii: dacă n-ai ales-o tu, propun una mai exactă din puls (vezi Metrics.refineOnset)
+            val on = sess?.let { if (it.start == app.repo.prefs.lastOnsetPicked) it.start else app.repo.suggestOnset(it.start) }
+            Triple(per.toList(), wake, on)
+        }) { (per, sug, on) -> picker.perMin = per; picker.selected = sug
+            if (on != null && sess != null) { picker.onset = on
+                if (on < sess.start - 10 * 60_000L) { onsetNote.visibility = View.VISIBLE
+                    onsetNote.text = "Din puls pare că ai adormit pe la ${clock(on)}, mai devreme decât am salvat (${clock(sess.start)}). Dacă e corect, apasă Salvează." } } }
         if (s != null && s.session.id > 0) box.add(ctx.button("Șterge somnul ăsta (greșit)", C.red, filled = false) {
             app.bg({ app.repo.db.deleteSession(s.session.id); app.repo.invalidate(); true }) { app.bump() }
         }, top = 10)

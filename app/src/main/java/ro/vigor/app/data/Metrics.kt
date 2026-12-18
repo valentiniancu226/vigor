@@ -378,6 +378,30 @@ object Metrics {
     }
 
     /**
+     * Ora adormirii mai exactă. Detectarea nopții cere ca pulsul să fie deja aproape de minimul nopții, așa că
+     * prinde adormirea târziu: în prima jumătate de oră de somn pulsul încă scade. Aici merg înapoi de la [start]
+     * pe intervale de 5 minute cât timp pulsul e liniștit (abatere mică) și nu mai mare decât pulsul din prima
+     * oră de somn + o marjă. Mă opresc la primul interval agitat sau fără date (cel mult 2,5 ore înapoi).
+     */
+    fun refineOnset(hr: List<HrSample>, start: Long): Long {
+        val ep = 5 * 60_000L
+        val first = hr.filter { it.ts >= start && it.ts < start + 3600_000L }.map { it.bpm }.sorted()
+        if (first.size < 60) return start
+        val med = first[first.size / 2].toDouble()
+        val thr = med + maxOf(6.0, med * 0.12)
+        var onset = start; var bad = 0
+        for (k in 1..30) {
+            val a = start - k * ep
+            val w = hr.filter { it.ts >= a && it.ts < a + ep }.map { it.bpm.toDouble() }
+            if (w.size < 10) break
+            val m = w.average(); val sd = sqrt(w.sumOf { (it - m) * (it - m) } / w.size)
+            if (m <= thr && sd <= 8.0) { onset = a; bad = 0 }
+            else if (++bad > 1) break     // un singur interval mai agitat e tolerat (te întorci în pat)
+        }
+        return onset
+    }
+
+    /**
      * Frecvența respiratorie (respirații/min) din aritmia sinusală respiratorie: pulsul crește la inspir și scade la expir.
      * Seria RR se reeșantionează la 4 Hz în ferestre de 5 minute; vârful spectrului între 6 și 30 respirații/min dă frecvența.
      */

@@ -307,7 +307,9 @@ class Repository(context: Context) {
         val found = Metrics.detectSleep(db.hrBetween(from, now), from, now,
             margin = rise?.let { (it * 0.6).coerceIn(5.0, 15.0) }, confirm = if (rise != null) 2 else 4) ?: return false
         if (db.sessionsOverlapping(SessionType.SLEEP, found.first - 3600_000L, found.second + 3600_000L).isNotEmpty()) return false
-        db.addSession(SessionType.SLEEP, found.first, found.second)
+        val onset = Metrics.refineOnset(db.hrBetween(found.first - 3 * 3600_000L, found.first + 3600_000L), found.first)
+        if (db.sessionsOverlapping(SessionType.SLEEP, onset, found.first).isNotEmpty()) return false
+        db.addSession(SessionType.SLEEP, onset, found.second)
         invalidate()
         return true
     }
@@ -326,6 +328,18 @@ class Repository(context: Context) {
         prefs.lastWakePicked = end
         learnWake(st, end)
         return st
+    }
+
+    /** Ora probabilă a adormirii pentru o noapte deja salvată (poziția inițială a mânerului din stânga). */
+    fun suggestOnset(start: Long): Long = Metrics.refineOnset(db.hrBetween(start - 3 * 3600_000L, start + 3600_000L), start)
+
+    /** Salvează ora adormirii și a trezirii alese pe grafic. Ora trezirii se învață ca la „M-am trezit”. */
+    fun setSleepTimes(id: Long, start: Long, end: Long) {
+        db.setSession(id, start, end)
+        prefs.lastWakePicked = end
+        prefs.lastOnsetPicked = start
+        invalidate()
+        learnWake(start, end)
     }
 
     /**

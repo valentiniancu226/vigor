@@ -23,6 +23,9 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("wakeMinute", v).apply()
 
     /** ultima oră de trezire aleasă de mână (ca graficul să n-o înlocuiască cu sugestia) */
+    var lastOnsetPicked: Long
+        get() = sp.getLong("lastOnsetPicked", 0L)
+        set(v) = sp.edit().putLong("lastOnsetPicked", v).apply()
     var lastWakePicked: Long
         get() = sp.getLong("lastWakePicked", 0L)
         set(v) = sp.edit().putLong("lastWakePicked", v).apply()
