@@ -581,9 +581,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val la = t.loadAcute; val lc = t.loadChronic
         loadValue.text = la?.let { "%.1f".format(effort13(it)) } ?: "–"
         loadWord.text = if (la != null && lc != null && lc >= 0.5) { val r = la / lc
-            when { r < 0.8 -> "în scădere"; r <= 1.3 -> "echilibrată"; r <= 1.5 -> "în creștere"; else -> "prea mult" } } else "se strâng date"
+            when { r < 0.8 -> "în scădere"; r <= 1.3 -> "echilibrată"; r <= 1.5 -> "în creștere"; else -> "prea mult" } } else "se strâng date (${t.loadDays} / ${Insights.LOAD_MIN_MONTH} zile)"
         loadWord.setTextColor(if (loadWord.text == "prea mult") C.red else if (loadWord.text == "echilibrată") C.green else C.sub)
-        loadChart.values = t.loadSeries.map { effort13(it.second).toFloat() }
+        loadChart.values = t.loadSeries.map { p -> p.second?.let { effort13(it).toFloat() } }
 
         // somn
         sleepTitle.text = s?.let { "🌙  ${hm(it.asleepMin)} · ${it.performance}% din necesar" } ?: "🌙  Niciun somn azi-noapte"
@@ -788,7 +788,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "Efortul crește cu timpul petrecut peste 110 bpm, mai repede cu cât pulsul e mai mare. 1–5 ușor, 6–9 moderat, 10–13 intens.")
         val a = t.loadAcute; val c = t.loadChronic
         title(box, "Încărcarea cardio", 12)
-        if (a == null || c == null || c < 0.5) note(box, "Compar efortul din ultimele 7 zile cu ultimele 4 săptămâni. Am nevoie de cel puțin 2 săptămâni de date.", 4)
+        if (a == null || c == null || c < 0.5) note(box, "Compar efortul din ultimele 7 zile cu ultimele 4 săptămâni. Am nevoie de ${Insights.LOAD_MIN_MONTH} zile în care ai purtat brățara cel puțin 6 ore cât erai treaz; acum am ${t.loadDays}. Zilele fără date nu le număr ca zile de odihnă.", 4)
         else {
             val ratio = a / c
             val (word, col) = when { ratio < 0.8 -> "în scădere (te odihnești sau ai luat o pauză)" to C.sub; ratio <= 1.3 -> "echilibrată (zona bună pentru progres)" to C.green; ratio <= 1.5 -> "în creștere rapidă" to C.yellow; else -> "prea mult prea repede (risc de suprasolicitare)" to C.red }
@@ -796,7 +796,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 add(ctx.label("%.1f×".format(ratio), 22f, col, BLACK))
                 add(ctx.label(word, 13f, C.text).apply { setPadding(dp(10), 0, 0, 0) }, 0, weight = 1f)
             }, top = 4)
-            note(box, "Media ultimelor 7 zile (efort %.1f) față de media ultimelor 4 săptămâni (%.1f). Între 0.8× și 1.3× e zona în care corpul se adaptează fără să se suprasolicite.".format(effort13(a), effort13(c)), 4)
+            note(box, "Media ultimelor 7 zile (efort %.1f) față de media ultimelor 4 săptămâni (%.1f), doar din zilele în care ai purtat brățara (${t.loadDays} din 28). Între 0.8× și 1.3× e zona în care corpul se adaptează fără să se suprasolicite.".format(effort13(a), effort13(c)), 4)
         }
         val open = app.openWorkout.value
         box.add(ctx.button(if (open == null) "Pornește un antrenament" else "Oprește antrenamentul", C.strain, filled = open == null) {

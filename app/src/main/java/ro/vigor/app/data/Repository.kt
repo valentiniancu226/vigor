@@ -137,6 +137,9 @@ class Repository(context: Context) {
         }
 
         val dayHr = if (withBaseline) awakeHr(dayStart, minOf(dayEnd, now)) else emptyList()
+        val ownStrain = if (withBaseline) dayStrain(dayStart) else 0.0
+        val useImp = ownStrain < 0.1 && imp?.strain != null
+        val strainVal = if (useImp) imp!!.strain!! else ownStrain
         return DaySummary(
             dayStart = dayStart,
             sleep = sleep,
@@ -144,12 +147,14 @@ class Repository(context: Context) {
             baselineHrv = baseHrv,
             baselineRhr = baseRhr,
             recovery = recovery,
-            strain = (if (withBaseline) dayStrain(dayStart) else 0.0).let { st -> if (st < 0.1 && imp?.strain != null) imp.strain else st },
+            strain = strainVal,
             avgHr = if (dayHr.isNotEmpty()) dayHr.map { it.bpm }.average().toInt() else null,
             maxHr = dayHr.maxOfOrNull { it.bpm },
             tempRaw = tempRaw,
             tempDev = tempDev ?: imp?.tempDev,
             recoveryParts = parts,
+            wornMin = dayHr.mapTo(HashSet()) { it.ts / 60_000L }.size,
+            importedStrain = useImp,
         )
     }
 

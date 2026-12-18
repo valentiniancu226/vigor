@@ -46,6 +46,10 @@ data class DaySummary(
     val tempDev: Double? = null,
     /** Din ce s-a format recuperarea (pentru detaliul de pe pagina Azi) */
     val recoveryParts: List<RecoveryPart> = emptyList(),
+    /** Câte minute a fost purtată brățara cât erai treaz (minute cu cel puțin o valoare de puls) */
+    val wornMin: Int = 0,
+    /** Ziua are efort importat (Noop/WHOOP), deci se poate folosi la încărcare chiar fără puls propriu */
+    val importedStrain: Boolean = false,
 )
 
 /** O componentă a recuperării: scorul ei 0–100 și cât cântărește. */

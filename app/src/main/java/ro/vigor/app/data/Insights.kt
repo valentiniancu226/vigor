@@ -38,11 +38,17 @@ data class Today(
     val loadChronic: Double? = null,
     /** Stresul la fiecare 3 minute (început, 0–100) */
     val stressWin: List<Pair<Long, Int>> = emptyList(),
-    val loadSeries: List<Pair<Long, Double>> = emptyList(),
+    val loadSeries: List<Pair<Long, Double?>> = emptyList(),
+    /** Zile cu date bune pentru încărcare din ultimele 28 */
+    val loadDays: Int = 0,
 )
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
 object Insights {
+    /** O zi intră în încărcarea cardio doar dacă brățara a fost purtată cel puțin 6 ore cât erai treaz */
+    const val LOAD_MIN_WORN = 360
+    const val LOAD_MIN_WEEK = 4
+    const val LOAD_MIN_MONTH = 14
 
     fun today(repo: Repository): Today {
         val hist = repo.history(30)
@@ -176,26 +182,28 @@ object Insights {
         } else null
         val sleepScore = d.sleep?.let { Metrics.sleepScore(it, bedSd) }
 
-        // ---- încărcarea cardio: 7 zile față de 28 (zilele de azi nu se pun, încă nu s-au terminat) ----
-        // medii exponențiale (ca „acute load” / „chronic load” la Firstbeat/Garmin): zilele recente cântăresc mai mult
-        val past = hist.dropLast(1).map { it.strain }
-        fun ewma(days: Int): Double? {
-            if (past.size < days / 2) return null
-            val a = 2.0 / (days + 1); var m = past.first()
-            for (v in past.drop(1)) m = a * v + (1 - a) * m
+        // ---- încărcarea cardio: 7 zile față de 28 (ziua de azi nu se pune, încă nu s-a terminat) ----
+        // medii exponențiale (ca „acute load” / „chronic load” la Firstbeat/Garmin): zilele recente cântăresc mai mult.
+        // Se folosesc DOAR zilele în care ai purtat brățara (≥ LOAD_MIN_WORN minute treaz) sau cu efort importat;
+        // zilele fără date nu sunt zile de odihnă și nu trag media în jos.
+        val pastDays = hist.dropLast(1)
+        val valid = pastDays.map { it.importedStrain || it.wornMin >= LOAD_MIN_WORN }
+        fun ewma(days: Int, upTo: Int = pastDays.size): Double? {
+            val v = pastDays.take(upTo).filterIndexed { i, _ -> valid[i] }.map { it.strain }
+            if (v.isEmpty()) return null
+            val a = 2.0 / (days + 1); var m = v.take(minOf(7, v.size)).average()
+            for (x in v) m = a * x + (1 - a) * m
             return m
         }
-        val acute = ewma(7)
-        // seria încărcării pe ultimele 28 de zile (pentru cardul „Încărcare cardio”)
-        val loadSeries = ArrayList<Pair<Long, Double>>()
-        run {
-            val a = 2.0 / 8; var m = past.firstOrNull() ?: 0.0
-            hist.dropLast(1).forEachIndexed { i, ds -> m = if (i == 0) ds.strain else a * ds.strain + (1 - a) * m; loadSeries += ds.dayStart to m }
-        }
-        val chronic = if (past.size >= 14) ewma(28) else null
+        val validWeek = valid.takeLast(7).count { it }
+        val validMonth = valid.takeLast(28).count { it }
+        val acute = if (validWeek >= LOAD_MIN_WEEK) ewma(7) else null
+        val chronic = if (validMonth >= LOAD_MIN_MONTH) ewma(28) else null
+        // seria încărcării pe ultimele 28 de zile (pentru cardul „Încărcare cardio”); zilele fără date rămân goale
+        val loadSeries = pastDays.mapIndexed { i, ds -> ds.dayStart to (if (valid[i]) ewma(7, i + 1) else null) }
 
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
-            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28))
+            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), validMonth)
     }
 
     /**
