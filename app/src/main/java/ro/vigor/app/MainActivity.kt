@@ -126,11 +126,24 @@ class MainActivity : Activity() {
         try { startActivityForResult(i, 77) } catch (_: Exception) { android.widget.Toast.makeText(this, "Nu am găsit alegătorul de fișiere", android.widget.Toast.LENGTH_SHORT).show() }
     }
 
+    private var onCreated: ((android.net.Uri) -> Unit)? = null
+
+    /** Alegătorul de sistem pentru a salva un fișier nou (exportul datelor de azi). */
+    fun createFile(name: String, mime: String, cb: (android.net.Uri) -> Unit) {
+        onCreated = cb
+        val i = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE); type = mime
+            putExtra(android.content.Intent.EXTRA_TITLE, name)
+        }
+        try { startActivityForResult(i, 78) } catch (_: Exception) { android.widget.Toast.makeText(this, "Nu am găsit alegătorul de fișiere", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
     @Deprecated("API vechi, dar fără AndroidX e cel disponibil")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 77 && resultCode == RESULT_OK) data?.data?.let { u -> onPicked?.invoke(u) }
-        onPicked = null
+        if (requestCode == 77) onPicked = null
+        if (requestCode == 78) { if (resultCode == RESULT_OK) data?.data?.let { u -> onCreated?.invoke(u) }; onCreated = null }
     }
 
     fun requestPerms() {

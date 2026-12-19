@@ -41,6 +41,9 @@ data class Today(
     val loadSeries: List<Pair<Long, Double?>> = emptyList(),
     /** Zile cu date bune pentru încărcare din ultimele 28 */
     val loadDays: Int = 0,
+    /** Pentru verificare (exportul „Trimite datele de azi”): referința HRV de zi și ferestrele brute (început, RMSSD strict, %HRR) */
+    val stressRef: Double? = null,
+    val stressRaw: List<Triple<Long, Double?, Double>> = emptyList(),
 )
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
@@ -67,6 +70,8 @@ object Insights {
         // Benzi: 0–25 odihnă, 26–50 scăzut, 51–75 mediu, 76–100 ridicat. Mișcarea și antrenamentele nu se socotesc.
         val stressWin = ArrayList<Pair<Long, Int>>()
         val sleepSess = d.sleep?.session
+        var stressRef: Double? = null
+        var stressRaw: List<Triple<Long, Double?, Double>> = emptyList()
         if (now > wake) {
             val maxHr = repo.prefs.maxHr
             val hrAll = repo.db.hrBetween(wake, now)
@@ -97,6 +102,7 @@ object Insights {
             val dayHrv = raw.mapNotNull { it.second }
             if (dayHrv.size >= 10) repo.prefs.saveDayCalmHrv(d.dayStart, dayHrv.sorted()[(dayHrv.size * 0.75).toInt()])
             val ref = repo.prefs.dayCalmHrvRef(d.dayStart) ?: baseHrv?.let { 0.65 * it }
+            stressRef = ref; stressRaw = raw
             for ((t, rm, hrr) in raw) {
                 val sHr = ((hrr - 0.02) / 0.25).coerceIn(0.0, 1.0)
                 val v = if (rm != null && ref != null) {
@@ -211,7 +217,7 @@ object Insights {
         val loadSeries = pastDays.mapIndexed { i, ds -> ds.dayStart to (if (valid[i]) ewma(7, i + 1) else null) }
 
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
-            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), validMonth)
+            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), validMonth, stressRef, stressRaw)
     }
 
     /**

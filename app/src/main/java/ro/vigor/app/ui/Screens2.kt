@@ -419,6 +419,51 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
                 }
             }
         }, top = 12)
+        impBox.add(ctx.label("Ca să verifice Claude cifrele de azi (puls, HRV, stres, efort): salvează fișierul, apoi încarcă-l în conversație.", 12f, C.sub), top = 14)
+        impBox.add(ctx.button("Trimite datele de azi", C.strain, filled = false) {
+            val act = ctx as? ro.vigor.app.MainActivity ?: return@button
+            val name = "vigor-azi-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".zip"
+            act.createFile(name, "application/zip") { uri ->
+                app.bg({
+                    try { ctx.contentResolver.openOutputStream(uri)?.use { exportToday(it) }; true } catch (e: Exception) { false }
+                }) { ok -> Toast.makeText(ctx, if (ok) "Gata: $name. Încarcă-l în conversația cu Claude." else "Nu am putut salva fișierul.", Toast.LENGTH_LONG).show() }
+            }
+        }, top = 8)
+    }
+
+    /** Arhivă cu datele de azi: rezumat, ferestrele de stres cu calculul lor, puls, RR și mișcare brute. */
+    private fun exportToday(out: java.io.OutputStream) {
+        val repo = app.repo
+        val t = ro.vigor.app.data.Insights.today(repo)
+        val d = t.day
+        val now = System.currentTimeMillis()
+        val from = d.sleep?.session?.start ?: d.dayStart
+        val iso = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+        fun ts(x: Long) = iso.format(java.util.Date(x))
+        val zip = java.util.zip.ZipOutputStream(out)
+        fun entry(n: String, body: (StringBuilder) -> Unit) {
+            val sb = StringBuilder(); body(sb)
+            zip.putNextEntry(java.util.zip.ZipEntry(n)); zip.write(sb.toString().toByteArray()); zip.closeEntry()
+        }
+        entry("rezumat.txt") { sb ->
+            sb.append("Vigor ${ro.vigor.app.Updater.currentName(ctx)}\nexport ${ts(now)} fus ${java.util.TimeZone.getDefault().id}\n")
+            sb.append("ziua ${ts(d.dayStart)}\nsomn ${d.sleep?.session?.let { ts(it.start) + " - " + (it.end?.let(::ts) ?: "?") } ?: "-"}\n")
+            sb.append("puls repaus ${d.hrv?.restingHr ?: repo.restHr()} · puls maxim ${repo.prefs.maxHr} · varsta ${repo.prefs.age}\n")
+            sb.append("HRV noapte ${d.hrv?.rmssd} · baza HRV ${d.baselineHrv} · recuperare ${d.recovery}\n")
+            sb.append("stres mediu ${t.stress} · referinta HRV zi ${t.stressRef} · zile ref ${repo.prefs.dayCalmHrv()}\n")
+            val (tr, min110) = repo.dayTrimp(d.dayStart)
+            sb.append("efort 0-21 ${d.strain} · TRIMP $tr · minute peste 110: $min110\n")
+            repo.detectedWorkouts(d.dayStart).forEach { w -> sb.append("antrenament ${ts(w.start)} - ${ts(w.end)} puls mediu ${w.avgHr} max ${w.maxHr} efort ${w.strain}\n") }
+        }
+        entry("stres.csv") { sb ->
+            val v = t.stressWin.toMap()
+            sb.append("inceput,stres,rmssd_strict,hrr\n")
+            t.stressRaw.forEach { (w, rm, hrr) -> sb.append("${ts(w)},${v[w] ?: ""},${rm?.let { "%.1f".format(java.util.Locale.US, it) } ?: ""},${"%.3f".format(java.util.Locale.US, hrr)}\n") }
+        }
+        entry("puls.csv") { sb -> sb.append("ts,bpm\n"); repo.db.hrBetween(from, now).forEach { sb.append("${it.ts},${it.bpm}\n") } }
+        entry("rr.csv") { sb -> sb.append("ts,ms\n"); repo.db.rrBetween(from, now).forEach { sb.append("${it.ts},${it.ms}\n") } }
+        entry("miscare.csv") { sb -> sb.append("minut,miscare,contact,n\n"); repo.db.envBetween(from, now).forEach { sb.append("${it.minute},${it.move},${it.contact},${it.n}\n") } }
+        zip.finish()
     }
 
     // ---------------------------------------------------------------- avansat
