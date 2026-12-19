@@ -248,6 +248,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 4) {
         writableDatabase.update("session", ContentValues().apply { put("end_ts", end) }, "id=?", arrayOf(id.toString()))
     }
 
+    fun setSession(id: Long, start: Long, end: Long) {
+        writableDatabase.update("session", ContentValues().apply { put("start", start); put("end_ts", end) }, "id=?", arrayOf(id.toString()))
+    }
+
     fun deleteSession(id: Long) {
         writableDatabase.delete("session", "id=?", arrayOf(id.toString()))
     }

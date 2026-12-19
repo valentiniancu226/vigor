@@ -38,11 +38,17 @@ data class Today(
     val loadChronic: Double? = null,
     /** Stresul la fiecare 3 minute (început, 0–100) */
     val stressWin: List<Pair<Long, Int>> = emptyList(),
-    val loadSeries: List<Pair<Long, Double>> = emptyList(),
+    val loadSeries: List<Pair<Long, Double?>> = emptyList(),
+    /** Zile cu date bune pentru încărcare din ultimele 28 */
+    val loadDays: Int = 0,
 )
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
 object Insights {
+    /** O zi intră în încărcarea cardio doar dacă brățara a fost purtată cel puțin 6 ore cât erai treaz */
+    const val LOAD_MIN_WORN = 360
+    const val LOAD_MIN_WEEK = 4
+    const val LOAD_MIN_MONTH = 14
 
     fun today(repo: Repository): Today {
         val hist = repo.history(30)
@@ -54,12 +60,14 @@ object Insights {
         val workouts = repo.db.sessionsOverlapping(SessionType.WORKOUT, d.dayStart, now)
 
         // ---- stres, ca la Garmin/Firstbeat: o valoare 0–100 la fiecare 3 minute de stat pe loc ----
-        // Referința e HRV-ul tău de somn (în stare de veghe liniștită RMSSD-ul e de obicei ~80% din cel de noapte)
-        // și pulsul tău de repaus. HRV sub referință și puls peste repaus = sistem nervos simpatic activ = stres.
+        // HRV-ul de zi se compară cu HRV-ul tău de zi „liniștit” (percentila 75 a ferestrelor de zi, mediana pe
+        // ultimele 14 zile), măsurat cu același senzor și în aceleași condiții. Până în 3.8 referința era 0.8×HRV-ul
+        // de somn, dar ziua eroarea senzorului umflă RMSSD-ul, iese peste referință și partea de HRV era mereu 0
+        // (stres blocat pe ~10, doar din puls). Ferestrele prea zgomotoase se sar (Metrics.rmssdStrict).
         // Benzi: 0–25 odihnă, 26–50 scăzut, 51–75 mediu, 76–100 ridicat. Mișcarea și antrenamentele nu se socotesc.
         val stressWin = ArrayList<Pair<Long, Int>>()
         val sleepSess = d.sleep?.session
-        if (baseHrv != null && now > wake) {
+        if (now > wake) {
             val maxHr = repo.prefs.maxHr
             val hrAll = repo.db.hrBetween(wake, now)
             val rrAll = repo.db.rrBetween(wake, now)
@@ -67,6 +75,7 @@ object Insights {
             val win = 3 * 60_000L
             var hi = 0; var ri = 0; var ei = 0
             var w0 = wake
+            val raw = ArrayList<Triple<Long, Double?, Double>>()   // (început, RMSSD strict sau null, % din rezerva de puls)
             while (w0 + win <= now) {
                 val w1 = w0 + win
                 val hr = ArrayList<Int>(); val rr = ArrayList<Int>(); var mv = 0.0; var mn = 0
@@ -79,18 +88,23 @@ object Insights {
                 val inWorkout = workouts.any { it.start < w1 && (it.end ?: now) > w0 }
                 val asleep = sleepSess != null && w0 < (sleepSess.end ?: now) && w1 > sleepSess.start
                 val moving = mn > 0 && mv / mn > Repository.MOVE_ACTIVE
-                val clean = Metrics.cleanRr(rr)
-                if (!inWorkout && !asleep && !moving && hr.size >= 15 && clean.size >= 100) {
-                    val bpm = hr.average()
-                    val hrr = (bpm - rhr) / (maxHr - rhr).coerceAtLeast(20)
-                    if (hrr < 0.45) {   // peste asta e aproape sigur efort fizic, nu stres
-                        val ratio = Metrics.rmssd(clean) / (0.8 * baseHrv)
-                        val sHrv = ((1 - ratio) / 0.6).coerceIn(0.0, 1.0)
-                        val sHr = ((hrr - 0.05) / 0.30).coerceIn(0.0, 1.0)
-                        stressWin += w0 to (100 * (0.6 * sHrv + 0.4 * sHr)).toInt().coerceIn(0, 100)
-                    }
+                if (!inWorkout && !asleep && !moving && hr.size >= 15) {
+                    val hrr = (hr.average() - rhr) / (maxHr - rhr).coerceAtLeast(20)
+                    if (hrr < 0.45) raw += Triple(w0, Metrics.rmssdStrict(rr), hrr)   // peste 45% e efort, nu stres
                 }
                 w0 = w1
+            }
+            val dayHrv = raw.mapNotNull { it.second }
+            if (dayHrv.size >= 10) repo.prefs.saveDayCalmHrv(d.dayStart, dayHrv.sorted()[(dayHrv.size * 0.75).toInt()])
+            val ref = repo.prefs.dayCalmHrvRef(d.dayStart) ?: baseHrv?.let { 0.65 * it }
+            for ((t, rm, hrr) in raw) {
+                val sHr = ((hrr - 0.02) / 0.25).coerceIn(0.0, 1.0)
+                val v = if (rm != null && ref != null) {
+                    val sHrv = ((1 - rm / ref) / 0.6).coerceIn(0.0, 1.0)
+                    100 * (0.55 * sHrv + 0.45 * sHr)
+                } else if (ref != null) continue    // bătăi prea zgomotoase: nu ghicim
+                else 100 * sHr
+                stressWin += t to v.toInt().coerceIn(0, 100)
             }
         }
         val stressHours = stressWin.groupBy { it.first / 3600_000L * 3600_000L }.toSortedMap()
@@ -176,26 +190,28 @@ object Insights {
         } else null
         val sleepScore = d.sleep?.let { Metrics.sleepScore(it, bedSd) }
 
-        // ---- încărcarea cardio: 7 zile față de 28 (zilele de azi nu se pun, încă nu s-au terminat) ----
-        // medii exponențiale (ca „acute load” / „chronic load” la Firstbeat/Garmin): zilele recente cântăresc mai mult
-        val past = hist.dropLast(1).map { it.strain }
-        fun ewma(days: Int): Double? {
-            if (past.size < days / 2) return null
-            val a = 2.0 / (days + 1); var m = past.first()
-            for (v in past.drop(1)) m = a * v + (1 - a) * m
+        // ---- încărcarea cardio: 7 zile față de 28 (ziua de azi nu se pune, încă nu s-a terminat) ----
+        // medii exponențiale (ca „acute load” / „chronic load” la Firstbeat/Garmin): zilele recente cântăresc mai mult.
+        // Se folosesc DOAR zilele în care ai purtat brățara (≥ LOAD_MIN_WORN minute treaz) sau cu efort importat;
+        // zilele fără date nu sunt zile de odihnă și nu trag media în jos.
+        val pastDays = hist.dropLast(1)
+        val valid = pastDays.map { it.importedStrain || it.wornMin >= LOAD_MIN_WORN }
+        fun ewma(days: Int, upTo: Int = pastDays.size): Double? {
+            val v = pastDays.take(upTo).filterIndexed { i, _ -> valid[i] }.map { it.strain }
+            if (v.isEmpty()) return null
+            val a = 2.0 / (days + 1); var m = v.take(minOf(7, v.size)).average()
+            for (x in v) m = a * x + (1 - a) * m
             return m
         }
-        val acute = ewma(7)
-        // seria încărcării pe ultimele 28 de zile (pentru cardul „Încărcare cardio”)
-        val loadSeries = ArrayList<Pair<Long, Double>>()
-        run {
-            val a = 2.0 / 8; var m = past.firstOrNull() ?: 0.0
-            hist.dropLast(1).forEachIndexed { i, ds -> m = if (i == 0) ds.strain else a * ds.strain + (1 - a) * m; loadSeries += ds.dayStart to m }
-        }
-        val chronic = if (past.size >= 14) ewma(28) else null
+        val validWeek = valid.takeLast(7).count { it }
+        val validMonth = valid.takeLast(28).count { it }
+        val acute = if (validWeek >= LOAD_MIN_WEEK) ewma(7) else null
+        val chronic = if (validMonth >= LOAD_MIN_MONTH) ewma(28) else null
+        // seria încărcării pe ultimele 28 de zile (pentru cardul „Încărcare cardio”); zilele fără date rămân goale
+        val loadSeries = pastDays.mapIndexed { i, ds -> ds.dayStart to (if (valid[i]) ewma(7, i + 1) else null) }
 
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
-            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28))
+            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), validMonth)
     }
 
     /**

@@ -23,6 +23,9 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("wakeMinute", v).apply()
 
     /** ultima oră de trezire aleasă de mână (ca graficul să n-o înlocuiască cu sugestia) */
+    var lastOnsetPicked: Long
+        get() = sp.getLong("lastOnsetPicked", 0L)
+        set(v) = sp.edit().putLong("lastOnsetPicked", v).apply()
     var lastWakePicked: Long
         get() = sp.getLong("lastWakePicked", 0L)
         set(v) = sp.edit().putLong("lastWakePicked", v).apply()
@@ -88,4 +91,21 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("pcSync", v).apply()
 
     val maxHr: Int get() = if (maxHrOverride > 0) maxHrOverride else (208 - 0.7 * age).toInt()
+
+    /** HRV-ul de zi „liniștit” (percentila 75 a ferestrelor de 3 min), câte o valoare pe zi, ultimele 30 de zile. */
+    fun saveDayCalmHrv(day: Long, v: Double) {
+        val m = dayCalmHrv().toMutableMap(); m[day] = v
+        val keep = m.keys.sortedDescending().take(30).toSet()
+        sp.edit().putString("dayCalmHrv", m.filterKeys { it in keep }.entries.joinToString(";") { "${it.key}:${"%.1f".format(java.util.Locale.US, it.value)}" }).apply()
+    }
+
+    fun dayCalmHrv(): Map<Long, Double> = (sp.getString("dayCalmHrv", "") ?: "").split(";").mapNotNull {
+        val p = it.split(":"); if (p.size == 2) p[0].toLongOrNull()?.let { k -> p[1].toDoubleOrNull()?.let { v -> k to v } } else null
+    }.toMap()
+
+    /** Referința pentru stres: mediana zilelor din ultimele 14 (inclusiv azi). */
+    fun dayCalmHrvRef(today: Long): Double? {
+        val v = dayCalmHrv().filterKeys { it <= today && it > today - 14 * 86_400_000L }.values.sorted()
+        return if (v.isEmpty()) null else v[v.size / 2]
+    }
 }

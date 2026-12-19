@@ -46,6 +46,10 @@ data class DaySummary(
     val tempDev: Double? = null,
     /** Din ce s-a format recuperarea (pentru detaliul de pe pagina Azi) */
     val recoveryParts: List<RecoveryPart> = emptyList(),
+    /** Câte minute a fost purtată brățara cât erai treaz (minute cu cel puțin o valoare de puls) */
+    val wornMin: Int = 0,
+    /** Ziua are efort importat (Noop/WHOOP), deci se poate folosi la încărcare chiar fără puls propriu */
+    val importedStrain: Boolean = false,
 )
 
 /** O componentă a recuperării: scorul ei 0–100 și cât cântărește. */
@@ -67,6 +71,27 @@ object Metrics {
             out.add(v); prev = v
         }
         return out
+    }
+
+    /**
+     * HRV de zi, mai strict (pentru stres): ziua senzorul de la încheietură prinde bătăile cu o eroare mică
+     * (10–40 ms) care umflă RMSSD-ul și pe care cleanRr nu o vede. Aici fiecare bătaie e comparată cu mediana
+     * celor 9 din jur (abatere > 12% = artefact) și se folosesc doar diferențele dintre două bătăi bune consecutive.
+     * Întoarce null dacă fereastra e prea zgomotoasă (sub 75% bătăi bune sau sub 60 de diferențe).
+     */
+    fun rmssdStrict(rr: List<Int>): Double? {
+        val v = rr.filter { it in 300..2000 }
+        if (v.size < 60 || v.size < rr.size * 0.9) return null
+        val ok = BooleanArray(v.size)
+        for (i in v.indices) {
+            val a = (i - 4).coerceAtLeast(0); val b = (i + 4).coerceAtMost(v.size - 1)
+            val med = v.subList(a, b + 1).sorted()[(b - a) / 2]
+            ok[i] = abs(v[i] - med) <= med * 0.12
+        }
+        if (ok.count { it } < v.size * 0.75) return null
+        var s = 0.0; var n = 0
+        for (i in 1 until v.size) if (ok[i] && ok[i - 1]) { val d = (v[i] - v[i - 1]).toDouble(); s += d * d; n++ }
+        return if (n < 60) null else sqrt(s / n)
     }
 
     fun rmssd(rr: List<Int>): Double {
@@ -248,7 +273,13 @@ object Metrics {
      */
     fun strain(hr: List<HrSample>, restHr: Int, maxHr: Int): Double {
         if (hr.size < 2 || maxHr <= restHr) return 0.0
-        val workouts = detectWorkouts(hr)
+        // Pauzele dintr-un antrenament se socotesc doar la antrenamente adevărate (mediana pulsului peste 110 ≥ 130).
+        // La muncă (cărat, treburi prin casă) pulsul sare puțin peste 110 și coboară des: acolo se socotesc doar
+        // minutele peste 110, nu și pauzele (3.9, la cererea userului: căratul dădea efort 11/13).
+        val workouts = detectWorkouts(hr).filter { (a, b) ->
+            val hi = hr.filter { it.ts in a..b && it.bpm >= STRAIN_MIN_BPM }.map { it.bpm }.sorted()
+            hi.isNotEmpty() && hi[hi.size / 2] >= 130
+        }
         var trimp = 0.0
         for (i in 1 until hr.size) {
             val dt = ((hr[i].ts - hr[i - 1].ts) / 1000.0).coerceAtMost(10.0)
@@ -257,7 +288,7 @@ object Metrics {
             if (hr[i].bpm < STRAIN_MIN_BPM && !inWorkout) continue
             trimp += dt / 60.0 * x * 0.64 * exp(1.92 * x)
         }
-        return 21.0 * (1 - exp(-trimp / 55.0))   // 55 (nu 110): crește mai repede, ca să se vadă pe inel
+        return 21.0 * (1 - exp(-trimp / 80.0))   // 80: între 110 (prea lent pe inel) și 55 (3.4–3.8, umfla efortul)
     }
 
     /** Varianta veche (fără bază personală): o păstrăm pentru zilele de dinainte de prima săptămână de date. */
@@ -371,6 +402,30 @@ object Metrics {
         val awakeAfter = (b + 1 until n).count { state[it] == 0 }
         if (awakeAfter < confirm) return null
         return (from + a * epochMs) to (from + (b + 1) * epochMs)
+    }
+
+    /**
+     * Ora adormirii mai exactă. Detectarea nopții cere ca pulsul să fie deja aproape de minimul nopții, așa că
+     * prinde adormirea târziu: în prima jumătate de oră de somn pulsul încă scade. Aici merg înapoi de la [start]
+     * pe intervale de 5 minute cât timp pulsul e liniștit (abatere mică) și nu mai mare decât pulsul din prima
+     * oră de somn + o marjă. Mă opresc la primul interval agitat sau fără date (cel mult 2,5 ore înapoi).
+     */
+    fun refineOnset(hr: List<HrSample>, start: Long): Long {
+        val ep = 5 * 60_000L
+        val first = hr.filter { it.ts >= start && it.ts < start + 3600_000L }.map { it.bpm }.sorted()
+        if (first.size < 60) return start
+        val med = first[first.size / 2].toDouble()
+        val thr = med + maxOf(6.0, med * 0.12)
+        var onset = start; var bad = 0
+        for (k in 1..30) {
+            val a = start - k * ep
+            val w = hr.filter { it.ts >= a && it.ts < a + ep }.map { it.bpm.toDouble() }
+            if (w.size < 10) break
+            val m = w.average(); val sd = sqrt(w.sumOf { (it - m) * (it - m) } / w.size)
+            if (m <= thr && sd <= 8.0) { onset = a; bad = 0 }
+            else if (++bad > 1) break     // un singur interval mai agitat e tolerat (te întorci în pat)
+        }
+        return onset
     }
 
     /**
