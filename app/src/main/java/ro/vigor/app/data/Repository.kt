@@ -194,6 +194,10 @@ class Repository(context: Context) {
         return v
     }
 
+    /** (TRIMP, minute peste 110) pentru ziua dată, ca să se vadă de unde vine efortul. */
+    fun dayTrimp(dayStart: Long): Pair<Double, Int> =
+        Metrics.trimp(awakeHr(dayStart, minOf(dayStart + DAY, System.currentTimeMillis())), restHr(), prefs.maxHr)
+
     /** Antrenamentele detectate singure azi: (început, sfârșit, efort 0–21 al antrenamentului, puls mediu). */
     fun detectedWorkouts(dayStart: Long): List<DetectedWorkout> {
         val hr = awakeHr(dayStart, minOf(dayStart + DAY, System.currentTimeMillis()))

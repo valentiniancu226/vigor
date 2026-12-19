@@ -775,8 +775,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val tgt = effortTarget13(t.day.recovery)
         val wkBox = ctx.vbox()
         box.add(wkBox)
-        app.bg({ app.repo.detectedWorkouts(t.day.dayStart) }) { list ->
+        app.bg({ app.repo.detectedWorkouts(t.day.dayStart) to app.repo.dayTrimp(t.day.dayStart) }) { (list, load) ->
             wkBox.removeAllViews()
+            wkBox.add(ctx.label("Azi: ${hm(load.second)} peste 110 bpm · încărcare cardio %.0f (TRIMP)".format(load.first), 13f, C.text, BOLD))
+            wkBox.add(ctx.label("Scara e logaritmică, ca la WHOOP: încărcare 60 ≈ efort 6, 150 ≈ 9, 500 (concurs de ciclism de 3–4 ore) = 13.", 11f, C.sub), top = 3)
+            wkBox.add(ctx.space(12), h = ctx.dp(12))
             if (list.isEmpty()) return@bg
             wkBox.add(ctx.label("Antrenamente detectate azi", 13f, C.text, BOLD))
             list.forEach { w ->
@@ -788,7 +791,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                     addView(ctx.label("%.1f".format(effort13(w.strain)), 18f, T.orange, BLACK))
                 }, top = 8)
             }
-            wkBox.add(ctx.label("Le găsesc singur: urcări peste 110 bpm apropiate între ele (sub 8 minute pauză) se unesc într-un antrenament, iar pauzele dintre seturi intră și ele la efort.", 11f, C.sub), top = 6)
+            wkBox.add(ctx.label("Le găsesc singur: urcări peste 110 bpm apropiate între ele (sub 8 minute pauză) se unesc într-un antrenament, iar la antrenamentele adevărate (puls median peste 130) intră și pauzele dintre seturi.", 11f, C.sub), top = 6)
             wkBox.add(ctx.space(12), h = ctx.dp(14))
         }
         title(box, "Efortul pe ultimele 7 zile (1–13)")

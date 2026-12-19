@@ -268,28 +268,54 @@ object Metrics {
     }
 
     /**
-     * Efort zilnic pe scară 0–21, din TRIMP (Banister) cu saturare logaritmică. Se adună doar peste 110 bpm
-     * (cerința utilizatorului), cu o excepție: în antrenamentele detectate se socotesc și pauzele dintre seturi.
+     * Încărcarea cardio a zilei = TRIMP Banister (minute × fracția din rezerva de puls × 0.64·e^(1.92·x)), metoda
+     * publică folosită și de WHOOP/Firstbeat/TrainingPeaks ca bază. Se adună doar peste 110 bpm (regula userului) și
+     * doar în reprize de cel puțin 1 minut peste 110 (vârfurile scurte sunt de obicei erori ale senzorului la mână).
+     * Pauzele dintr-un antrenament intră doar la antrenamente adevărate (mediana pulsului peste 110 ≥ 130).
+     * Întoarce (TRIMP, minute peste 110 socotite).
      */
-    fun strain(hr: List<HrSample>, restHr: Int, maxHr: Int): Double {
-        if (hr.size < 2 || maxHr <= restHr) return 0.0
-        // Pauzele dintr-un antrenament se socotesc doar la antrenamente adevărate (mediana pulsului peste 110 ≥ 130).
-        // La muncă (cărat, treburi prin casă) pulsul sare puțin peste 110 și coboară des: acolo se socotesc doar
-        // minutele peste 110, nu și pauzele (3.9, la cererea userului: căratul dădea efort 11/13).
+    fun trimp(hr: List<HrSample>, restHr: Int, maxHr: Int): Pair<Double, Int> {
+        if (hr.size < 2 || maxHr <= restHr) return 0.0 to 0
         val workouts = detectWorkouts(hr).filter { (a, b) ->
             val hi = hr.filter { it.ts in a..b && it.bpm >= STRAIN_MIN_BPM }.map { it.bpm }.sorted()
             hi.isNotEmpty() && hi[hi.size / 2] >= 130
         }
-        var trimp = 0.0
-        for (i in 1 until hr.size) {
-            val dt = ((hr[i].ts - hr[i - 1].ts) / 1000.0).coerceAtMost(10.0)
-            val x = ((hr[i].bpm - restHr).toDouble() / (maxHr - restHr)).coerceIn(0.0, 1.0)
-            val inWorkout = workouts.any { hr[i].ts in it.first..it.second }
-            if (hr[i].bpm < STRAIN_MIN_BPM && !inWorkout) continue
-            trimp += dt / 60.0 * x * 0.64 * exp(1.92 * x)
+        // reprize continue peste 110 (goluri ≤ 10 s), păstrate doar dacă țin ≥ 60 s
+        val sustained = BooleanArray(hr.size)
+        var i = 0
+        while (i < hr.size) {
+            if (hr[i].bpm < STRAIN_MIN_BPM) { i++; continue }
+            var j = i
+            while (j + 1 < hr.size && hr[j + 1].bpm >= STRAIN_MIN_BPM && hr[j + 1].ts - hr[j].ts <= 10_000L) j++
+            if (hr[j].ts - hr[i].ts >= 60_000L) for (k in i..j) sustained[k] = true
+            i = j + 1
         }
-        return 21.0 * (1 - exp(-trimp / 80.0))   // 80: între 110 (prea lent pe inel) și 55 (3.4–3.8, umfla efortul)
+        var t = 0.0; var sec = 0.0
+        for (k in 1 until hr.size) {
+            val inWorkout = workouts.any { hr[k].ts in it.first..it.second }
+            if (!sustained[k] && !inWorkout) continue
+            val dt = ((hr[k].ts - hr[k - 1].ts) / 1000.0).coerceAtMost(10.0)
+            val x = ((hr[k].bpm - restHr).toDouble() / (maxHr - restHr)).coerceIn(0.0, 1.0)
+            t += dt / 60.0 * x * 0.64 * exp(1.92 * x)
+            if (sustained[k]) sec += dt
+        }
+        return t to (sec / 60).toInt()
     }
+
+    /**
+     * Efortul 1–13 din TRIMP, pe scară logaritmică (ca strain-ul WHOOP: fiecare punct în plus cere tot mai multă
+     * muncă). Ancore: 0 = 1; ~60 (o oră de alergare ușoară) ≈ 6; ~150 (o oră și jumătate tare) ≈ 9;
+     * ~500 (concurs de ciclism de 3–4 ore, TRIMP-uri publicate pentru etape lungi 400–600) = 13. Peste, rămâne 13.
+     */
+    fun effort13FromTrimp(t: Double): Double =
+        (1 + 12 * ln(1 + t / TRIMP_K) / ln(1 + TRIMP_TOP / TRIMP_K)).coerceIn(1.0, 13.0)
+
+    const val TRIMP_K = 30.0
+    const val TRIMP_TOP = 500.0
+
+    /** Efortul pe scara internă 0–21 (restul aplicației afișează 1 + s/21·12, adică exact effort13FromTrimp). */
+    fun strain(hr: List<HrSample>, restHr: Int, maxHr: Int): Double =
+        (effort13FromTrimp(trimp(hr, restHr, maxHr).first) - 1) / 12 * 21
 
     /** Varianta veche (fără bază personală): o păstrăm pentru zilele de dinainte de prima săptămână de date. */
     fun recovery(hrv: HrvReading, sleep: SleepResult?, baseHrv: Double?, baseRhr: Double?): Int =
