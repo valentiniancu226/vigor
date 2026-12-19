@@ -273,7 +273,13 @@ object Metrics {
      */
     fun strain(hr: List<HrSample>, restHr: Int, maxHr: Int): Double {
         if (hr.size < 2 || maxHr <= restHr) return 0.0
-        val workouts = detectWorkouts(hr)
+        // Pauzele dintr-un antrenament se socotesc doar la antrenamente adevărate (mediana pulsului peste 110 ≥ 130).
+        // La muncă (cărat, treburi prin casă) pulsul sare puțin peste 110 și coboară des: acolo se socotesc doar
+        // minutele peste 110, nu și pauzele (3.9, la cererea userului: căratul dădea efort 11/13).
+        val workouts = detectWorkouts(hr).filter { (a, b) ->
+            val hi = hr.filter { it.ts in a..b && it.bpm >= STRAIN_MIN_BPM }.map { it.bpm }.sorted()
+            hi.isNotEmpty() && hi[hi.size / 2] >= 130
+        }
         var trimp = 0.0
         for (i in 1 until hr.size) {
             val dt = ((hr[i].ts - hr[i - 1].ts) / 1000.0).coerceAtMost(10.0)
@@ -282,7 +288,7 @@ object Metrics {
             if (hr[i].bpm < STRAIN_MIN_BPM && !inWorkout) continue
             trimp += dt / 60.0 * x * 0.64 * exp(1.92 * x)
         }
-        return 21.0 * (1 - exp(-trimp / 55.0))   // 55 (nu 110): crește mai repede, ca să se vadă pe inel
+        return 21.0 * (1 - exp(-trimp / 80.0))   // 80: între 110 (prea lent pe inel) și 55 (3.4–3.8, umfla efortul)
     }
 
     /** Varianta veche (fără bază personală): o păstrăm pentru zilele de dinainte de prima săptămână de date. */
