@@ -60,12 +60,14 @@ object Insights {
         val workouts = repo.db.sessionsOverlapping(SessionType.WORKOUT, d.dayStart, now)
 
         // ---- stres, ca la Garmin/Firstbeat: o valoare 0–100 la fiecare 3 minute de stat pe loc ----
-        // Referința e HRV-ul tău de somn (în stare de veghe liniștită RMSSD-ul e de obicei ~80% din cel de noapte)
-        // și pulsul tău de repaus. HRV sub referință și puls peste repaus = sistem nervos simpatic activ = stres.
+        // HRV-ul de zi se compară cu HRV-ul tău de zi „liniștit” (percentila 75 a ferestrelor de zi, mediana pe
+        // ultimele 14 zile), măsurat cu același senzor și în aceleași condiții. Până în 3.8 referința era 0.8×HRV-ul
+        // de somn, dar ziua eroarea senzorului umflă RMSSD-ul, iese peste referință și partea de HRV era mereu 0
+        // (stres blocat pe ~10, doar din puls). Ferestrele prea zgomotoase se sar (Metrics.rmssdStrict).
         // Benzi: 0–25 odihnă, 26–50 scăzut, 51–75 mediu, 76–100 ridicat. Mișcarea și antrenamentele nu se socotesc.
         val stressWin = ArrayList<Pair<Long, Int>>()
         val sleepSess = d.sleep?.session
-        if (baseHrv != null && now > wake) {
+        if (now > wake) {
             val maxHr = repo.prefs.maxHr
             val hrAll = repo.db.hrBetween(wake, now)
             val rrAll = repo.db.rrBetween(wake, now)
@@ -73,6 +75,7 @@ object Insights {
             val win = 3 * 60_000L
             var hi = 0; var ri = 0; var ei = 0
             var w0 = wake
+            val raw = ArrayList<Triple<Long, Double?, Double>>()   // (început, RMSSD strict sau null, % din rezerva de puls)
             while (w0 + win <= now) {
                 val w1 = w0 + win
                 val hr = ArrayList<Int>(); val rr = ArrayList<Int>(); var mv = 0.0; var mn = 0
@@ -85,18 +88,23 @@ object Insights {
                 val inWorkout = workouts.any { it.start < w1 && (it.end ?: now) > w0 }
                 val asleep = sleepSess != null && w0 < (sleepSess.end ?: now) && w1 > sleepSess.start
                 val moving = mn > 0 && mv / mn > Repository.MOVE_ACTIVE
-                val clean = Metrics.cleanRr(rr)
-                if (!inWorkout && !asleep && !moving && hr.size >= 15 && clean.size >= 100) {
-                    val bpm = hr.average()
-                    val hrr = (bpm - rhr) / (maxHr - rhr).coerceAtLeast(20)
-                    if (hrr < 0.45) {   // peste asta e aproape sigur efort fizic, nu stres
-                        val ratio = Metrics.rmssd(clean) / (0.8 * baseHrv)
-                        val sHrv = ((1 - ratio) / 0.6).coerceIn(0.0, 1.0)
-                        val sHr = ((hrr - 0.05) / 0.30).coerceIn(0.0, 1.0)
-                        stressWin += w0 to (100 * (0.6 * sHrv + 0.4 * sHr)).toInt().coerceIn(0, 100)
-                    }
+                if (!inWorkout && !asleep && !moving && hr.size >= 15) {
+                    val hrr = (hr.average() - rhr) / (maxHr - rhr).coerceAtLeast(20)
+                    if (hrr < 0.45) raw += Triple(w0, Metrics.rmssdStrict(rr), hrr)   // peste 45% e efort, nu stres
                 }
                 w0 = w1
+            }
+            val dayHrv = raw.mapNotNull { it.second }
+            if (dayHrv.size >= 10) repo.prefs.saveDayCalmHrv(d.dayStart, dayHrv.sorted()[(dayHrv.size * 0.75).toInt()])
+            val ref = repo.prefs.dayCalmHrvRef(d.dayStart) ?: baseHrv?.let { 0.65 * it }
+            for ((t, rm, hrr) in raw) {
+                val sHr = ((hrr - 0.02) / 0.25).coerceIn(0.0, 1.0)
+                val v = if (rm != null && ref != null) {
+                    val sHrv = ((1 - rm / ref) / 0.6).coerceIn(0.0, 1.0)
+                    100 * (0.55 * sHrv + 0.45 * sHr)
+                } else if (ref != null) continue    // bătăi prea zgomotoase: nu ghicim
+                else 100 * sHr
+                stressWin += t to v.toInt().coerceIn(0, 100)
             }
         }
         val stressHours = stressWin.groupBy { it.first / 3600_000L * 3600_000L }.toSortedMap()

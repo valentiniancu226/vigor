@@ -73,6 +73,27 @@ object Metrics {
         return out
     }
 
+    /**
+     * HRV de zi, mai strict (pentru stres): ziua senzorul de la încheietură prinde bătăile cu o eroare mică
+     * (10–40 ms) care umflă RMSSD-ul și pe care cleanRr nu o vede. Aici fiecare bătaie e comparată cu mediana
+     * celor 9 din jur (abatere > 12% = artefact) și se folosesc doar diferențele dintre două bătăi bune consecutive.
+     * Întoarce null dacă fereastra e prea zgomotoasă (sub 75% bătăi bune sau sub 60 de diferențe).
+     */
+    fun rmssdStrict(rr: List<Int>): Double? {
+        val v = rr.filter { it in 300..2000 }
+        if (v.size < 60 || v.size < rr.size * 0.9) return null
+        val ok = BooleanArray(v.size)
+        for (i in v.indices) {
+            val a = (i - 4).coerceAtLeast(0); val b = (i + 4).coerceAtMost(v.size - 1)
+            val med = v.subList(a, b + 1).sorted()[(b - a) / 2]
+            ok[i] = abs(v[i] - med) <= med * 0.12
+        }
+        if (ok.count { it } < v.size * 0.75) return null
+        var s = 0.0; var n = 0
+        for (i in 1 until v.size) if (ok[i] && ok[i - 1]) { val d = (v[i] - v[i - 1]).toDouble(); s += d * d; n++ }
+        return if (n < 60) null else sqrt(s / n)
+    }
+
     fun rmssd(rr: List<Int>): Double {
         if (rr.size < 10) return 0.0
         var s = 0.0
