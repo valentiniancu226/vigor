@@ -138,11 +138,37 @@ class MainActivity : Activity() {
         try { startActivityForResult(i, 78) } catch (_: Exception) { android.widget.Toast.makeText(this, "Nu am găsit alegătorul de fișiere", android.widget.Toast.LENGTH_SHORT).show() }
     }
 
+    private var onSpoken: ((String?) -> Unit)? = null
+
+    /**
+     * Dictare: deschide recunoașterea vocală a telefonului (Google) în română și întoarce textul.
+     * Aplicația nu cere permisiunea de microfon: ascultă aplicația Google, Vigor primește doar textul.
+     * cb(null) = nu există recunoaștere vocală pe telefon.
+     */
+    fun dictate(cb: (String?) -> Unit) {
+        onSpoken = cb
+        val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ro-RO")
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ro-RO")
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Spune cum te simți, ce ai mâncat, ce ai făcut…")
+            putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+            putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+            putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try { startActivityForResult(i, 79) } catch (_: Exception) { onSpoken = null; cb(null) }
+    }
+
     @Deprecated("API vechi, dar fără AndroidX e cel disponibil")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 77 && resultCode == RESULT_OK) data?.data?.let { u -> onPicked?.invoke(u) }
         if (requestCode == 77) onPicked = null
+        if (requestCode == 79) {
+            val txt = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+            val cb = onSpoken; onSpoken = null
+            if (txt != null && txt.isNotBlank()) cb?.invoke(txt) else if (resultCode == RESULT_OK) cb?.invoke("")
+        }
         if (requestCode == 78) { if (resultCode == RESULT_OK) data?.data?.let { u -> onCreated?.invoke(u) }; onCreated = null }
     }
 

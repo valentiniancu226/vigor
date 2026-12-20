@@ -252,10 +252,35 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         add(ctx.label("›", 22f, C.sub, BOLD).apply { setPadding(dp(10), 0, 0, dp(3)) })
         setOnClickListener { toggle("rhr"); scrollTo(hostOf("rhr")) }
     }
+    // ---- jurnalul de stare: butonul cu microfon (oricând), notele de azi ----
+    private val micBtn = MicButton(ctx).apply {
+        elevation = ctx.dp(10).toFloat()
+        contentDescription = "Notă vocală în jurnal"
+        setOnClickListener { JournalUi.record(ctx) { loadJournal() } }
+    }
+    private val journalList = ctx.vbox()
+    private val journalCount = ctx.label("", 13f, T.dim, BOLD)
+    private val hostJournal = ctx.vbox()
+    private var journalToday: List<ro.vigor.app.data.JournalNote> = emptyList()
+    private fun loadJournal() {
+        val from = ro.vigor.app.data.Repository.startOfDay(System.currentTimeMillis())
+        app.bg({ ro.vigor.app.data.Journal.between(app.repo.db, from, from + ro.vigor.app.data.Repository.DAY) to ro.vigor.app.data.Journal.count(app.repo.db) }) { (list, total) ->
+            journalToday = list
+            journalCount.text = if (total == 0) "" else "$total note în total"
+            journalList.removeAllViews()
+            if (list.isEmpty()) journalList.add(ctx.label("Apasă microfonul și spune oricând cum te simți, ce ai mâncat sau băut, cum ai dormit. Salvez nota cu pulsul, stresul și efortul din orele dinainte, ca după câteva săptămâni să găsim tipare.", 13f, C.sub))
+            else list.takeLast(3).reversed().forEach { n -> journalList.add(JournalUi.noteRow(ctx, n, false) { loadJournal() }) }
+            if (openKey == "journal") reopen()
+        }
+    }
+
     override val root: View = android.widget.FrameLayout(ctx).apply {
         addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -1))
         addView(livePill, android.widget.FrameLayout.LayoutParams(-1, ctx.dp(58)).apply {
-            gravity = Gravity.BOTTOM; setMargins(ctx.dp(16), 0, ctx.dp(16), ctx.dp(18))
+            gravity = Gravity.BOTTOM; setMargins(ctx.dp(16), 0, ctx.dp(16 + 58 + 10), ctx.dp(18))
+        })
+        addView(micBtn, android.widget.FrameLayout.LayoutParams(ctx.dp(58), ctx.dp(58)).apply {
+            gravity = Gravity.BOTTOM or Gravity.END; setMargins(0, 0, ctx.dp(16), ctx.dp(18))
         })
     }
 
@@ -276,6 +301,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "active" to (hostGrid[2] to tActive.build), "age" to (hostGrid[2] to tAge.build),
             "sleep" to (hostSleep to { b: LinearLayout -> sleepDetail(b) }),
             "load" to (hostLoad to { b: LinearLayout -> effortDetail(b) }),
+            "journal" to (hostJournal to { b: LinearLayout -> journalDetail(b) }),
         )
     }
     private fun hostOf(key: String) = builders[key]?.first
@@ -286,7 +312,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         (explorer.parent as? LinearLayout)?.removeView(explorer)
         (explorerTitle.parent as? LinearLayout)?.removeView(explorerTitle)
         (explorerStats.parent as? LinearLayout)?.removeView(explorerStats)
-        (listOf(hostRings, hostStress, hostSleep, hostLoad) + hostGrid).forEach { it.removeAllViews() }
+        (listOf(hostRings, hostStress, hostSleep, hostLoad, hostJournal) + hostGrid).forEach { it.removeAllViews() }
         val tiles = listOf(tRhr, tHrv, tResp, tTemp, tActive, tAge)
         tiles.forEach { it.root.background = rounded(if (it.key == openKey) T.tileHi else T.tile, ctx.dp(20).toFloat(), if (it.key == openKey) ctx.dp(1) else 0, C.alpha(C.green, 0.5f)) }
         val k = openKey ?: return
@@ -391,6 +417,21 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }, top = 10)
         col.add(hostStress)
 
+        // jurnalul de stare
+        section("Jurnal de stare")
+        col.add(ctx.vbox {
+            background = rounded(T.tile, dp(20).toFloat())
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            add(ctx.hbox {
+                add(ctx.vbox { addView(ctx.label("🎙  Notele de azi", 18f, C.text, BLACK)); addView(journalCount) }, 0, weight = 1f)
+                add(ctx.label("›", 22f, C.sub, BOLD))
+            })
+            add(journalList, top = 4)
+            add(ctx.button("🎤  Spune cum te simți", T.orange) { JournalUi.record(ctx) { loadJournal() } }, top = 10)
+            setOnClickListener { toggle("journal") }
+        }, top = 4)
+        col.add(hostJournal)
+
         // monitorul sănătății: plăci câte două
         section("Monitorul sănătății")
         listOf(tRhr to tHrv, tResp to tTemp, tActive to tAge).forEachIndexed { i, (a, b) ->
@@ -434,7 +475,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         })
     }
 
-    override fun onShow() = load()
+    override fun onShow() { load(); loadJournal() }
 
     private fun load() {
         app.bg({ Insights.today(app.repo) }) { r -> t = r; render(r) }
@@ -739,6 +780,54 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             app.bg({ app.repo.db.deleteSession(s.session.id); app.repo.invalidate(); true }) { app.bump() }
         }, top = 10)
         else if (s != null) note(box, "Noapte adusă din importul Noop/WHOOP. Fazele sunt așezate aproximativ, din totalurile pe faze.", 8)
+    }
+
+    private fun journalDetail(box: LinearLayout) {
+        title(box, "Toate notele")
+        val list = ctx.vbox()
+        val pat = ctx.vbox()
+        box.add(list)
+        box.add(ctx.label("Tipare", 17f, C.text, BLACK), top = 18)
+        box.add(pat, top = 4)
+        pat.add(ctx.label("Le caut…", 12f, C.sub))
+        app.bg({
+            val all = ro.vigor.app.data.Journal.all(app.repo.db)
+            all to ro.vigor.app.data.Journal.patterns(app.repo, all)
+        }) { (all, res) ->
+            list.removeAllViews()
+            if (all.isEmpty()) list.add(ctx.label("Încă nicio notă.", 13f, C.sub))
+            var lastDay = -1L
+            all.reversed().take(40).forEach { n ->
+                val day = ro.vigor.app.data.Repository.startOfDay(n.ts)
+                if (day != lastDay) { list.add(ctx.label(tipDate(n.ts), 13f, C.sub, BOLD), top = 10); lastDay = day }
+                list.add(JournalUi.noteRow(ctx, n, false) { loadJournal() })
+            }
+            if (all.size > 40) list.add(ctx.label("… și încă ${all.size - 40} note mai vechi (sunt toate în export).", 12f, T.dim), top = 6)
+            pat.removeAllViews()
+            val (tags, general) = res
+            if (tags.isEmpty() && general.isEmpty()) pat.add(ctx.label("Tiparele apar când un subiect (vin, cafea, stres, sport…) apare în cel puțin ${ro.vigor.app.data.Journal.MIN_DAYS} zile diferite și am măsurat nopțile de după. Cu cât sunt mai multe note (săptămâni, luni), cu atât e mai sigur ce vezi aici.", 13f, C.sub))
+            for (p in tags) {
+                val tg = ro.vigor.app.data.Journal.tag(p.tag) ?: continue
+                pat.add(ctx.label("${tg.emoji}  ${tg.label} · ${p.days} zile, ${p.notes} note", 15f, C.text, BOLD), top = 12)
+                p.lines.forEach { pat.add(ctx.label("• $it", 13f, T.label), top = 2) }
+            }
+            if (general.isNotEmpty()) {
+                pat.add(ctx.label("😐  Starea ta", 15f, C.text, BOLD), top = 12)
+                general.forEach { pat.add(ctx.label("• $it", 13f, T.label), top = 2) }
+            }
+            pat.add(ctx.label("Arată potriviri, nu cauze. Compar nopțile de după zilele cu acel subiect cu celelalte nopți de când ții jurnalul.", 11f, T.dim), top = 12)
+        }
+        box.add(ctx.button("✍️  Scrie o notă", C.sub, filled = false) { JournalUi.editor(ctx, null, "") { loadJournal() } }, top = 16)
+        box.add(ctx.button("Exportă jurnalul (.zip)", C.hrv, filled = false) {
+            val act = ctx as? ro.vigor.app.MainActivity ?: return@button
+            val name = "vigor-jurnal-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".zip"
+            act.createFile(name, "application/zip") { uri ->
+                app.bg({
+                    try { ctx.contentResolver.openOutputStream(uri)?.use { ro.vigor.app.data.Journal.export(app.repo, it, ro.vigor.app.Updater.currentName(ctx)) }; true } catch (e: Exception) { false }
+                }) { ok -> android.widget.Toast.makeText(ctx, if (ok) "Gata: $name" else "Nu am putut salva fișierul.", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }, top = 8)
+        note(box, "Notele stau doar pe telefon. Exportul are jurnal.csv (fiecare notă cu pulsul, HRV-ul, stresul și efortul din orele dinainte și noaptea de după) și zile.csv, bune de deschis în Excel sau de dat lui Claude.", 10)
     }
 
     private fun stressDetail(box: LinearLayout) {
