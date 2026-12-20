@@ -285,6 +285,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         elevation = ctx.dp(10).toFloat()
         contentDescription = "Notă vocală în jurnal"
         setOnClickListener { JournalUi.record(ctx) { loadJournal() } }
+        // ținut apăsat = scrii nota în loc s-o spui
+        setOnLongClickListener { JournalUi.write(ctx) { loadJournal() }; true }
     }
     private val journalList = ctx.vbox()
     private val journalCount = ctx.label("", 13f, T.dim, BOLD)
@@ -296,7 +298,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             journalToday = list
             journalCount.text = if (total == 0) "" else "$total note în total"
             journalList.removeAllViews()
-            if (list.isEmpty()) journalList.add(ctx.label("Apasă microfonul și spune oricând cum te simți, ce ai mâncat sau băut, cum ai dormit. Salvez nota cu pulsul, stresul și efortul din orele dinainte, ca după câteva săptămâni să găsim tipare.", 13f, C.sub))
+            if (list.isEmpty()) journalList.add(ctx.label("Spune sau scrie oricând cum te simți, ce ai mâncat sau băut, cum ai dormit. Salvez nota cu pulsul, stresul și efortul din orele dinainte, ca după câteva săptămâni să găsim tipare.", 13f, C.sub))
             else list.takeLast(3).reversed().forEach { n -> journalList.add(JournalUi.noteRow(ctx, n, false) { loadJournal() }) }
             if (openKey == "journal") reopen()
         }
@@ -455,7 +457,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 add(ctx.label("›", 22f, C.sub, BOLD))
             })
             add(journalList, top = 4)
-            add(ctx.button("🎤  Spune cum te simți", T.orange) { JournalUi.record(ctx) { loadJournal() } }, top = 10)
+            add(ctx.hbox {
+                add(ctx.button("🎤  Spune", T.orange) { JournalUi.record(ctx) { loadJournal() } }, 0, weight = 1f)
+                add(ctx.button("✍️  Scrie", T.orange, filled = false) { JournalUi.write(ctx) { loadJournal() } }, 0, weight = 1f)
+                    .also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(10) }
+            }, top = 10)
             setOnClickListener { toggle("journal") }
         }, top = 4)
         col.add(hostJournal)
@@ -895,7 +901,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             }
             pat.add(ctx.label("Arată potriviri, nu cauze. Compar nopțile de după zilele cu acel subiect cu celelalte nopți de când ții jurnalul.", 11f, T.dim), top = 12)
         }
-        box.add(ctx.button("✍️  Scrie o notă", C.sub, filled = false) { JournalUi.editor(ctx, null, "") { loadJournal() } }, top = 16)
+        box.add(ctx.button("✍️  Scrie o notă", C.sub, filled = false) { JournalUi.write(ctx) { loadJournal() } }, top = 16)
         box.add(ctx.button("Exportă jurnalul (.zip)", C.hrv, filled = false) {
             val act = ctx as? ro.vigor.app.MainActivity ?: return@button
             val name = "vigor-jurnal-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".zip"

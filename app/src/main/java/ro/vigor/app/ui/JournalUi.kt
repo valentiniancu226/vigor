@@ -55,10 +55,13 @@ object JournalUi {
         }
     }
 
+    /** Nota scrisă: editorul gol, cu tastatura deschisă. */
+    fun write(ctx: Context, onSaved: () -> Unit) = editor(ctx, null, "", onSaved, keyboard = true)
+
     fun tagLine(tags: List<String>) = tags.mapNotNull { Journal.tag(it) }.joinToString("  ") { "${it.emoji} ${it.label}" }
 
     /** Editorul unei note (nouă sau existentă). */
-    fun editor(ctx: Context, existing: JournalNote?, text: String, onSaved: () -> Unit) {
+    fun editor(ctx: Context, existing: JournalNote?, text: String, onSaved: () -> Unit, keyboard: Boolean = false) {
         val dlg = Dialog(ctx)
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         var feel: Int? = existing?.feel
@@ -93,7 +96,7 @@ object JournalUi {
             setPadding(dp(18), dp(18), dp(18), dp(16))
             add(ctx.label(if (existing == null) "🎙  Notă nouă" else "🎙  Nota de la ${clock(existing.ts)}", 20f, C.text, BLACK))
             add(edit, top = 12)
-            add(ctx.button("🎤  Mai spune ceva", T.orange, filled = false) {
+            add(ctx.button(if (edit.text.isEmpty()) "🎤  Spune în loc să scrii" else "🎤  Mai spune ceva", T.orange, filled = false) {
                 (ctx as? MainActivity)?.dictate { more ->
                     if (!more.isNullOrBlank()) {
                         val cur = edit.text.toString().trimEnd()
@@ -179,8 +182,10 @@ object JournalUi {
         dlg.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
             setLayout((ctx.resources.displayMetrics.widthPixels * 0.94).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                (if (keyboard) android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE else 0))
         }
+        if (keyboard) edit.requestFocus()
         dlg.show()
     }
 
