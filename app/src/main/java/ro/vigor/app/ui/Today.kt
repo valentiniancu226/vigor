@@ -160,7 +160,35 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val strapIcon = StrapIcon(ctx)
     private val batteryIcon = BatteryIcon(ctx)
     private val batteryPct = ctx.label("", 13f, C.text, BOLD)
-    private val greeting = ctx.label("", 30f, C.text, BLACK)
+    private val dateLbl = ctx.label("", 14f, T.label, BOLD)
+    private val greeting = ctx.label("", 24f, C.text, BLACK).apply {
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(14, (24 * Fonts.SCALE).toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+    }
+
+    // ---- vremea (Open-Meteo): acum + 3 ore următoare; apăsat = prognoza pe zile ----
+    private val wIcon = WeatherIcon(ctx)
+    private val wTemp = ctx.label("", 30f, C.text, BLACK)
+    private val wDesc = ctx.label("", 15f, C.text, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+    private val wSub = ctx.label("", 12.5f, T.dim, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+    private val wHours = ctx.hbox(Gravity.CENTER_VERTICAL)
+    private val wMore = ctx.vbox().apply { visibility = View.GONE }
+    private var weather: ro.vigor.app.data.Weather.Now? = null
+    private val weatherCard = ctx.vbox {
+        background = rounded(T.tile, dp(20).toFloat())
+        setPadding(dp(12), dp(8), dp(10), dp(8))
+        visibility = View.GONE
+        add(ctx.hbox(Gravity.CENTER_VERTICAL) {
+            add(wIcon, dp(44), dp(44))
+            add(wTemp.apply { setPadding(dp(6), 0, dp(8), 0) })
+            add(ctx.vbox { addView(wDesc); addView(wSub) }, 0, weight = 1f)
+            add(wHours)
+        })
+        add(wMore)
+        setOnClickListener {
+            wMore.visibility = if (wMore.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+    }
     private val status = ctx.label("", 12f, C.sub)
     private val updateBanner = ctx.vbox()
 
@@ -326,11 +354,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     init {
         col.setPadding(ctx.dp(18), ctx.dp(10), ctx.dp(18), ctx.dp(100))
-        // antet: data în stânga, conexiune + baterie + rotiță într-o pastilă în dreapta
+        // antet compact: data + salutul în stânga, conexiune + baterie + rotiță în dreapta; dedesubt vremea
         col.add(ctx.hbox(Gravity.CENTER_VERTICAL) {
             add(ctx.vbox {
-                addView(ctx.label("Azi", 15f, C.sub))
-                addView(ctx.label(dateLong(System.currentTimeMillis()).replaceFirstChar { it.uppercase() }, 22f, C.text, BLACK))
+                addView(dateLbl)
+                addView(greeting)
             }, 0, weight = 1f)
             add(ctx.hbox(Gravity.CENTER_VERTICAL) {
                 background = rounded(T.tile, dp(26).toFloat(), dp(1), 0x14FFFFFF)
@@ -339,8 +367,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 add(batteryIcon, dp(22), dp(22)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(8) }
                 add(batteryPct.apply { setPadding(dp(3), 0, dp(4), 0) })
                 add(GearIcon(ctx).apply { setOnClickListener { openSettings() } }, dp(40), dp(40))
-            })
+            }).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = ctx.dp(8) }
         })
+        col.add(weatherCard, top = 12)
         strapIcon.setOnClickListener {
             android.widget.Toast.makeText(ctx, when (app.hr.state.value) {
                 ConnState.CONNECTED -> "Brățară conectată" + app.hr.lastSync.value.let { if (it > 0) " · sincronizat la ${clock(it)}" else "" }
@@ -350,7 +379,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
         col.add(status, top = 6)
         col.add(updateBanner)
-        col.add(greeting, top = 18)
 
         // inelele
         col.add(ctx.hbox {
@@ -440,6 +468,54 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         app.bg({ Insights.today(app.repo) }) { r -> t = r; render(r) }
     }
 
+    private fun loadWeather() {
+        if (weather == null) ro.vigor.app.data.Weather.cached(ctx)?.let { renderWeather(it) }
+        ro.vigor.app.data.Weather.refresh(ctx) { renderWeather(it ?: return@refresh) }
+    }
+
+    private fun renderWeather(w: ro.vigor.app.data.Weather.Now) {
+        weather = w
+        weatherCard.visibility = View.VISIBLE
+        wIcon.code = w.code; wIcon.day = w.day
+        wTemp.text = "${w.temp}°"
+        wDesc.text = ro.vigor.app.data.Weather.text(w.code, w.day)
+        wSub.text = "↑${w.max}°  ↓${w.min}°" + if (w.rain >= 20) "  ·  ploaie ${w.rain}%" else "  ·  resimțit ${w.feels}°"
+        // următoarele 3 ore din 3 în 3 (mini prognoză)
+        wHours.removeAllViews()
+        val now = System.currentTimeMillis()
+        w.hours.filter { it.ts > now }.filterIndexed { i, _ -> i % 3 == 2 }.take(3).forEach { h ->
+            wHours.add(ctx.vbox(Gravity.CENTER_HORIZONTAL) {
+                addView(ctx.label(clock(h.ts).take(2), 11f, T.dim, BOLD).apply { gravity = Gravity.CENTER })
+                add(WeatherIcon(ctx).apply { code = h.code; day = h.day }, dp(22), dp(22))
+                addView(ctx.label("${h.temp}°", 13f, C.text, BOLD).apply { gravity = Gravity.CENTER })
+            }, ctx.dp(38))
+        }
+        // prognoza pe zile (se deschide la apăsare)
+        wMore.removeAllViews()
+        val lo = (w.days.minOfOrNull { it.min } ?: w.min).coerceAtMost(w.min)
+        val hi = (w.days.maxOfOrNull { it.max } ?: w.max).coerceAtLeast(w.max)
+        wMore.add(View(ctx).apply { setBackgroundColor(0x14FFFFFF) }, -1, ctx.dp(1), top = 8)
+        val dayName = java.text.SimpleDateFormat("EEEE", RO)
+        for (d in w.days) {
+            wMore.add(ctx.hbox(Gravity.CENTER_VERTICAL) {
+                add(ctx.label(dayName.format(java.util.Date(d.ts)).replaceFirstChar { it.uppercase() }, 14f, C.text, BOLD), 0, weight = 1.1f)
+                add(WeatherIcon(ctx).apply { code = d.code }, dp(26), dp(26))
+                add(ctx.label(if (d.rain >= 20) "${d.rain}%" else "", 12f, T.blue, BOLD).apply { gravity = Gravity.END }, dp(40))
+                add(ctx.label("${d.min}°", 14f, T.dim, BOLD).apply { gravity = Gravity.END }, dp(36))
+                add(TempRange(ctx, lo, hi, d.min, d.max), 0, dp(6), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).setMargins(dp(8), 0, dp(8), 0) }
+                add(ctx.label("${d.max}°", 14f, C.text, BOLD), dp(32))
+            }, top = 8)
+        }
+        val info = listOfNotNull(
+            w.place.takeIf { it.isNotEmpty() },
+            if (w.sunrise > 0) "răsărit ${clock(w.sunrise)}" else null,
+            if (w.sunset > 0) "apus ${clock(w.sunset)}" else null,
+            "vânt ${w.wind} km/h",
+        ).joinToString("  ·  ")
+        wMore.add(ctx.label(info, 12f, T.dim, BOLD), top = 10)
+        wMore.add(ctx.label("Actualizat la ${clock(w.fetched)} · Open-Meteo", 11f, C.alpha(T.dim, 0.7f)), top = 2)
+    }
+
     private fun renderStatus() {
         val st = app.hr.state.value
         strapIcon.state = when (st) {
@@ -512,6 +588,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val hello = when (hour) { in 5..11 -> "Bună dimineața"; in 12..17 -> "Bună ziua"; else -> "Bună seara" }
         greeting.text = app.repo.prefs.userName.trim().let { if (it.isEmpty()) "$hello!" else "$hello, $it!" }
+        dateLbl.text = dateLong(System.currentTimeMillis())
+        loadWeather()
 
         // „M-am trezit”: dimineața (4–13), când somnul nopții lipsește sau s-a încheiat în ultima oră (poate prea devreme)
         val hourNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
