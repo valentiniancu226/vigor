@@ -207,7 +207,7 @@ class Repository(context: Context) {
         }
     }
 
-    private fun awakeHr(from: Long, to: Long): List<HrSample> {
+    fun awakeHr(from: Long, to: Long): List<HrSample> {
         val sleeps = db.sessionsOverlapping(SessionType.SLEEP, from, to)
         return db.hrBetween(from, to).filter { s -> sleeps.none { s.ts >= it.start && s.ts < (it.end ?: Long.MAX_VALUE) } }
     }

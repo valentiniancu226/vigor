@@ -18,7 +18,7 @@ enum class SessionType { SLEEP, MORNING, WORKOUT }
 data class Session(val id: Long, val type: SessionType, val start: Long, val end: Long?)
 
 /** Stocare locală simplă în SQLite: puls, intervale RR și sesiuni (somn / măsurare dimineață / antrenament). */
-class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 4) {
+class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE hr(ts INTEGER NOT NULL, bpm INTEGER NOT NULL)")
@@ -29,6 +29,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 4) {
         createTemp(db)
         createEnv(db)
         createImported(db)
+        Journal.createTable(db)
     }
 
     private val impCols = listOf("rhr", "hrv", "recovery", "strain", "temp", "resp", "onset", "wake", "asleep", "inbed", "light", "deep", "rem", "awake", "eff")
@@ -82,6 +83,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 4) {
         if (oldVersion < 2) createTemp(db)
         if (oldVersion < 3) createEnv(db)
         if (oldVersion < 4) createImported(db)
+        if (oldVersion < 5) Journal.createTable(db)
     }
 
     /** Importă înregistrări descărcate din brățară; sare peste secundele deja înregistrate live. */
