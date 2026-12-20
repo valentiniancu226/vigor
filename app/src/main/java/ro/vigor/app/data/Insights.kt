@@ -101,7 +101,14 @@ object Insights {
             }
             val dayHrv = raw.mapNotNull { it.second }
             if (dayHrv.size >= 10) repo.prefs.saveDayCalmHrv(d.dayStart, dayHrv.sorted()[(dayHrv.size * 0.75).toInt()])
-            val ref = repo.prefs.dayCalmHrvRef(d.dayStart) ?: baseHrv?.let { 0.65 * it }
+            // Ca la WHOOP, stresul pornește „de la zero” în fiecare dimineață: referința se ajustează după noaptea de azi
+            // (HRV somn azi / baza ta), ca o noapte proastă să scadă recuperarea, nu să ridice stresul toată ziua.
+            // Referința de zi se folosește doar după 3 zile strânse; până atunci 0.65 × HRV-ul de somn.
+            val today = d.hrv?.rmssd
+            val nightRatio = if (today != null && d.baselineHrv != null && d.baselineHrv > 0) (today / d.baselineHrv).coerceIn(0.6, 1.2) else 1.0
+            val dayRef = if (repo.prefs.dayCalmHrv().count { it.key <= d.dayStart && it.key > d.dayStart - 14 * 86_400_000L } >= 3)
+                repo.prefs.dayCalmHrvRef(d.dayStart) else null
+            val ref = dayRef?.let { it * nightRatio } ?: (today ?: baseHrv)?.let { 0.65 * it }
             stressRef = ref; stressRaw = raw
             for ((t, rm, hrr) in raw) {
                 val sHr = ((hrr - 0.02) / 0.25).coerceIn(0.0, 1.0)
