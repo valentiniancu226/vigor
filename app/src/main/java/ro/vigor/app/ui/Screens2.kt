@@ -450,7 +450,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             sb.append("ziua ${ts(d.dayStart)}\nsomn ${d.sleep?.session?.let { ts(it.start) + " - " + (it.end?.let(::ts) ?: "?") } ?: "-"}\n")
             sb.append("puls repaus ${d.hrv?.restingHr ?: repo.restHr()} · puls maxim ${repo.prefs.maxHr} · varsta ${repo.prefs.age}\n")
             sb.append("HRV noapte ${d.hrv?.rmssd} · baza HRV ${d.baselineHrv} · recuperare ${d.recovery}\n")
-            sb.append("stres mediu ${t.stress} · referinta HRV zi ${t.stressRef} · zile ref ${repo.prefs.dayCalmHrv()}\n")
+            sb.append("stres mediu ${t.stress} · referinta HRV zi ${t.stressRef} · zile ref ${repo.prefs.dayCalmHrv()} · puls calm ${repo.prefs.dayCalmHrr()}\n")
             val (tr, min110) = repo.dayTrimp(d.dayStart)
             sb.append("efort 0-21 ${d.strain} · TRIMP $tr · minute peste 110: $min110\n")
             repo.detectedWorkouts(d.dayStart).forEach { w -> sb.append("antrenament ${ts(w.start)} - ${ts(w.end)} puls mediu ${w.avgHr} max ${w.maxHr} efort ${w.strain}\n") }

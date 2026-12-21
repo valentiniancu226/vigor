@@ -93,19 +93,28 @@ class Prefs(context: Context) {
     val maxHr: Int get() = if (maxHrOverride > 0) maxHrOverride else (208 - 0.7 * age).toInt()
 
     /** HRV-ul de zi „liniștit” (percentila 75 a ferestrelor de 3 min), câte o valoare pe zi, ultimele 30 de zile. */
-    fun saveDayCalmHrv(day: Long, v: Double) {
-        val m = dayCalmHrv().toMutableMap(); m[day] = v
+    fun saveDayCalmHrv(day: Long, v: Double) = saveDaily("dayCalmHrv", day, v, "%.1f")
+    fun dayCalmHrv(): Map<Long, Double> = daily("dayCalmHrv")
+    /** Referința pentru stres: mediana zilelor din ultimele 14 (inclusiv azi). */
+    fun dayCalmHrvRef(today: Long): Double? = dailyRef("dayCalmHrv", today)
+
+    /** Pulsul de zi „liniștit” ca % din rezerva de puls (percentila 25 a ferestrelor de 3 min în care stai pe loc). */
+    fun saveDayCalmHrr(day: Long, v: Double) = saveDaily("dayCalmHrr", day, v, "%.3f")
+    fun dayCalmHrr(): Map<Long, Double> = daily("dayCalmHrr")
+    fun dayCalmHrrRef(today: Long): Double? = dailyRef("dayCalmHrr", today)
+
+    private fun saveDaily(key: String, day: Long, v: Double, fmt: String) {
+        val m = daily(key).toMutableMap(); m[day] = v
         val keep = m.keys.sortedDescending().take(30).toSet()
-        sp.edit().putString("dayCalmHrv", m.filterKeys { it in keep }.entries.joinToString(";") { "${it.key}:${"%.1f".format(java.util.Locale.US, it.value)}" }).apply()
+        sp.edit().putString(key, m.filterKeys { it in keep }.entries.joinToString(";") { "${it.key}:${fmt.format(java.util.Locale.US, it.value)}" }).apply()
     }
 
-    fun dayCalmHrv(): Map<Long, Double> = (sp.getString("dayCalmHrv", "") ?: "").split(";").mapNotNull {
+    private fun daily(key: String): Map<Long, Double> = (sp.getString(key, "") ?: "").split(";").mapNotNull {
         val p = it.split(":"); if (p.size == 2) p[0].toLongOrNull()?.let { k -> p[1].toDoubleOrNull()?.let { v -> k to v } } else null
     }.toMap()
 
-    /** Referința pentru stres: mediana zilelor din ultimele 14 (inclusiv azi). */
-    fun dayCalmHrvRef(today: Long): Double? {
-        val v = dayCalmHrv().filterKeys { it <= today && it > today - 14 * 86_400_000L }.values.sorted()
-        return if (v.isEmpty()) null else v[v.size / 2]
+    private fun dailyRef(key: String, today: Long): Double? {
+        val v = daily(key).filterKeys { it <= today && it > today - 14 * 86_400_000L }.values.sorted()
+        return if (v.size < 3) null else v[v.size / 2]
     }
 }

@@ -72,14 +72,27 @@ object Insights {
         val sleepSess = d.sleep?.session
         var stressRef: Double? = null
         var stressRaw: List<Triple<Long, Double?, Double>> = emptyList()
-        if (now > wake) {
+        // Trezirea: dacă noaptea de azi încă n-a fost închisă (detectarea automată așteaptă 10–20 min de veghe),
+        // nu mai pornesc de la 7:00 fix (asta socotea și minutele de somn/trezire ca stres). Caut sesiunea deschisă
+        // sau trezirea din puls; cât timp dormi nu există stres.
+        val openSleep = repo.db.openSession(SessionType.SLEEP)
+        val stressFrom: Long? = when {
+            openSleep != null -> null
+            sleepSess?.end != null -> sleepSess.end
+            else -> repo.db.sessionsOverlapping(SessionType.SLEEP, now - 16 * 3600_000L, now).mapNotNull { it.end }.maxOrNull()
+                ?: Metrics.detectSleep(repo.db.hrBetween(now - 20 * 3600_000L, now), now - 20 * 3600_000L, now, confirm = 1)?.second
+                ?: wake
+        }
+        // primele 20 de minute după trezire nu se socotesc: pulsul urcă firesc când te ridici din pat
+        val stressStart: Long = stressFrom?.plus(20 * 60_000L) ?: Long.MAX_VALUE
+        if (now > stressStart) {
             val maxHr = repo.prefs.maxHr
-            val hrAll = repo.db.hrBetween(wake, now)
-            val rrAll = repo.db.rrBetween(wake, now)
-            val envAll = repo.db.envBetween(wake, now)
+            val hrAll = repo.db.hrBetween(stressStart, now)
+            val rrAll = repo.db.rrBetween(stressStart, now)
+            val envAll = repo.db.envBetween(stressStart, now)
             val win = 3 * 60_000L
             var hi = 0; var ri = 0; var ei = 0
-            var w0 = wake
+            var w0 = stressStart
             val raw = ArrayList<Triple<Long, Double?, Double>>()   // (început, RMSSD strict sau null, % din rezerva de puls)
             while (w0 + win <= now) {
                 val w1 = w0 + win
@@ -110,8 +123,13 @@ object Insights {
                 repo.prefs.dayCalmHrvRef(d.dayStart) else null
             val ref = dayRef?.let { it * nightRatio } ?: (today ?: baseHrv)?.let { 0.65 * it }
             stressRef = ref; stressRaw = raw
+            // Pulsul se compară cu pulsul tău de zi când stai liniștit (percentila 25 a ferestrelor, mediana pe 14 zile),
+            // nu cu pulsul de repaus din somn: treaz și calm, pulsul stă firesc cu 8–12 bătăi peste cel din somn, iar până
+            // în 3.15 asta singur dădea ~15–20 de stres. Până se strâng 3 zile: 7% din rezerva de puls peste repaus.
+            if (raw.size >= 10) repo.prefs.saveDayCalmHrr(d.dayStart, raw.map { it.third }.sorted()[(raw.size * 0.25).toInt()])
+            val calmHrr = (repo.prefs.dayCalmHrrRef(d.dayStart) ?: 0.07).coerceIn(0.0, 0.2)
             for ((t, rm, hrr) in raw) {
-                val sHr = ((hrr - 0.02) / 0.25).coerceIn(0.0, 1.0)
+                val sHr = ((hrr - calmHrr) / 0.2).coerceIn(0.0, 1.0)
                 val v = if (rm != null && ref != null) {
                     val sHrv = ((1 - rm / ref) / 0.6).coerceIn(0.0, 1.0)
                     100 * (0.55 * sHrv + 0.45 * sHr)
