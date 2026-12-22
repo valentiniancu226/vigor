@@ -53,6 +53,23 @@ object Insights {
     const val LOAD_MIN_WEEK = 4
     const val LOAD_MIN_MONTH = 14
 
+    /** Sfârșitul ultimei perioade de ≥30 min (6 × 5 min) cu puls de somn și fără mișcare între [from] și [to], sau null. */
+    private fun lastSleepLikeEnd(repo: Repository, from: Long, to: Long, rhr: Int): Long? {
+        if (to - from < 30 * 60_000L || rhr <= 0) return null
+        val ep = 5 * 60_000L
+        val n = ((to - from) / ep).toInt()
+        val sum = DoubleArray(n); val cnt = IntArray(n); val mv = DoubleArray(n); val mc = IntArray(n)
+        for (x in repo.db.hrBetween(from, to)) { val i = ((x.ts - from) / ep).toInt(); if (i in 0 until n) { sum[i] += x.bpm.toDouble(); cnt[i]++ } }
+        for (e in repo.db.envBetween(from, to)) { val i = ((e.minute - from) / ep).toInt(); if (i in 0 until n) { mv[i] += e.move; mc[i]++ } }
+        val limit = rhr + maxOf(7.0, rhr * 0.15)
+        var run = 0; var end: Long? = null
+        for (i in 0 until n) {
+            val still = mc[i] == 0 || mv[i] / mc[i] <= Repository.MOVE_ACTIVE / 2
+            if (cnt[i] >= 10 && sum[i] / cnt[i] <= limit && still) { run++; if (run >= 6) end = from + (i + 1) * ep } else run = 0
+        }
+        return end
+    }
+
     fun today(repo: Repository): Today {
         val hist = repo.history(30)
         val d = hist.last()
@@ -83,8 +100,11 @@ object Insights {
                 ?: Metrics.detectSleep(repo.db.hrBetween(now - 20 * 3600_000L, now), now - 20 * 3600_000L, now, confirm = 1)?.second
                 ?: wake
         }
+        // Dacă te-ai trezit noaptea (detectarea a închis somnul atunci) și ai adormit la loc, trezirea reală e după
+        // ultima bucată de somn: caut până la prânz perioade de ≥30 min cu puls de somn și fără mișcare.
+        val lastWake = stressFrom?.let { lastSleepLikeEnd(repo, it, minOf(now, d.dayStart + 12 * 3600_000L), rhr) ?: it }
         // primele 20 de minute după trezire nu se socotesc: pulsul urcă firesc când te ridici din pat
-        val stressStart: Long = stressFrom?.plus(20 * 60_000L) ?: Long.MAX_VALUE
+        val stressStart: Long = lastWake?.plus(20 * 60_000L) ?: Long.MAX_VALUE
         if (now > stressStart) {
             val maxHr = repo.prefs.maxHr
             val hrAll = repo.db.hrBetween(stressStart, now)
@@ -125,8 +145,8 @@ object Insights {
             stressRef = ref; stressRaw = raw
             // Pulsul se compară cu pulsul tău de zi când stai liniștit (percentila 25 a ferestrelor, mediana pe 14 zile),
             // nu cu pulsul de repaus din somn: treaz și calm, pulsul stă firesc cu 8–12 bătăi peste cel din somn, iar până
-            // în 3.15 asta singur dădea ~15–20 de stres. Până se strâng 3 zile: 7% din rezerva de puls peste repaus.
-            if (raw.size >= 10) repo.prefs.saveDayCalmHrr(d.dayStart, raw.map { it.third }.sorted()[(raw.size * 0.25).toInt()])
+            // în 3.15 asta singur dădea ~15–20 de stres. Până există o zi întreagă: 7% din rezerva de puls peste repaus.
+            if (raw.size >= 40) repo.prefs.saveDayCalmHrr(d.dayStart, raw.map { it.third }.sorted()[(raw.size * 0.25).toInt()])
             val calmHrr = (repo.prefs.dayCalmHrrRef(d.dayStart) ?: 0.07).coerceIn(0.0, 0.2)
             for ((t, rm, hrr) in raw) {
                 val sHr = ((hrr - calmHrr) / 0.2).coerceIn(0.0, 1.0)

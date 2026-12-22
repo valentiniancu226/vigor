@@ -101,7 +101,7 @@ class Prefs(context: Context) {
     /** Pulsul de zi „liniștit” ca % din rezerva de puls (percentila 25 a ferestrelor de 3 min în care stai pe loc). */
     fun saveDayCalmHrr(day: Long, v: Double) = saveDaily("dayCalmHrr", day, v, "%.3f")
     fun dayCalmHrr(): Map<Long, Double> = daily("dayCalmHrr")
-    fun dayCalmHrrRef(today: Long): Double? = dailyRef("dayCalmHrr", today)
+    fun dayCalmHrrRef(today: Long): Double? = dailyRef("dayCalmHrr", today, 1)
 
     private fun saveDaily(key: String, day: Long, v: Double, fmt: String) {
         val m = daily(key).toMutableMap(); m[day] = v
@@ -113,8 +113,8 @@ class Prefs(context: Context) {
         val p = it.split(":"); if (p.size == 2) p[0].toLongOrNull()?.let { k -> p[1].toDoubleOrNull()?.let { v -> k to v } } else null
     }.toMap()
 
-    private fun dailyRef(key: String, today: Long): Double? {
+    private fun dailyRef(key: String, today: Long, minDays: Int = 3): Double? {
         val v = daily(key).filterKeys { it <= today && it > today - 14 * 86_400_000L }.values.sorted()
-        return if (v.size < 3) null else v[v.size / 2]
+        return if (v.size < minDays) null else v[v.size / 2]
     }
 }
