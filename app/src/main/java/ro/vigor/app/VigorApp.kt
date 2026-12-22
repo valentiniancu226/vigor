@@ -48,7 +48,7 @@ class VigorApp : Application() {
         }
         main.postDelayed(autoSleep, 5_000)
         if (repo.prefs.pcSyncOn) PcSync.start(this)
-        ClaudeLink.start(this)
+        // legătura cu Claude (3.18) e oprită: Valentin n-a fost de acord ca datele să treacă prin releu. Codul rămâne în ClaudeLink.kt.
         alarm = SmartAlarm(this).also { repo.prefs.alarmOn = false; it.start() }
     }
 

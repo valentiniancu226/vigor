@@ -298,7 +298,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             journalToday = list
             journalCount.text = if (total == 0) "" else "$total note în total"
             journalList.removeAllViews()
-            if (list.isEmpty()) journalList.add(ctx.label("Spune sau scrie oricând cum te simți, ce ai mâncat sau băut, cum ai dormit. Salvez nota cu pulsul, stresul și efortul din orele dinainte, ca după câteva săptămâni să găsim tipare.", 13f, C.sub))
+            if (list.isEmpty()) journalList.add(ctx.label("Spune sau scrie oricând cum te simți, ce ai mâncat sau băut, cum ai dormit. Salvez nota cu pulsul, energia și efortul din orele dinainte, ca după câteva săptămâni să găsim tipare.", 13f, C.sub))
             else list.takeLast(3).reversed().forEach { n -> journalList.add(JournalUi.noteRow(ctx, n, false) { loadJournal() }) }
             if (openKey == "journal") reopen()
         }
@@ -325,7 +325,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "effort" to (hostRings to { b: LinearLayout -> effortDetail(b) }),
             "recovery" to (hostRings to { b: LinearLayout -> recoveryDetail(b) }),
             "sleepRing" to (hostRings to { b: LinearLayout -> sleepDetail(b) }),
-            "stress" to (hostStress to { b: LinearLayout -> stressDetail(b); b.add(ctx.space(14), h = ctx.dp(18)); energyDetail(b) }),
+            "stress" to (hostStress to { b: LinearLayout -> if (SHOW_STRESS) { stressDetail(b); b.add(ctx.space(14), h = ctx.dp(18)) }; energyDetail(b) }),
             "rhr" to (hostGrid[0] to tRhr.build), "hrv" to (hostGrid[0] to tHrv.build),
             "resp" to (hostGrid[1] to tResp.build), "temp" to (hostGrid[1] to tTemp.build),
             "active" to (hostGrid[2] to tActive.build), "age" to (hostGrid[2] to tAge.build),
@@ -421,10 +421,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }, top = 18)
         col.add(hostRings)
 
-        // stres și energie
-        section("Stres și energie")
+        // energie (stresul e ascuns din 3.19, la cererea lui Valentin: „nu mă ajută”; se calculează mai departe
+        // pentru energie și jurnal. Pentru a-l readuce: SHOW_STRESS = true)
+        section(if (SHOW_STRESS) "Stres și energie" else "Energie")
         stressDot.background = rounded(C.green, ctx.dp(5).toFloat())
-        col.add(ctx.hbox {
+        if (SHOW_STRESS) col.add(ctx.hbox {
             background = rounded(T.tile, dp(20).toFloat())
             setPadding(dp(16), dp(14), dp(14), dp(14))
             add(ctx.vbox {
@@ -444,7 +445,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             add(energyBar, 0, dp(28), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).setMargins(dp(10), 0, dp(10), 0) }
             add(energyPct)
             setOnClickListener { toggle("stress") }
-        }, top = 10)
+        }, top = if (SHOW_STRESS) 10 else 4)
         col.add(hostStress)
 
         // jurnalul de stare

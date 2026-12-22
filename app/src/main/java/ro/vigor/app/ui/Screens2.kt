@@ -419,7 +419,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
                 }
             }
         }, top = 12)
-        impBox.add(ctx.label("Ca să verifice Claude cifrele de azi (puls, HRV, stres, efort): salvează fișierul, apoi încarcă-l în conversație.", 12f, C.sub), top = 14)
+        impBox.add(ctx.label("Ca să verifice Claude cifrele de azi (puls, HRV, efort): salvează fișierul, apoi încarcă-l în conversație.", 12f, C.sub), top = 14)
         impBox.add(ctx.button("Trimite datele de azi", C.strain, filled = false) {
             val act = ctx as? ro.vigor.app.MainActivity ?: return@button
             val name = "vigor-azi-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".zip"
@@ -445,18 +445,6 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         advanced.addView(section("🛠", "Avansat", "diagnostic, date demo, ștergere date", chev) { advOpen = !advOpen; renderAdvanced() })
         if (!advOpen) return
         (diagText.parent as? android.widget.LinearLayout)?.removeView(diagText)
-        advanced.add(ctx.hbox {
-            add(ctx.label("Legătura cu Claude: ${ro.vigor.app.ClaudeLink.status}", 13f, C.text), 0, weight = 1f)
-            add(ctx.label(if (app.repo.prefs.relayKey.isBlank()) "Pune cheia" else "Schimbă", 14f, C.text, BOLD).apply {
-                gravity = Gravity.CENTER; background = rounded(C.card2, dp(18).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8))
-                setOnClickListener {
-                    val input = android.widget.EditText(ctx).apply { setText(app.repo.prefs.relayKey); setSingleLine(); hint = "cheie releu" }
-                    AlertDialog.Builder(ctx).setTitle("Cheie legătură Claude").setView(input)
-                        .setPositiveButton("Salvează") { _, _ -> app.repo.prefs.relayKey = input.text.toString().trim(); ro.vigor.app.ClaudeLink.restart(app); renderAdvanced() }
-                        .setNegativeButton("Renunță", null).show()
-                }
-            })
-        }, top = 12)
         advanced.add(ctx.label("Jurnal conexiune", 12f, C.sub, BOLD), top = 12)
         advanced.add(diagText, top = 4)
         advanced.add(ctx.button("Copiază jurnalul (pentru ajutor)", C.sub, filled = false) {

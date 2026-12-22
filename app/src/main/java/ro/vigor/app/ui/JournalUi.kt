@@ -199,7 +199,7 @@ object JournalUi {
         if (n.text.isNotEmpty()) add(ctx.label(n.text, 15f, C.text), top = 2)
         val nums = listOfNotNull(
             n.snap["hr_30min"]?.let { "puls 30 min %.0f".format(it) },
-            n.snap["stress_1h"]?.let { "stres 1 h %.0f".format(it) },
+            n.snap["stress_1h"]?.takeIf { SHOW_STRESS }?.let { "stres 1 h %.0f".format(it) },
             n.snap["energy"]?.let { "energie %.0f".format(it) },
             n.snap["effort"]?.let { "efort %.1f".format(it) },
         )

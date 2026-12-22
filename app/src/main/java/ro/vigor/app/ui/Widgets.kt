@@ -120,6 +120,8 @@ fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutPa
 
 /** Lățimea implicită: tot rândul într-o coloană, cât conținutul într-un rând orizontal. */
 const val AUTO = -100
+/** Stresul e ascuns din 3.19 (Valentin: „nu mă ajută”). true = îl readuce în ecran, jurnal și pe calculator. */
+const val SHOW_STRESS = false
 fun LinearLayout.add(v: View, w: Int = AUTO, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, weight: Float = 0f, top: Int = 0): View {
     val ww = if (w != AUTO) w else if (orientation == LinearLayout.HORIZONTAL) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
     addView(v, LinearLayout.LayoutParams(ww, h, weight).apply { topMargin = v.dp(top) })

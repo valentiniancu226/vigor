@@ -260,7 +260,7 @@ object Journal {
             cmp("Somn", { it.sleepMin?.toDouble() }, "min", false, true)
             val stIn = withNotes.mapNotNull { it.snap["stress_1h"] }
             val stAll = notes.filter { t.key !in it.tags }.mapNotNull { it.snap["stress_1h"] }
-            if (stIn.size >= 3 && stAll.size >= 3) lines += "Stresul în ora dinaintea notelor: %.0f față de %.0f la celelalte note".format(stIn.average(), stAll.average())
+            if (ro.vigor.app.ui.SHOW_STRESS && stIn.size >= 3 && stAll.size >= 3) lines += "Stresul în ora dinaintea notelor: %.0f față de %.0f la celelalte note".format(stIn.average(), stAll.average())
             val fIn = withNotes.mapNotNull { it.feel }
             if (fIn.size >= 3) lines += "Cum te-ai simțit: %.1f din 5".format(fIn.average())
             if (lines.isEmpty()) lines += "Încă nu am destule nopți măsurate după aceste zile."
@@ -284,7 +284,7 @@ object Journal {
         }
         feelVs("hrv_night", "HRV-ul nopții")
         feelVs("sleep_min", "cât ai dormit")
-        feelVs("stress_3h", "stresul din ultimele 3 ore")
+        if (ro.vigor.app.ui.SHOW_STRESS) feelVs("stress_3h", "stresul din ultimele 3 ore")
         feelVs("effort", "efortul de peste zi")
         return out.sortedByDescending { it.days } to general
     }
