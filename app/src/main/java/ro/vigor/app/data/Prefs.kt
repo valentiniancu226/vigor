@@ -78,6 +78,10 @@ class Prefs(context: Context) {
         get() = sp.getLong("alarmFired", 0L)
         set(v) = sp.edit().putLong("alarmFired", v).apply()
 
+    /** cheia releului (Cloudflare) prin care Claude citește datele de azi; goală = legătură oprită */
+    var relayKey: String
+        get() = sp.getString("relayKey", "") ?: ""
+        set(v) = sp.edit().putString("relayKey", v).apply()
     /** codul de 6 cifre cerut de aplicația Vigor de pe calculator */
     var pcCode: String
         get() = sp.getString("pcCode", "") ?: ""

@@ -433,36 +433,8 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
 
     /** Arhivă cu datele de azi: rezumat, ferestrele de stres cu calculul lor, puls, RR și mișcare brute. */
     private fun exportToday(out: java.io.OutputStream) {
-        val repo = app.repo
-        val t = ro.vigor.app.data.Insights.today(repo)
-        val d = t.day
-        val now = System.currentTimeMillis()
-        val from = d.sleep?.session?.start ?: d.dayStart
-        val iso = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-        fun ts(x: Long) = iso.format(java.util.Date(x))
         val zip = java.util.zip.ZipOutputStream(out)
-        fun entry(n: String, body: (StringBuilder) -> Unit) {
-            val sb = StringBuilder(); body(sb)
-            zip.putNextEntry(java.util.zip.ZipEntry(n)); zip.write(sb.toString().toByteArray()); zip.closeEntry()
-        }
-        entry("rezumat.txt") { sb ->
-            sb.append("Vigor ${ro.vigor.app.Updater.currentName(ctx)}\nexport ${ts(now)} fus ${java.util.TimeZone.getDefault().id}\n")
-            sb.append("ziua ${ts(d.dayStart)}\nsomn ${d.sleep?.session?.let { ts(it.start) + " - " + (it.end?.let(::ts) ?: "?") } ?: "-"}\n")
-            sb.append("puls repaus ${d.hrv?.restingHr ?: repo.restHr()} · puls maxim ${repo.prefs.maxHr} · varsta ${repo.prefs.age}\n")
-            sb.append("HRV noapte ${d.hrv?.rmssd} · baza HRV ${d.baselineHrv} · recuperare ${d.recovery}\n")
-            sb.append("stres mediu ${t.stress} · referinta HRV zi ${t.stressRef} · zile ref ${repo.prefs.dayCalmHrv()} · puls calm ${repo.prefs.dayCalmHrr()}\n")
-            val (tr, min110) = repo.dayTrimp(d.dayStart)
-            sb.append("efort 0-21 ${d.strain} · TRIMP $tr · minute peste 110: $min110\n")
-            repo.detectedWorkouts(d.dayStart).forEach { w -> sb.append("antrenament ${ts(w.start)} - ${ts(w.end)} puls mediu ${w.avgHr} max ${w.maxHr} efort ${w.strain}\n") }
-        }
-        entry("stres.csv") { sb ->
-            val v = t.stressWin.toMap()
-            sb.append("inceput,stres,rmssd_strict,hrr\n")
-            t.stressRaw.forEach { (w, rm, hrr) -> sb.append("${ts(w)},${v[w] ?: ""},${rm?.let { "%.1f".format(java.util.Locale.US, it) } ?: ""},${"%.3f".format(java.util.Locale.US, hrr)}\n") }
-        }
-        entry("puls.csv") { sb -> sb.append("ts,bpm\n"); repo.db.hrBetween(from, now).forEach { sb.append("${it.ts},${it.bpm}\n") } }
-        entry("rr.csv") { sb -> sb.append("ts,ms\n"); repo.db.rrBetween(from, now).forEach { sb.append("${it.ts},${it.ms}\n") } }
-        entry("miscare.csv") { sb -> sb.append("minut,miscare,contact,n\n"); repo.db.envBetween(from, now).forEach { sb.append("${it.minute},${it.move},${it.contact},${it.n}\n") } }
+        for ((n, body) in ro.vigor.app.DataExport.texts(app)) { zip.putNextEntry(java.util.zip.ZipEntry(n)); zip.write(body.toByteArray()); zip.closeEntry() }
         zip.finish()
     }
 
@@ -473,6 +445,18 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         advanced.addView(section("🛠", "Avansat", "diagnostic, date demo, ștergere date", chev) { advOpen = !advOpen; renderAdvanced() })
         if (!advOpen) return
         (diagText.parent as? android.widget.LinearLayout)?.removeView(diagText)
+        advanced.add(ctx.hbox {
+            add(ctx.label("Legătura cu Claude: ${ro.vigor.app.ClaudeLink.status}", 13f, C.text), 0, weight = 1f)
+            add(ctx.label(if (app.repo.prefs.relayKey.isBlank()) "Pune cheia" else "Schimbă", 14f, C.text, BOLD).apply {
+                gravity = Gravity.CENTER; background = rounded(C.card2, dp(18).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8))
+                setOnClickListener {
+                    val input = android.widget.EditText(ctx).apply { setText(app.repo.prefs.relayKey); setSingleLine(); hint = "cheie releu" }
+                    AlertDialog.Builder(ctx).setTitle("Cheie legătură Claude").setView(input)
+                        .setPositiveButton("Salvează") { _, _ -> app.repo.prefs.relayKey = input.text.toString().trim(); ro.vigor.app.ClaudeLink.restart(app); renderAdvanced() }
+                        .setNegativeButton("Renunță", null).show()
+                }
+            })
+        }, top = 12)
         advanced.add(ctx.label("Jurnal conexiune", 12f, C.sub, BOLD), top = 12)
         advanced.add(diagText, top = 4)
         advanced.add(ctx.button("Copiază jurnalul (pentru ajutor)", C.sub, filled = false) {

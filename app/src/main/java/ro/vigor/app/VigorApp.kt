@@ -48,6 +48,7 @@ class VigorApp : Application() {
         }
         main.postDelayed(autoSleep, 5_000)
         if (repo.prefs.pcSyncOn) PcSync.start(this)
+        ClaudeLink.start(this)
         alarm = SmartAlarm(this).also { repo.prefs.alarmOn = false; it.start() }
     }
 
