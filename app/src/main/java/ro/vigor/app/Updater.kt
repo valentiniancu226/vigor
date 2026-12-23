@@ -98,6 +98,7 @@ object Updater {
                 }
             } catch (e: Exception) {
                 status.value = "Actualizarea a eșuat: ${e.message}"
+                app.hr.resumeAfterUpdate()
             }
         }
     }
@@ -113,8 +114,21 @@ class InstallReceiver : BroadcastReceiver() {
                 ctx.startActivity(confirm)
             }
             PackageInstaller.STATUS_SUCCESS -> Updater.status.value = "Actualizat ✓"
-            else -> Updater.status.value = "Instalarea a fost anulată sau a eșuat: " +
-                (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "")
+            else -> {
+                Updater.status.value = "Instalarea a fost anulată sau a eșuat: " +
+                    (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "")
+                VigorApp.instance.hr.resumeAfterUpdate()
+            }
         }
+    }
+}
+
+/** După o actualizare sau repornirea telefonului aplicația nu rulează; ne reconectăm singuri la brățară. */
+class RestartReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val hr = VigorApp.instance.hr
+        hr.log(if (intent.action == Intent.ACTION_BOOT_COMPLETED) "telefon repornit, reiau legătura" else "aplicație actualizată, reiau legătura")
+        hr.autoReconnect()
     }
 }

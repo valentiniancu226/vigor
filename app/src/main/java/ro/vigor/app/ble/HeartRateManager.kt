@@ -49,6 +49,9 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
+        /** Cât tace brățara până refacem legătura: 3 minute, apoi tot mai rar (cel mult 15), ca să nu consume bateria. */
+        fun silenceLimitMs(relinks: Int): Long = (3L * (relinks + 1)).coerceAtMost(15L) * 60_000L
+
         /** Decodează caracteristica standard Heart Rate Measurement (0x2A37). */
         fun parseHr(v: ByteArray): Pair<Int, List<Int>>? {
             if (v.isEmpty()) return null
@@ -88,6 +91,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private val btManager = ctx.getSystemService(BluetoothManager::class.java)
     private var gatt: BluetoothGatt? = null
     private var userDisconnect = false
+    private var closedForUpdate = false
     private var simThread: Thread? = null
 
     fun bluetoothOn(): Boolean = btManager?.adapter?.isEnabled == true
@@ -295,8 +299,37 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
 
     fun reconnectLast() {
         val a = repo.prefs.lastDeviceAddress ?: return
-        if (state.value == ConnState.IDLE && bluetoothOn()) connect(a, repo.prefs.lastDeviceName)
+        if (state.value == ConnState.IDLE && bluetoothOn()) { closedForUpdate = false; connect(a, repo.prefs.lastDeviceName) }
     }
+
+    /** Reconectare pornită de aplicație, nu de om: nu trece peste o deconectare cerută de el. */
+    fun autoReconnect() { if (!userDisconnect || closedForUpdate) reconnectLast() }
+
+    /** Bluetooth oprit: închidem legătura moartă. Android nu anunță mereu deconectarea, iar starea ar rămâne „conectat”. */
+    private fun onBluetoothOff() {
+        if (simulating.value || state.value == ConnState.IDLE) return
+        log("Bluetooth oprit pe telefon")
+        stopHunt()
+        generation++
+        main.removeCallbacks(watchdog)
+        main.removeCallbacks(keepAlive)
+        main.removeCallbacksAndMessages(RECONNECT_TOKEN)
+        try { gatt?.close() } catch (_: Exception) {}
+        gatt = null
+        ops.clear(); opBusy = false; offloading = false
+        state.value = ConnState.IDLE
+    }
+
+    private val btStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1)) {
+                android.bluetooth.BluetoothAdapter.STATE_OFF -> onBluetoothOff()
+                android.bluetooth.BluetoothAdapter.STATE_ON -> main.postDelayed({ if (state.value == ConnState.IDLE) { log("Bluetooth pornit, reiau legătura"); autoReconnect() } }, 1500)
+            }
+        }
+    }
+
+    init { ctx.registerReceiver(btStateReceiver, android.content.IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)) }
 
     fun disconnect() {
         userDisconnect = true
@@ -315,8 +348,11 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         if (family != Family.GENERIC && state.value == ConnState.CONNECTED) {
             try { whoopCmd(WhoopProtocol.CMD_TOGGLE_REALTIME_HR, byteArrayOf(0)) } catch (_: Exception) {}
         }
-        main.postDelayed({ disconnect() }, 800)
+        main.postDelayed({ if (!userDisconnect) { disconnect(); closedForUpdate = true } }, 800)
     }
+
+    /** Actualizarea n-a mers sau a fost anulată: refacem legătura pe care am închis-o pentru ea. */
+    fun resumeAfterUpdate() { main.postDelayed({ if (closedForUpdate) reconnectLast() }, 1500) }
 
     fun forget() {
         val addr = repo.prefs.lastDeviceAddress
@@ -392,6 +428,10 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private var reassemblers = HashMap<UUID, WhoopProtocol.Reassembler>()
     @Volatile private var lastStdHr = 0L
     @Volatile private var lastAnyHr = 0L
+    /** Momentul ultimului puls live salvat, inclusiv dinainte de repornirea aplicației (0 = niciunul). */
+    @Volatile var lastPulseTs = 0L
+        private set
+    init { io.execute { val t = repo.db.lastHrTs() ?: 0L; if (t > lastPulseTs) lastPulseTs = t } }
     val familyName = Obs<String?>(null)
     /** Jurnal scurt pentru diagnostic (servicii găsite, comenzi trimise, primul puls). */
     private val diagFile = java.io.File(ctx.filesDir, "diag.log")
@@ -444,6 +484,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private val keepAlive = object : Runnable {
         override fun run() {
             if (state.value == ConnState.CONNECTED && family != Family.GENERIC) {
+                if (linkSilent()) { relinkSilent(); return }
                 if (System.currentTimeMillis() - lastAnyHr > 30_000) armRealtime()
                 if (offloading && System.currentTimeMillis() - lastHistoryFrame > 90_000) { offloading = false; syncStatus.value = "Descărcarea s-a întrerupt, reîncerc mai târziu" }
                 if (!offloading && System.currentTimeMillis() - lastOffloadStart > 30 * 60_000) startOffload()
@@ -453,8 +494,34 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         }
     }
 
+    // ---------- legătură „conectată”, dar moartă ----------
+    // Noaptea de 22/23.12: Android a ținut starea „conectat”, dar brățara n-a mai răspuns la nimic ore întregi.
+    // Brățara răspunde la cererea de baterie din fiecare minut chiar și când nu e pe mână, deci tăcerea completă
+    // înseamnă legătură moartă: o închidem și o deschidem din nou.
+    /** Momentul ultimei notificări de orice fel (puls, baterie, istoric) sau al începutului legăturii. */
+    @Volatile private var lastFrameAt = 0L
+    private var silentRelinks = 0
+
+    private fun linkSilent() = family == Family.WHOOP4 && lastFrameAt > 0 &&
+        System.currentTimeMillis() - lastFrameAt > silenceLimitMs(silentRelinks)
+
+    private fun relinkSilent() {
+        val addr = repo.prefs.lastDeviceAddress ?: return
+        silentRelinks++
+        log("brățara nu răspunde deși apare conectată, refac legătura (#$silentRelinks)")
+        offloading = false
+        syncStatus.value = null
+        live.value = live.value.copy(battery = null)
+        state.value = ConnState.RECONNECTING
+        // întâi cerem deconectarea și îi lăsăm timp: cu close() imediat, Android poate ține legătura moartă și ne-am reatașa la ea
+        try { gatt?.let { refreshCache(it); it.disconnect() } } catch (_: Exception) {}
+        val gen = generation
+        main.postDelayed({ if (!userDisconnect && gen == generation) openGatt(addr, autoConnect = isBonded(addr)) }, 2500)
+    }
+
     private fun setupLink(g: BluetoothGatt) {
         ops.clear(); opBusy = false
+        lastFrameAt = System.currentTimeMillis()
         reassemblers.clear()
         family = when {
             g.getService(WhoopProtocol.W5_SERVICE) != null -> Family.WHOOP5
@@ -581,6 +648,8 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     }
 
     private fun onNotify(uuid: UUID, value: ByteArray) {
+        lastFrameAt = System.currentTimeMillis()
+        silentRelinks = 0
         if (uuid == HR_MEASUREMENT) {
             lastStdHr = System.currentTimeMillis()
             onHr(value)
@@ -722,6 +791,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private fun handleSample(now: Long, bpm: Int, rr: List<Int>) {
         if (lastAnyHr == 0L || now - lastAnyHr > 60_000) log("puls primit: $bpm bpm, RR: ${if (rr.isEmpty()) "nu" else "da"}")
         lastAnyHr = now
+        lastPulseTs = now
         io.execute { repo.db.insertHr(now, bpm, rr) }
         for (r in rr) recentRr.addLast(now to r)
         while (recentRr.isNotEmpty() && recentRr.first().first < now - 60_000) recentRr.removeFirst()

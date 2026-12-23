@@ -48,6 +48,8 @@ class HrService : Service() {
         }
         unsub += hr.state.observe { lastUpdate = 0; update() }
         unsub += hr.live.observe { update() }
+        // Android a oprit aplicația și a repornit doar serviciul: reluăm legătura, altfel noaptea rămâne fără date
+        hr.autoReconnect()
     }
 
     private fun build(text: String): Notification {

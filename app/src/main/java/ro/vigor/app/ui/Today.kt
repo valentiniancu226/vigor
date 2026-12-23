@@ -145,6 +145,9 @@ class MetricRow(private val ctx: Context, icon: String, name: String, private va
 // =====================================================================
 // PAGINA „AZI” – singura pagină a aplicației
 // =====================================================================
+/** Sub atâtea minute cu puls nu are sens să alegi pe grafic ora trezirii. */
+private const val MIN_PICK_MINUTES = 30
+
 class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(ctx) {
     private var t: Today? = null
     private var hrvDays = 30
@@ -495,7 +498,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(ctx.label("Valorile sunt estimate din pulsul, HRV-ul și mișcarea înregistrate de brățară. Nu sunt diagnostic medical.", 11f, C.sub).apply { gravity = Gravity.CENTER }, top = 20)
 
         watch(app.hr.live.observe { renderLive() })
-        watch(app.hr.state.observe { renderLive(); renderStatus() })
+        watch(app.hr.state.observe { renderLive() })
         watch(app.hr.recent.observe { if (openKey == "rhr") explorer.tick() })
         watch(app.hr.lastSync.observe { renderStatus() })
         watch(app.hr.syncStatus.observe { renderStatus() })
@@ -573,14 +576,20 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
         // textul apare doar când e ceva de spus: descărcare din memorie sau brățară deconectată
         val msg = app.hr.syncStatus.value?.takeIf { it.startsWith("Descarc") }
-            ?: if (st == ConnState.CONNECTED || st == ConnState.CONNECTING || st == ConnState.RECONNECTING) null
-            else "Brățara nu e conectată · apasă rotița ca s-o conectezi"
+            ?: when {
+                st == ConnState.IDLE || st == ConnState.SCANNING -> "Brățara nu e conectată · apasă rotița ca s-o conectezi"
+                // legătura se reface singură, dar după 10 minute fără puls trebuie să se vadă
+                app.hr.lastPulseTs > 0 && System.currentTimeMillis() - app.hr.lastPulseTs > 10 * 60_000L ->
+                    "Fără puls de la brățară din ${tipDate(app.hr.lastPulseTs)}, ${clock(app.hr.lastPulseTs)} · verifică bateria și dacă e pe mână"
+                else -> null
+            }
         status.text = msg ?: ""
         status.visibility = if (msg == null) View.GONE else View.VISIBLE
     }
 
     // ------------------------------------------------------------- puls
     private fun renderLive() {
+        renderStatus()
         val l = app.hr.live.value
         val ok = app.hr.state.value == ConnState.CONNECTED && l.bpm > 0 && System.currentTimeMillis() - l.ts < 15_000
         liveBpm.text = if (ok) l.bpm.toString() else "–"
@@ -827,7 +836,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val sess = s?.session?.takeIf { it.id > 0 }
         val pFrom = s?.session?.start?.minus(3 * 3600_000L) ?: (now - 10 * 3600_000L)
         val pTo = maxOf(now, s?.session?.end ?: now)
-        box.add(ctx.label(if (sess != null) "Când ai adormit și când te-ai trezit? Trage mânerele pe grafic." else "Când te-ai trezit? Trage cu degetul pe grafic.", 14f, C.text, BOLD), top = 14)
+        val pickTitle = ctx.label(if (sess != null) "Când ai adormit și când te-ai trezit? Trage mânerele pe grafic." else "Când te-ai trezit? Trage cu degetul pe grafic.", 14f, C.text, BOLD)
+        box.add(pickTitle, top = 14)
         val picker = WakePickerView(ctx).apply { from = pFrom; to = pTo; selected = s?.session?.end ?: now
             if (sess != null) { twoHandles = true; onset = sess.start } }
         val saveBtn = ctx.label("", 14f, C.sleep, BOLD).apply {
@@ -845,6 +855,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
         box.add(picker, h = ctx.dp(150), top = 6)
         box.add(ctx.hbox(Gravity.CENTER_HORIZONTAL) { addView(saveBtn) }, top = 8)
+        // fără somn salvat, graficul apare abia după ce știm că există puls de arătat
+        val pickViews = listOf(pickTitle, picker, saveBtn)
+        if (s == null) pickViews.forEach { it.visibility = View.GONE }
         val onsetNote = ctx.label("", 12f, C.sub).apply { visibility = View.GONE }
         box.add(onsetNote, top = 6)
         picker.onChange?.invoke(picker.selected)
@@ -858,6 +871,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             val on = sess?.let { if (it.start == app.repo.prefs.lastOnsetPicked) it.start else app.repo.suggestOnset(it.start) }
             Triple(per.toList(), wake, on)
         }) { (per, sug, on) -> picker.perMin = per; picker.selected = sug
+            if (s == null) {
+                if (per.count { it != null } >= MIN_PICK_MINUTES) pickViews.forEach { it.visibility = View.VISIBLE }
+                else { onsetNote.visibility = View.VISIBLE; onsetNote.text = noPulseText() }
+            }
             if (on != null && sess != null) { picker.onset = on
                 if (on < sess.start - 10 * 60_000L) { onsetNote.visibility = View.VISIBLE
                     onsetNote.text = "Din puls pare că ai adormit pe la ${clock(on)}, mai devreme decât am salvat (${clock(sess.start)}). Dacă e corect, apasă Salvează." } } }
@@ -865,6 +882,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             app.bg({ app.repo.db.deleteSession(s.session.id); app.repo.invalidate(); true }) { app.bump() }
         }, top = 10)
         else if (s != null) note(box, "Noapte adusă din importul Noop/WHOOP. Fazele sunt așezate aproximativ, din totalurile pe faze.", 8)
+    }
+
+    /** De ce nu există grafic: brățara n-a trimis puls. Spune de când și ce e de făcut. */
+    private fun noPulseText(): String {
+        val last = app.hr.lastPulseTs
+        val since = if (last > 0) "Ultimul puls live a venit ${tipDate(last)}, la ${clock(last)}." else "Nu am încă niciun puls salvat."
+        return "Nu am puls de azi-noapte, de aceea nu există grafic. $since\n" +
+            "Verifică bateria brățării, pune-o pe mână și lasă Vigor deschis câteva minute. Dacă noaptea a rămas în memoria brățării, o descarc și somnul apare singur."
     }
 
     private fun journalDetail(box: LinearLayout) {

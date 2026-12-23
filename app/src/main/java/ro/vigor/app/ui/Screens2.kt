@@ -220,7 +220,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
 
         when {
             st == ConnState.CONNECTED || st == ConnState.CONNECTING || st == ConnState.RECONNECTING -> {
-                strap.add(ctx.label(if (st == ConnState.CONNECTED) "Totul e în regulă. Aplicația se reconectează singură după repornire sau actualizare." else "Aștept brățara. Dacă durează peste un minut, bate de 2 ori pe ea.", 12f, C.sub), top = 10)
+                strap.add(ctx.label(if (st == ConnState.CONNECTED && System.currentTimeMillis() - hr.lastPulseTs > 10 * 60_000L) "Conectată, dar fără puls în ultimele 10 minute. Verifică dacă e pe mână; dacă nu răspunde, Vigor reface singur legătura." else if (st == ConnState.CONNECTED) "Totul e în regulă. Aplicația se reconectează singură după repornire sau actualizare." else "Aștept brățara. Dacă durează peste un minut, bate de 2 ori pe ea.", 12f, C.sub), top = 10)
                 if (!hr.simulating.value) strap.add(ctx.button("Nu se conectează? Reasociază brățara", C.sub, filled = false) { confirmRepair() }, top = 12)
                 else strap.add(ctx.button("Oprește simulatorul", C.sub, filled = false) { hr.disconnect() }, top = 12)
             }

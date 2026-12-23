@@ -225,6 +225,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 5) {
         return out
     }
 
+    /** Ultimul puls salvat, fără valori din viitor (ceas greșit). */
+    fun lastHrTs(): Long? = readableDatabase.rawQuery("SELECT MAX(ts) FROM hr WHERE ts<=?", arrayOf(System.currentTimeMillis().toString())).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+
     fun firstHrTs(): Long? = readableDatabase.rawQuery("SELECT MIN(ts) FROM hr", null).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
 
     fun rrBetween(from: Long, to: Long): List<RrSample> {

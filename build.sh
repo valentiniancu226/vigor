@@ -12,7 +12,7 @@ SRC=app/src/main
 echo "> resurse"
 aapt2 compile --dir $SRC/res -o $OUT/res/
 aapt2 link -I "$RES_JAR" --manifest $SRC/AndroidManifest.xml \
-  --min-sdk-version 26 --target-sdk-version 28 --version-code 46 --version-name 3.19 \
+  --min-sdk-version 26 --target-sdk-version 28 --version-code 47 --version-name 3.20 \
   -A $SRC/assets --auto-add-overlay -o $OUT/base.apk $OUT/res/*.flat
 
 echo "> kotlin"

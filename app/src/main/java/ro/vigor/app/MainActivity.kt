@@ -99,6 +99,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        VigorApp.instance.hr.autoReconnect()
         if (current >= 0) screens[current].onShow()
     }
 
