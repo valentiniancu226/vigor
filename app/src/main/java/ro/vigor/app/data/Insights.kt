@@ -44,6 +44,8 @@ data class Today(
     /** Pentru verificare (exportul „Trimite datele de azi”): referința HRV de zi și ferestrele brute (început, RMSSD strict, %HRR) */
     val stressRef: Double? = null,
     val stressRaw: List<Triple<Long, Double?, Double>> = emptyList(),
+    /** Oxigenul din sânge, azi-noapte (estimare); null = brățara n-a trimis semnalul */
+    val spo2: Spo2Night? = null,
 )
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
@@ -262,7 +264,8 @@ object Insights {
         val loadSeries = pastDays.mapIndexed { i, ds -> ds.dayStart to (if (valid[i]) ewma(7, i + 1) else null) }
 
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
-            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), validMonth, stressRef, stressRaw)
+            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), validMonth, stressRef, stressRaw,
+            d.sleep?.session?.let { repo.nightSpo2(it) })
     }
 
     /**

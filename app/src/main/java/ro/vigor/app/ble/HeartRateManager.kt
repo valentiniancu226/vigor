@@ -685,6 +685,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private val histBuf = ArrayList<Triple<Long, Int, List<Int>>>()
     private val tempBuf = ArrayList<Pair<Long, Int>>()
     private val envBuf = ArrayList<ro.vigor.app.data.EnvSample>()
+    private val spo2Buf = ArrayList<ro.vigor.app.data.Spo2Sample>()
     private var histTotal = 0
     private var histSkippedVersion = -1
 
@@ -695,7 +696,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         lastOffloadStart = System.currentTimeMillis()
         lastHistoryFrame = lastOffloadStart
         histTotal = 0
-        synchronized(histBuf) { histBuf.clear(); tempBuf.clear(); envBuf.clear() }
+        synchronized(histBuf) { histBuf.clear(); tempBuf.clear(); envBuf.clear(); spo2Buf.clear() }
         syncStatus.value = "Descarc datele din brățară…"
         log("pornesc descărcarea istoricului (sincronizare rapidă)")
         // memoria biometrică (puls, RR, temperatură, mișcare) cere ceasul setat și modul de sincronizare rapidă
@@ -733,6 +734,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         synchronized(histBuf) {
             if (p.hr in 25..230) histBuf.add(Triple(ts, p.hr, p.rr))
             p.tempRaw?.let { if (it > 0) tempBuf.add(ts to it) }
+            if (p.red > 0 && p.ir > 0) spo2Buf.add(ro.vigor.app.data.Spo2Sample(ts, p.red, p.ir))
         }
     }
 
@@ -744,11 +746,12 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 val recs: List<Triple<Long, Int, List<Int>>>
                 val temps: List<Pair<Long, Int>>
                 val envs: List<ro.vigor.app.data.EnvSample>
-                synchronized(histBuf) { recs = ArrayList(histBuf); temps = ArrayList(tempBuf); envs = ArrayList(envBuf); histBuf.clear(); tempBuf.clear(); envBuf.clear() }
+                val spo2: List<ro.vigor.app.data.Spo2Sample>
+                synchronized(histBuf) { spo2 = ArrayList(spo2Buf); spo2Buf.clear(); recs = ArrayList(histBuf); temps = ArrayList(tempBuf); envs = ArrayList(envBuf); histBuf.clear(); tempBuf.clear(); envBuf.clear() }
                 val ack = m.ack
                 // salvăm întâi local, abia apoi confirmăm brățării (ca să nu piardă date)
                 io.execute {
-                    val ok = try { repo.db.importHistory(recs, temps); repo.db.importEnv(envs); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
+                    val ok = try { repo.db.importHistory(recs, temps); repo.db.importEnv(envs); repo.db.importSpo2(spo2); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
                     if (ok) {
                         histTotal += recs.size
                         syncStatus.value = "Descarc datele din brățară… ${histTotal / 60} min de date"

@@ -18,7 +18,7 @@ enum class SessionType { SLEEP, MORNING, WORKOUT }
 data class Session(val id: Long, val type: SessionType, val start: Long, val end: Long?)
 
 /** Stocare locală simplă în SQLite: puls, intervale RR și sesiuni (somn / măsurare dimineață / antrenament). */
-class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 5) {
+class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 6) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE hr(ts INTEGER NOT NULL, bpm INTEGER NOT NULL)")
@@ -30,6 +30,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 5) {
         createEnv(db)
         createImported(db)
         Journal.createTable(db)
+        createSpo2(db)
     }
 
     private val impCols = listOf("rhr", "hrv", "recovery", "strain", "temp", "resp", "onset", "wake", "asleep", "inbed", "light", "deep", "rem", "awake", "eff")
@@ -84,6 +85,31 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 5) {
         if (oldVersion < 3) createEnv(db)
         if (oldVersion < 4) createImported(db)
         if (oldVersion < 5) Journal.createTable(db)
+        if (oldVersion < 6) createSpo2(db)
+    }
+
+    private fun createSpo2(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS spo2(ts INTEGER PRIMARY KEY, red INTEGER NOT NULL, ir INTEGER NOT NULL)")
+    }
+
+    /** Semnalul brut pentru SpO2, o valoare pe secundă; ce e mai vechi de 90 de zile se șterge. */
+    fun importSpo2(samples: List<Spo2Sample>) {
+        if (samples.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val st = db.compileStatement("INSERT OR REPLACE INTO spo2(ts,red,ir) VALUES(?,?,?)")
+            for (s in samples) { st.bindLong(1, s.ts); st.bindLong(2, s.red.toLong()); st.bindLong(3, s.ir.toLong()); st.executeInsert() }
+            db.delete("spo2", "ts<?", arrayOf((System.currentTimeMillis() - 90 * Repository.DAY).toString()))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun spo2Between(from: Long, to: Long): List<Spo2Sample> {
+        val out = ArrayList<Spo2Sample>()
+        readableDatabase.rawQuery("SELECT ts,red,ir FROM spo2 WHERE ts>=? AND ts<? ORDER BY ts", arrayOf(from.toString(), to.toString()))
+            .use { c -> while (c.moveToNext()) out.add(Spo2Sample(c.getLong(0), c.getInt(1), c.getInt(2))) }
+        return out
     }
 
     /** Importă înregistrări descărcate din brățară; sare peste secundele deja înregistrate live. */
@@ -290,6 +316,6 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 5) {
 
     fun clearAll() {
         val db = writableDatabase
-        db.execSQL("DELETE FROM hr"); db.execSQL("DELETE FROM rr"); db.execSQL("DELETE FROM session"); db.execSQL("DELETE FROM temp"); db.execSQL("DELETE FROM env"); db.execSQL("DELETE FROM imported")
+        db.execSQL("DELETE FROM hr"); db.execSQL("DELETE FROM rr"); db.execSQL("DELETE FROM session"); db.execSQL("DELETE FROM temp"); db.execSQL("DELETE FROM env"); db.execSQL("DELETE FROM spo2"); db.execSQL("DELETE FROM imported")
     }
 }

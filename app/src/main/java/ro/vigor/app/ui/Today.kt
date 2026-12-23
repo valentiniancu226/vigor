@@ -250,6 +250,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val tHrv = Tile("hrv", "💚", "HRV") { hrvDetail(it) }
     private val tResp = Tile("resp", "🌬️", "Respirație") { respDetail(it) }
     private val tTemp = Tile("temp", "🌡", "Temp. piele") { tempDetail(it) }
+    private val tSpo2 = Tile("spo2", "🩸", "SpO₂") { spo2Detail(it) }
     private val tActive = Tile("active", "🏃", "Activ") { activeDetail(it) }
     private val tAge = Tile("age", "🟢", "Vârsta") { ageDetail(it) }
 
@@ -320,7 +321,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     // ---- detaliile: se deschid sub secțiunea apăsată, unul singur odată ----
     private val hostRings = ctx.vbox()
     private val hostStress = ctx.vbox()
-    private val hostGrid = List(3) { ctx.vbox() }
+    private val hostGrid = List(4) { ctx.vbox() }
     private val hostSleep = ctx.vbox()
     private var openKey: String? = null
     private val builders: Map<String, Pair<LinearLayout, (LinearLayout) -> Unit>> by lazy {
@@ -330,8 +331,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "sleepRing" to (hostRings to { b: LinearLayout -> sleepDetail(b) }),
             "stress" to (hostStress to { b: LinearLayout -> if (SHOW_STRESS) { stressDetail(b); b.add(ctx.space(14), h = ctx.dp(18)) }; energyDetail(b) }),
             "rhr" to (hostGrid[0] to tRhr.build), "hrv" to (hostGrid[0] to tHrv.build),
-            "resp" to (hostGrid[1] to tResp.build), "temp" to (hostGrid[1] to tTemp.build),
-            "active" to (hostGrid[2] to tActive.build), "age" to (hostGrid[2] to tAge.build),
+            "resp" to (hostGrid[1] to tResp.build), "spo2" to (hostGrid[1] to tSpo2.build),
+            "temp" to (hostGrid[2] to tTemp.build), "active" to (hostGrid[2] to tActive.build),
+            "age" to (hostGrid[3] to tAge.build),
             "sleep" to (hostSleep to { b: LinearLayout -> sleepDetail(b) }),
             "load" to (hostLoad to { b: LinearLayout -> effortDetail(b) }),
             "journal" to (hostJournal to { b: LinearLayout -> journalDetail(b) }),
@@ -346,7 +348,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         (explorerTitle.parent as? LinearLayout)?.removeView(explorerTitle)
         (explorerStats.parent as? LinearLayout)?.removeView(explorerStats)
         (listOf(hostRings, hostStress, hostSleep, hostLoad, hostJournal) + hostGrid).forEach { it.removeAllViews() }
-        val tiles = listOf(tRhr, tHrv, tResp, tTemp, tActive, tAge)
+        val tiles = listOf(tRhr, tHrv, tResp, tSpo2, tTemp, tActive, tAge)
         tiles.forEach { it.root.background = rounded(if (it.key == openKey) T.tileHi else T.tile, ctx.dp(20).toFloat(), if (it.key == openKey) ctx.dp(1) else 0, C.alpha(C.green, 0.5f)) }
         val k = openKey ?: return
         val (host, build) = builders[k] ?: return
@@ -472,10 +474,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
         // monitorul sănătății: plăci câte două
         section("Monitorul sănătății")
-        listOf(tRhr to tHrv, tResp to tTemp, tActive to tAge).forEachIndexed { i, (a, b) ->
+        listOf(tRhr to tHrv, tResp to tSpo2, tTemp to tActive, tAge to null).forEachIndexed { i, (a, b) ->
             col.add(ctx.hbox {
                 add(a.root, 0, dp(132), weight = 1f)
-                add(b.root, 0, dp(132), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
+                if (b != null) add(b.root, 0, dp(132), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
             }, top = if (i == 0) 4 else 12)
             col.add(hostGrid[i])
         }
@@ -701,6 +703,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         tResp.set(resp?.let { "%.1f".format(it) } ?: "–", "/min",
             resp?.let { r -> t.respBase?.let { b -> if (r > b + 1.5) "peste media ta" else "normal" } ?: "baza se formează" } ?: "din somn",
             resp?.let { ((it - 8) / 12).toFloat() }, T.blue)
+        val ox = t.spo2
+        tSpo2.set(ox?.pct?.let { "~$it" } ?: "–", "%", spo2Status(t),
+            ox?.pct?.let { (it - 88) / 12f }, T.teal)
         val td = d.tempDev
         tTemp.set(td?.let { "%+.1f".format(it) } ?: "–", "°C", if (td != null) tempWord(td) else tempStatus(t),
             td?.let { ((it + 1.5) / 3.0).toFloat() }, td?.let { tempColor(it) } ?: C.sub)
@@ -1106,6 +1111,49 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             t.respBase?.let { "Media ta din nopțile anterioare: %.1f pe minut.".format(it) },
             "O calculez din cum variază pulsul cu fiecare respirație, în timpul somnului. La adulți, 12–20 pe minut e obișnuit, dar contează mai ales diferența față de tine: peste +1.5 față de medie poate anunța o răceală sau oboseală, și scade puțin recuperarea.",
         ).joinToString("\n\n"))
+    }
+
+    private fun spo2Status(t: Today): String {
+        val o = t.spo2
+        return when {
+            o?.pct != null -> "estimare din somn"
+            o?.raw != null -> "calcul nesigur"
+            o != null -> "semnal prea slab"
+            t.day.sleep == null -> "fără somn"
+            else -> "de la noapte"
+        }
+    }
+
+    private fun spo2Detail(box: LinearLayout) {
+        val t = t ?: return
+        val o = t.spo2
+        title(box, "Oxigenul din sânge, azi-noapte")
+        if (o?.pct != null) {
+            val chart = LineChartView(ctx).apply {
+                color = T.teal; yAxis = true; unit = "%"
+                values = o.points.map { it.second.toFloat() }
+                minY = minOf(90f, values.minOf { it!! }); maxY = maxOf(100f, values.maxOf { it!! })
+                labels = o.points.mapIndexed { i, p -> if (i == 0 || i == o.points.size / 2 || i == o.points.size - 1) clock(p.first) else "" }
+                scrub.tip = { i -> o.points.getOrNull(i)?.let { (ts, v) -> clock(ts) + "\n~${v.roundToInt()}%" } }
+            }
+            box.add(chart, h = ctx.dp(150), top = 8)
+        }
+        note(box, when {
+            o?.pct != null -> "Mediana nopții: ~${o.pct}%, din ${o.windows} minute cu semnal bun."
+            o?.raw != null -> "Calculul a dat ${o.raw.roundToInt()}%, în afara intervalului 90–100% în care pot avea încredere în el. Nu îl arăt ca rezultat."
+            o != null -> "Brățara a trimis semnalul, dar doar ${o.windows} din ${o.total} minute sunt destul de clare (am nevoie de ${ro.vigor.app.data.Spo2.MIN_WINDOWS})."
+            t.day.sleep == null -> "Apare după o noapte cu brățara pe mână."
+            else -> "Nu am semnalul de oxigen pentru noaptea asta. Vigor îl salvează începând cu versiunea 3.21."
+        })
+        title(box, "Ultimele 30 de nopți", 14)
+        val hist = LineChartView(ctx).apply { color = T.teal; dots = true; yAxis = true; unit = "%"; minY = 90f; maxY = 100f }
+        box.add(hist, h = ctx.dp(130), top = 8)
+        app.bg({ app.repo.spo2History(30) }) { h ->
+            hist.values = h.map { it.second?.pct?.toFloat() }
+            hist.labels = sparseLabels(h.map { it.first })
+            hist.scrub.tip = { i -> h.getOrNull(i)?.let { (d, n) -> tipDate(d) + "\n" + (n?.pct?.let { "~$it%" } ?: "fără estimare") } }
+        }
+        note(box, "WHOOP nu trimite procentul, ci doar lumina roșie și infraroșie. Procentul e estimat cu o formulă generală, necalibrată pe brățara ta, și poate greși cu câteva procente. Nu îl folosi pentru decizii medicale; pentru asta ai nevoie de un pulsoximetru.")
     }
 
     private fun ageDetail(box: LinearLayout) {

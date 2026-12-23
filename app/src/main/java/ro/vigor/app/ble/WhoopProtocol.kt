@@ -114,7 +114,8 @@ object WhoopProtocol {
         data class Battery(val percent: Int) : Parsed()
         /** Înregistrare din memoria brățării (o secundă). hr = 0 dacă formatul nu e cunoscut. */
         class History(val version: Int, val unix: Long, val hr: Int, val rr: List<Int>, val tempRaw: Int?,
-            val grav: FloatArray? = null, val contact: Int? = null, val light: Int? = null) : Parsed()
+            val grav: FloatArray? = null, val contact: Int? = null, val light: Int? = null,
+            val red: Int = 0, val ir: Int = 0) : Parsed()
         class Meta(val kind: Int, val ack: ByteArray?) : Parsed()
     }
 
@@ -183,11 +184,12 @@ object WhoopProtocol {
                     val n = (f[22].toInt() and 0xFF).coerceAtMost(4)
                     val rr = ArrayList<Int>()
                     for (i in 0 until n) { val v = le16(f, 23 + 2 * i); if (v > 0) rr.add(v) }
-                    // vector de gravitație (f32 la 40/44/48), contact cu pielea (55), lumină ambientală brută (74)
+                    // vector de gravitație (f32 la 40/44/48), contact cu pielea (55), lumină ambientală brută (74),
+                    // SpO2: lumina roșie (68) și infraroșie (70), ADC brut
                     val g = floatArrayOf(f32(f, 40), f32(f, 44), f32(f, 48))
                     val gOk = g.all { !it.isNaN() && kotlin.math.abs(it) < 8f }
                     return Parsed.History(version, unix, f[21].toInt() and 0xFF, rr, le16(f, 72),
-                        if (gOk) g else null, f[55].toInt() and 0xFF, le16(f, 74))
+                        if (gOk) g else null, f[55].toInt() and 0xFF, le16(f, 74), le16(f, 68), le16(f, 70))
                 }
                 return Parsed.History(version, unix, 0, emptyList(), null)
             }
