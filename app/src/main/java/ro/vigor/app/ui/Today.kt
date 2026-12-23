@@ -505,14 +505,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         app.bg({ Insights.today(app.repo) to daySlots() }) { (r, sl) -> t = r; dial.slots = sl; render(r) }
     }
 
-    /** Pulsul mediu pe sferturi de oră, din ultimele 24 de ore, și dacă dormeai. */
+    /** Pulsul mediu pentru fiecare rază a cadranului (ultimele 12 ore) și dacă dormeai. */
     private fun daySlots(): List<DayDial.Slot> {
-        val q = 15 * 60_000L; val now = System.currentTimeMillis()
-        val from = now / q * q - 95 * q
+        val q = DayDial.STEP; val now = System.currentTimeMillis()
+        val from = now / q * q - (DayDial.COUNT - 1) * q
         val hr = app.repo.db.hrBuckets(from, now + 1, q).associate { it.ts to it.avg }
         val sleeps = app.repo.db.sessionsOverlapping(ro.vigor.app.data.SessionType.SLEEP, from, now).map { it.start to (it.end ?: now) }
         val today = Repository.startOfDay(now)
-        return (0 until 96).map { i -> val ts = from + i * q; val mid = ts + q / 2
+        return (0 until DayDial.COUNT).map { i -> val ts = from + i * q; val mid = ts + q / 2
             DayDial.Slot(ts, hr[ts], sleeps.any { (a, b) -> mid >= a && mid < b }, ts < today) }
     }
 

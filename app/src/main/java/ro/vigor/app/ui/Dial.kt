@@ -14,11 +14,11 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// Piesele grafice ale paginii „Azi” (stil 3.23): cadranul de 24 de ore, barele pe zile, comutatorul.
+// Piesele grafice ale paginii „Azi” (din 3.23): cadranul cu ultimele 12 ore, barele pe zile, comutatorul.
 
 /**
- * Pulsul din ultimele 24 de ore pe un cadran: o rază la fiecare sfert de oră, cu atât mai lungă cu cât pulsul e mai mare.
- * Violet = somn, albastru = treaz, stins = ieri, punctul alb = acum.
+ * Pulsul din ultimele 12 ore pe un cadran de ceas obișnuit: o rază la [STEP] (7,5 minute), cu atât mai lungă cu cât pulsul e mai mare.
+ * Violet = somn, albastru = treaz, punctul alb = acum (unde ar fi acul orelor).
  * Apăsat pe raze arată pulsul de la ora aceea; apăsat în mijloc cheamă [onCenter].
  */
 class DayDial(ctx: Context) : View(ctx) {
@@ -37,8 +37,8 @@ class DayDial(ctx: Context) : View(ctx) {
     private val cal = java.util.Calendar.getInstance()
     private val clear = Runnable { sel = -1; invalidate() }
 
-    /** Locul pe cadran (0–95, 0 = miezul nopții, sus) al momentului [ts]. */
-    private fun pos(ts: Long): Int { cal.timeInMillis = ts; return cal.get(java.util.Calendar.HOUR_OF_DAY) * 4 + cal.get(java.util.Calendar.MINUTE) / 15 }
+    /** Locul pe cadran (0–95, 0 = ora 12, sus) al momentului [ts]. */
+    private fun pos(ts: Long): Int { cal.timeInMillis = ts; return cal.get(java.util.Calendar.HOUR) * 8 + (cal.get(java.util.Calendar.MINUTE) * 60 + cal.get(java.util.Calendar.SECOND)) / 450 }
 
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
@@ -58,19 +58,18 @@ class DayDial(ctx: Context) : View(ctx) {
         val hi = maxOf(v.maxOrNull() ?: 110f, lo + 65f)
         p.style = Paint.Style.STROKE
         for (i in 0 until 96) {
-            val s = byPos[i]; val bpm = s?.bpm
+            val s = byPos[i] ?: continue; val bpm = s.bpm
             p.strokeWidth = (if (i == sel) 5f else 3.2f) * u
             if (bpm == null) { p.color = T.track; ray(i, 104f, 105f); continue }
-            p.color = C.alpha(if (s.asleep) C.light else C.strain, when { i == sel -> 1f; sel >= 0 -> 0.35f; s.yesterday && !s.asleep -> 0.3f; else -> 1f })
+            p.color = C.alpha(if (s.asleep) C.light else C.strain, when { i == sel -> 1f; sel >= 0 -> 0.35f; else -> 1f })
             ray(i, 104f, 104f + 4f + 42f * ((bpm - lo) / (hi - lo)).coerceIn(0f, 1f))
         }
-        // inelul: porțiunile de somn și de azi
+        // inelul: porțiunile de somn și cele în care erai treaz
         p.strokeWidth = 4f * u
         r.set(cx - 93 * u, cy - 93 * u, cx + 93 * u, cy + 93 * u)
         var i = 0
         while (i < slots.size) {
             val s = slots[i]
-            if (!s.asleep && s.yesterday) { i++; continue }
             var j = i
             while (j + 1 < slots.size && slots[j + 1].asleep == s.asleep) j++
             p.color = if (s.asleep) C.sleep else C.strain
@@ -86,13 +85,13 @@ class DayDial(ctx: Context) : View(ctx) {
             p.color = C.text; c.drawCircle(x, y, 5.5f * u, p)
         }
         p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.typeface = Fonts.regular
-        // orele, din două în două (0 sus, 12 jos), ca pe un ceas de 24 de ore
-        p.textSize = 12.5f * u
-        for (h in 0 until 24 step 2) {
-            val a = Math.toRadians(h * 15.0 - 90)
-            p.typeface = if (h % 6 == 0) BOLD else Fonts.regular
-            p.color = C.alpha(C.text, if (h % 6 == 0) 0.95f else 0.6f)
-            c.drawText("$h", cx + 77 * u * cos(a).toFloat(), cy + 77 * u * sin(a).toFloat() + 4.5f * u, p)
+        // orele, ca pe un ceas de perete
+        p.textSize = 13f * u
+        for (h in 1..12) {
+            val a = Math.toRadians(h * 30.0 - 90)
+            p.typeface = if (h % 3 == 0) BOLD else Fonts.regular
+            p.color = C.alpha(C.text, if (h % 3 == 0) 0.95f else 0.6f)
+            c.drawText("$h", cx + 77 * u * cos(a).toFloat(), cy + 77 * u * sin(a).toFloat() + 4.7f * u, p)
         }
         val s = byPos[sel]
         p.typeface = BLACK; p.textSize = 42f * u; p.letterSpacing = -0.03f
@@ -122,12 +121,18 @@ class DayDial(ctx: Context) : View(ctx) {
     private fun center(x: Float, y: Float) = hypot(x - width / 2f, y - height / 2f) < 64 * unit(width)
     private fun pick(x: Float, y: Float) {
         val a = Math.toDegrees(atan2((y - height / 2f).toDouble(), (x - width / 2f).toDouble())) + 90
-        sel = ((a / 3.75).roundToInt() + 96) % 96
+        sel = (((a / 3.75).roundToInt() + 96) % 96).takeIf { it in byPos } ?: -1
         invalidate(); removeCallbacks(clear); postDelayed(clear, 4000)
     }
     override fun onDetachedFromWindow() { removeCallbacks(clear); sel = -1; super.onDetachedFromWindow() }
 
-    private companion object { const val R_MAX = 152f }
+    companion object {
+        private const val R_MAX = 152f
+        /** Cât timp acoperă o rază. */
+        const val STEP = 450_000L
+        /** Două raze mai puțin decât un tur întreg: golul de după punctul alb desparte „acum” de „acum 12 ore”. */
+        const val COUNT = 94
+    }
 }
 
 /** Bare rotunjite pe zile, cu cea aleasă aprinsă și valoarea ei deasupra (implicit ultima). */
