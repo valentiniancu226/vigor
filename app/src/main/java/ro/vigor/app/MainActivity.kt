@@ -48,8 +48,8 @@ class MainActivity : Activity() {
         // fundal nuanțat discret după recuperarea de azi (verde / galben / roșu)
         unsubTint = VigorApp.instance.todayRecovery.observe { rec ->
             val tint = if (rec == null) C.bg else C.recovery(rec)
-            val top = blend(C.bg, tint, if (rec == null) 0f else 0.16f)
-            val mid = blend(C.bg, tint, if (rec == null) 0f else 0.05f)
+            val top = blend(C.bg, tint, if (rec == null) 0f else 0.09f)
+            val mid = blend(C.bg, tint, if (rec == null) 0f else 0.025f)
             root.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, mid, C.bg, C.bg))
             window.statusBarColor = top
         }

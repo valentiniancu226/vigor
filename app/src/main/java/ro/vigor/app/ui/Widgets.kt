@@ -25,12 +25,12 @@ object C {
     const val line = 0xFF262D38.toInt()
     const val text = 0xFFFFFFFF.toInt()
     const val sub = 0xFF8A94A6.toInt()
-    const val green = 0xFF2BE07F.toInt()
-    const val yellow = 0xFFFFD60A.toInt()
-    const val red = 0xFFFF453A.toInt()
-    const val strain = 0xFF2F8CFF.toInt()
+    const val green = 0xFF2FD07A.toInt()
+    const val yellow = 0xFFF2C94C.toInt()
+    const val red = 0xFFFF5A5F.toInt()
+    const val strain = 0xFF3E8BFF.toInt()
     const val sleep = 0xFF8C7CFF.toInt()
-    const val hrv = 0xFF00E5C8.toInt()
+    const val hrv = 0xFF36D6C3.toInt()
     const val heart = 0xFFFF4D6D.toInt()
     const val deep = 0xFF5B48E8.toInt()
     const val light = 0xFF9C8CFF.toInt()
@@ -67,13 +67,14 @@ object Fonts {
     var regular: Typeface = Typeface.DEFAULT
     var bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
     var black: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-    /** Toate textele sunt cu atât mai mari decât mărimea scrisă în cod (utilizatorul le vrea mari). */
-    const val SCALE = 1.12f
+    /** Mărimile din cod sunt cele reale din 3.22 (1.12 era prea mare); sub [MIN] nu coboară niciun text. */
+    const val SCALE = 1f
+    const val MIN = 11.5f
 
     fun init(ctx: Context) {
         try {
             fun w(weight: Int) = Typeface.createFromAsset(ctx.assets, "fonts/Nunito-$weight.ttf")
-            regular = w(600); bold = w(800); black = w(900)
+            regular = w(500); bold = w(700); black = w(800)
         } catch (_: Throwable) {}
     }
 }
@@ -85,7 +86,7 @@ val CONDENSED: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
 fun Context.label(s: String, size: Float = 14f, color: Int = C.text, face: Typeface? = null, caps: Boolean = false) =
     TextView(this).apply {
         text = if (caps) s.uppercase() else s
-        textSize = size * Fonts.SCALE
+        textSize = maxOf(size, Fonts.MIN) * Fonts.SCALE
         setTextColor(color)
         typeface = face ?: Fonts.regular
         if (caps) letterSpacing = 0.1f
@@ -124,26 +125,30 @@ const val AUTO = -100
 const val SHOW_STRESS = false
 fun LinearLayout.add(v: View, w: Int = AUTO, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, weight: Float = 0f, top: Int = 0): View {
     val ww = if (w != AUTO) w else if (orientation == LinearLayout.HORIZONTAL) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
-    addView(v, LinearLayout.LayoutParams(ww, h, weight).apply { topMargin = v.dp(top) })
+    // un buton singur într-o coloană e cât textul lui, nu cât tot rândul
+    val www = if (w == AUTO && orientation == LinearLayout.VERTICAL && v.tag == BTN) ViewGroup.LayoutParams.WRAP_CONTENT else ww
+    addView(v, LinearLayout.LayoutParams(www, h, weight).apply { topMargin = v.dp(top) })
     return v
 }
 
+private const val BTN = "btn"
 fun Context.button(text: String, color: Int = C.green, filled: Boolean = true, onClick: () -> Unit) = TextView(this).apply {
-    this.text = text.uppercase()
-    textSize = 14f
+    this.text = text
+    tag = BTN
+    textSize = 13f
     typeface = BOLD
-    letterSpacing = 0.08f
     gravity = Gravity.CENTER
-    setTextColor(if (filled) C.bg else color)
-    background = if (filled) rounded(color, dp(26).toFloat()) else rounded(Color.TRANSPARENT, dp(26).toFloat(), dp(2), color)
-    setPadding(dp(18), dp(14), dp(18), dp(14))
+    setTextColor(if (filled) brighten(color, 0.25f) else if (color == C.sub) T.label else color)
+    background = if (filled) rounded(C.alpha(color, 0.2f), dp(10).toFloat(), dp(1), C.alpha(color, 0.35f)) else rounded(C.card2, dp(10).toFloat(), dp(1), C.line)
+    minHeight = dp(36)
+    setPadding(dp(14), dp(8), dp(14), dp(8))
     isClickable = true
     setOnClickListener { onClick() }
 }
 
-fun Context.pill(text: String, color: Int) = label(text, 12f, color, BOLD).apply {
+fun Context.pill(text: String, color: Int) = label(text, 11.5f, color, BOLD).apply {
     background = rounded(C.alpha(color, 0.15f), dp(20).toFloat())
-    setPadding(dp(10), dp(4), dp(10), dp(4))
+    setPadding(dp(8), dp(3), dp(8), dp(3))
 }
 
 /** Statistică: valoare mare + unitate + etichetă. */
@@ -334,6 +339,8 @@ class LineChartView(ctx: Context) : View(ctx) {
     /** Arată valorile pe axa verticală și marchează minimul și maximul pe grafic. */
     var yAxis = false
     var unit = ""
+    /** doar linia, fără caroiaj (graficul mic dintr-o placă) */
+    var bare = false
     val scrub = Scrub(this)
     private var xs = FloatArray(0)
     private var ys = arrayOfNulls<Float>(0)
@@ -351,7 +358,7 @@ class LineChartView(ctx: Context) : View(ctx) {
         val bottomPad = if (labels.isNotEmpty()) dp(18).toFloat() else 0f
         val w = width.toFloat(); val h = height - bottomPad
         p.style = Paint.Style.STROKE; p.strokeWidth = 1f; p.color = C.alpha(C.line, 0.7f); p.pathEffect = null; p.shader = null
-        for (k in 1..3) c.drawLine(0f, h * k / 4, w, h * k / 4, p)
+        if (!bare) for (k in 1..3) c.drawLine(0f, h * k / 4, w, h * k / 4, p)
         if (labels.isNotEmpty()) {
             p.style = Paint.Style.FILL; p.color = C.sub; p.textSize = 10f * resources.displayMetrics.scaledDensity
             p.textAlign = Paint.Align.CENTER
@@ -362,6 +369,7 @@ class LineChartView(ctx: Context) : View(ctx) {
             }
         }
         if (pts.size < 2) {
+            if (bare) return
             p.style = Paint.Style.FILL; p.color = C.sub; p.textSize = 12f * resources.displayMetrics.scaledDensity; p.textAlign = Paint.Align.CENTER
             c.drawText("Nu sunt încă date", w / 2, h / 2, p); return
         }
@@ -513,6 +521,7 @@ class HypnogramView(ctx: Context) : View(ctx) {
             val x0 = labelW + i * w; val x1 = labelW + (j + 1) * w
             val col = stageColor(s)
             prev?.let { (py, pc) ->
+                p.color = col
                 p.shader = LinearGradient(0f, py + rowH * 0.32f, 0f, y + rowH * 0.32f, pc, col, Shader.TileMode.CLAMP)
                 p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat()
                 c.drawLine(x0, py + rowH * 0.32f, x0, y + rowH * 0.32f, p); p.shader = null
@@ -520,7 +529,8 @@ class HypnogramView(ctx: Context) : View(ctx) {
             p.style = Paint.Style.FILL
             p.color = C.alpha(col, 0.22f)
             r.set(x0, y - dp(2), x1, y + rowH * 0.64f + dp(2)); c.drawRoundRect(r, dp(5).toFloat(), dp(5).toFloat(), p)
-            p.shader = LinearGradient(0f, y, 0f, y + rowH * 0.64f, col, C.alpha(col, 0.7f), Shader.TileMode.CLAMP)
+            p.color = col   // plin: altfel transparența de mai sus stinge și degradeul
+            p.shader = LinearGradient(0f, y, 0f, y + rowH * 0.64f, col, C.alpha(col, 0.85f), Shader.TileMode.CLAMP)
             r.set(x0, y, x1 + 0.5f, y + rowH * 0.64f); c.drawRoundRect(r, dp(4).toFloat(), dp(4).toFloat(), p); p.shader = null
             prev = y to col
             i = j + 1

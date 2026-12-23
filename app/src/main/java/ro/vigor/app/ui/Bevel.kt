@@ -14,19 +14,23 @@ import kotlin.math.sin
 // Piesele grafice ale paginii „Azi” (stil 3.0): inele mari, cadranul de stres, bara de energie din liniuțe,
 // bara verticală din plăcile „Monitorul sănătății”.
 
-/** Culori pentru plăcile mai deschise din 3.0. */
+/** Aceleași culori ca în Vigor de pe laptop (desktop/index.html). */
 object T {
-    const val tile = 0xFF1D2229.toInt()
-    const val tileHi = 0xFF262C35.toInt()
-    const val track = 0xFF2B313A.toInt()
-    const val disc = 0xFF181C22.toInt()
-    const val label = 0xFFAAB3BF.toInt()
-    const val dim = 0xFF7D8794.toInt()
-    const val orange = 0xFFFF9F0A.toInt()
-    const val orange2 = 0xFFFF375F.toInt()
-    const val teal = 0xFF00E5C8.toInt()
-    const val blue = 0xFF40C8FF.toInt()
+    const val tile = 0xFF11151B.toInt()
+    const val tileHi = 0xFF1A2029.toInt()
+    const val edge = 0xFF1C232D.toInt()
+    const val track = 0xFF1C232D.toInt()
+    const val disc = 0xFF0C1015.toInt()
+    const val label = 0xFFCFD6E2.toInt()
+    const val dim = 0xFF8A94A6.toInt()
+    const val orange = 0xFFFFB454.toInt()
+    const val orange2 = 0xFFFF7A6B.toInt()
+    const val teal = 0xFF36D6C3.toInt()
+    const val blue = 0xFF4FC3F7.toInt()
 }
+
+/** Fundalul unui card: închis, cu o margine fină, ca pe laptop. */
+fun Context.tileBg(on: Boolean = false, edge: Int = T.edge) = rounded(if (on) T.tileHi else T.tile, dp(18).toFloat(), dp(1), edge)
 
 /** Inel mare cu disc, pistă, arc în gradient cu strălucire și text în mijloc. Se umple animat. */
 class ScoreRing(ctx: Context) : View(ctx) {
@@ -66,11 +70,10 @@ class ScoreRing(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val s = min(width, height).toFloat()
         val cx = width / 2f; val cy = height / 2f
-        val stroke = s * 0.085f
+        val stroke = s * 0.07f
         val outer = s / 2 - stroke * 1.1f      // loc pentru strălucire, ca să nu se taie în pătrat
         val rad = outer - stroke * 0.95f
-        p.style = Paint.Style.FILL; p.shader = null; p.maskFilter = null
-        p.color = T.disc; c.drawCircle(cx, cy, outer, p)
+        p.shader = null; p.maskFilter = null
         p.style = Paint.Style.STROKE; p.strokeWidth = stroke; p.color = T.track
         c.drawCircle(cx, cy, rad, p)
         r.set(cx - rad, cy - rad, cx + rad, cy + rad)
@@ -78,30 +81,20 @@ class ScoreRing(ctx: Context) : View(ctx) {
             val sweep = 360f * shown
             val sg = SweepGradient(cx, cy, intArrayOf(c1, c2, c2), floatArrayOf(0f, maxOf(shown, 0.01f), 1f))
             val m = android.graphics.Matrix(); m.setRotate(-90f, cx, cy); sg.setLocalMatrix(m)
-            glow.shader = sg; glow.strokeWidth = stroke * 1.3f; glow.alpha = 200
-            glow.maskFilter = BlurMaskFilter(stroke * 0.9f, BlurMaskFilter.Blur.NORMAL)
+            glow.shader = sg; glow.strokeWidth = stroke * 1.15f; glow.alpha = 120
+            glow.maskFilter = BlurMaskFilter(stroke * 0.8f, BlurMaskFilter.Blur.NORMAL)
             c.drawArc(r, -90f, sweep, false, glow)
             glow.maskFilter = null; glow.alpha = 255; glow.strokeWidth = stroke
             c.drawArc(r, -90f, sweep, false, glow)
-            // luciu: o dungă subțire mai deschisă pe mijlocul arcului, ca să nu pară mat
-            glow.shader = null; glow.color = 0x55FFFFFF; glow.strokeWidth = stroke * 0.22f
-            r.inset(-stroke * 0.18f, -stroke * 0.18f)
-            c.drawArc(r, -90f, sweep, false, glow)
-            r.inset(stroke * 0.18f, stroke * 0.18f)
-            // capătul arcului: punct luminos
-            val a = Math.toRadians(-90.0 + sweep)
-            p.style = Paint.Style.FILL; p.color = 0xFFFFFFFF.toInt()
-            c.drawCircle(cx + rad * cos(a).toFloat(), cy + rad * sin(a).toFloat(), stroke * 0.22f, p)
         }
-        p.style = Paint.Style.FILL; p.color = T.tileHi
-        c.drawCircle(cx, cy, rad - stroke * 0.95f, p)
+        p.style = Paint.Style.FILL
         p.color = C.text; p.textAlign = Paint.Align.CENTER; p.typeface = BLACK
-        val big = s * (if (value.length > 4) 0.17f else 0.2f)
+        val big = s * (if (value.length > 4) 0.19f else 0.22f)
         p.textSize = big
         val hasSub = sub.isNotEmpty()
         c.drawText(value, cx, cy + big * (if (hasSub) 0.2f else 0.36f), p)
         if (hasSub) {
-            p.typeface = BOLD; p.textSize = s * 0.085f; p.color = C.sub
+            p.typeface = BOLD; p.textSize = s * 0.095f; p.color = C.sub
             c.drawText(sub, cx, cy + big * 0.2f + s * 0.12f, p)
         }
     }
@@ -140,12 +133,12 @@ class TickBar(ctx: Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(c: Canvas) {
-        val w = dp(3).toFloat(); val gap = dp(4).toFloat()
+        val w = dp(2.5f).toFloat(); val gap = dp(3.5f).toFloat()
         val n = ((width + gap) / (w + gap)).toInt()
         val lit = (n * fraction).toInt()
         for (i in 0 until n) {
             p.color = color; p.alpha = if (i < lit) 255 else 45
-            if (i < lit) p.setShadowLayer(w * 1.2f, 0f, 0f, C.alpha(color, 0.7f)) else p.clearShadowLayer()
+            if (i < lit) p.setShadowLayer(w, 0f, 0f, C.alpha(color, 0.45f)) else p.clearShadowLayer()
             val x = i * (w + gap)
             c.drawRoundRect(x, 0f, x + w, height.toFloat(), w / 2, w / 2, p)
         }
@@ -165,7 +158,7 @@ class VBar(ctx: Context) : View(ctx) {
         val f = fraction ?: return
         val top = minOf(h * (1 - f), h - w)
         p.shader = android.graphics.LinearGradient(0f, top, 0f, h, brighten(color), color, android.graphics.Shader.TileMode.CLAMP)
-        p.setShadowLayer(w * 0.9f, 0f, 0f, C.alpha(color, 0.8f))
+        p.setShadowLayer(w * 0.7f, 0f, 0f, C.alpha(color, 0.45f))
         c.drawRoundRect(0f, top, w, h, w / 2, w / 2, p)
         p.shader = null; p.clearShadowLayer()
     }

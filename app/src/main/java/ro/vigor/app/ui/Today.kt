@@ -162,27 +162,27 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     // ---- antetul ----
     private val strapIcon = StrapIcon(ctx)
     private val batteryIcon = BatteryIcon(ctx)
-    private val batteryPct = ctx.label("", 13f, C.text, BOLD)
-    private val dateLbl = ctx.label("", 14f, T.label, BOLD)
-    private val greeting = ctx.label("", 24f, C.text, BLACK).apply {
+    private val batteryPct = ctx.label("", 12f, C.text, BOLD)
+    private val dateLbl = ctx.label("", 12f, C.sub, BOLD)
+    private val greeting = ctx.label("", 20f, C.text, BLACK).apply {
         maxLines = 1
-        setAutoSizeTextTypeUniformWithConfiguration(14, (24 * Fonts.SCALE).toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        setAutoSizeTextTypeUniformWithConfiguration(14, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     }
 
     // ---- vremea (Open-Meteo): acum + 3 ore următoare; apăsat = prognoza pe zile ----
     private val wIcon = WeatherIcon(ctx)
-    private val wTemp = ctx.label("", 30f, C.text, BLACK)
-    private val wDesc = ctx.label("", 15f, C.text, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-    private val wSub = ctx.label("", 12.5f, T.dim, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+    private val wTemp = ctx.label("", 22f, C.text, BLACK)
+    private val wDesc = ctx.label("", 13f, C.text, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+    private val wSub = ctx.label("", 11.5f, T.dim).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val wHours = ctx.hbox(Gravity.CENTER_VERTICAL)
     private val wMore = ctx.vbox().apply { visibility = View.GONE }
     private var weather: ro.vigor.app.data.Weather.Now? = null
     private val weatherCard = ctx.vbox {
-        background = rounded(T.tile, dp(20).toFloat())
+        background = ctx.tileBg()
         setPadding(dp(12), dp(8), dp(10), dp(8))
         visibility = View.GONE
         add(ctx.hbox(Gravity.CENTER_VERTICAL) {
-            add(wIcon, dp(44), dp(44))
+            add(wIcon, dp(34), dp(34))
             add(wTemp.apply { setPadding(dp(6), 0, dp(8), 0) })
             add(ctx.vbox { addView(wDesc); addView(wSub) }, 0, weight = 1f)
             add(wHours)
@@ -208,9 +208,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     }
 
     // ---- cele trei inele ----
-    private val ringEffort = ScoreRing(ctx).apply { c1 = T.orange; c2 = T.orange2 }
+    private val ringEffort = ScoreRing(ctx).apply { c1 = C.strain; c2 = T.blue }
     private val ringRecovery = ScoreRing(ctx).apply { c1 = C.green; c2 = T.teal }
-    private val ringSleep = ScoreRing(ctx).apply { c1 = C.sleep; c2 = T.blue }
+    private val ringSleep = ScoreRing(ctx).apply { c1 = C.deep; c2 = C.light }
 
     // ---- stres și energie ----
     private val stressDial = StressDial(ctx)
@@ -220,24 +220,30 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val sMin = ctx.label("–", 22f, C.text, BLACK)
     private val sAvg = ctx.label("–", 22f, C.text, BLACK)
     private val energyBar = TickBar(ctx)
-    private val energyPct = ctx.label("–", 21f, C.text, BLACK)
+    private val energyIcon = GlyphIcon(ctx, G.BATTERY, C.green)
+    private val energyPct = ctx.label("–", 15f, C.text, BLACK)
 
     // ---- plăcile „Monitorul sănătății” ----
-    private inner class Tile(val key: String, icon: String, name: String, val build: (LinearLayout) -> Unit) {
-        val value = ctx.label("–", 32f, C.text, BLACK)
-        val unit = ctx.label("", 15f, C.sub, BOLD)
-        val sub = ctx.label("", 13f, T.dim)
+    private inner class Tile(val key: String, glyph: G, color: Int, name: String, chart: View? = null, val build: (LinearLayout) -> Unit) {
+        val value = ctx.label("–", 23f, C.text, BLACK)
+        val unit = ctx.label("", 12f, C.sub, BOLD)
+        val sub = ctx.label("", 11.5f, T.dim)
         val bar = VBar(ctx)
         val root = android.widget.FrameLayout(ctx).apply {
-            background = rounded(T.tile, ctx.dp(20).toFloat())
+            background = ctx.tileBg()
             val inner = ctx.vbox {
-                setPadding(dp(16), dp(14), dp(28), dp(14))
-                add(ctx.label("$icon  $name", 16f, T.label, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                add(ctx.hbox(Gravity.BOTTOM) { addView(value); addView(unit.apply { setPadding(dp(4), 0, 0, dp(4)) }) }, top = 8)
-                add(sub.apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, top = 1)
+                setPadding(dp(12), dp(11), dp(if (chart == null) 22 else 12), dp(10))
+                add(ctx.hbox {
+                    add(GlyphIcon(ctx, glyph, color), dp(24), dp(24))
+                    add(ctx.label(name, 13f, T.label, BOLD).apply { setPadding(dp(8), 0, 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, 0, weight = 1f)
+                })
+                add(ctx.hbox(Gravity.BOTTOM) { addView(value); addView(unit.apply { setPadding(dp(3), 0, 0, dp(3)) }) }, top = 5)
+                add(sub.apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             }
             addView(inner, android.widget.FrameLayout.LayoutParams(-1, -2))
-            addView(bar, android.widget.FrameLayout.LayoutParams(ctx.dp(8), -1).apply { gravity = Gravity.END; setMargins(0, ctx.dp(14), ctx.dp(12), ctx.dp(14)) })
+            // în dreapta: bara de nivel sau, unde contează evoluția, un grafic mic
+            if (chart == null) addView(bar, android.widget.FrameLayout.LayoutParams(ctx.dp(5), -1).apply { gravity = Gravity.END; setMargins(0, ctx.dp(13), ctx.dp(11), ctx.dp(13)) })
+            else addView(chart, android.widget.FrameLayout.LayoutParams(ctx.dp(84), ctx.dp(34)).apply { gravity = Gravity.END or Gravity.TOP; setMargins(0, ctx.dp(38), ctx.dp(10), 0) })
             setOnClickListener { toggle(key) }
         }
         fun set(v: String, u: String, s: String, f: Float?, col: Int) {
@@ -246,19 +252,17 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
     }
 
-    private val tRhr = Tile("rhr", "❤️", "Puls repaus") { pulseDetail(it) }
-    private val tHrv = Tile("hrv", "💚", "HRV") { hrvDetail(it) }
-    private val tResp = Tile("resp", "🌬️", "Respirație") { respDetail(it) }
-    private val tTemp = Tile("temp", "🌡", "Temp. piele") { tempDetail(it) }
-    private val tSpo2 = Tile("spo2", "🩸", "SpO₂") { spo2Detail(it) }
-    private val tActive = Tile("active", "🏃", "Activ") { activeDetail(it) }
-    private val tAge = Tile("age", "🟢", "Vârsta") { ageDetail(it) }
+    private val tRhr = Tile("rhr", G.HEART, C.heart, "Puls repaus") { pulseDetail(it) }
+    private val tHrv = Tile("hrv", G.HRV, C.hrv, "HRV") { hrvDetail(it) }
+    private val tResp = Tile("resp", G.WIND, T.blue, "Respirație") { respDetail(it) }
+    private val tTemp = Tile("temp", G.TEMP, C.yellow, "Temp. piele") { tempDetail(it) }
+    private val tSpo2 = Tile("spo2", G.DROP, C.heart, "SpO₂") { spo2Detail(it) }
+    private val tActive = Tile("active", G.RUN, T.blue, "Activ") { activeDetail(it) }
+    private val tAge = Tile("age", G.AGE, C.green, "Vârsta") { ageDetail(it) }
 
-    // ---- încărcarea cardio ----
-    private val loadValue = ctx.label("–", 36f, C.text, BLACK)
-    private val loadWord = ctx.label("", 14f, C.sub, BOLD)
-    private val loadChart = LineChartView(ctx).apply { color = 0xFF8E7CFF.toInt(); minY = 1f; maxY = 13f }
-    private val hostLoad = ctx.vbox()
+    // ---- încărcarea cardio (placă lângă SpO₂) ----
+    private val loadChart = LineChartView(ctx).apply { color = C.sleep; bare = true; isClickable = false }
+    private val tLoad = Tile("load", G.LOAD, C.sleep, "Încărcare cardio", loadChart) { effortDetail(it) }
 
     // ---- somnul de azi-noapte ----
     private val sleepTitle = ctx.label("–", 16f, C.text, BLACK)
@@ -266,22 +270,22 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val sleepLegend = ctx.label("", 11f, T.dim)
 
     // ---- pastila cu pulsul live (plutește jos) ----
-    private val liveBpm = ctx.label("–", 22f, C.text, BLACK)
-    private val heartGlyph = ctx.label("♥", 24f, C.heart).apply { gravity = Gravity.CENTER }
+    private val liveBpm = ctx.label("–", 17f, C.text, BLACK)
+    private val heartGlyph = ctx.label("♥", 17f, C.heart).apply { gravity = Gravity.CENTER }
     private val miniMonitor = PulseMonitorView(ctx).apply {
         showHeart = false
         // inima din stânga bate în ritmul pulsului tău
         onBeat = { b -> val sc = 0.9f + 0.32f * b.coerceIn(0f, 1f); heartGlyph.scaleX = sc; heartGlyph.scaleY = sc }
     }
     private val livePill = ctx.hbox {
-        background = rounded(0xE6262C35.toInt(), dp(30).toFloat(), dp(1), 0x22FFFFFF)
+        background = rounded(0xF7161B22.toInt(), dp(23).toFloat(), dp(1), C.line)
         elevation = dp(10).toFloat()
-        setPadding(dp(18), 0, dp(18), 0)
-        add(heartGlyph, dp(30), dp(30))
-        add(liveBpm.apply { setPadding(dp(10), 0, 0, 0) })
-        add(ctx.label(" bpm acum", 12f, C.sub).apply { setPadding(0, dp(4), 0, 0) })
-        add(miniMonitor, 0, dp(32), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
-        add(ctx.label("›", 22f, C.sub, BOLD).apply { setPadding(dp(10), 0, 0, dp(3)) })
+        setPadding(dp(12), 0, dp(14), 0)
+        add(heartGlyph, dp(24), dp(24))
+        add(liveBpm.apply { setPadding(dp(7), 0, 0, 0) })
+        add(ctx.label(" bpm acum", 12f, C.sub).apply { setPadding(0, dp(3), 0, 0) })
+        add(miniMonitor, 0, dp(26), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
+        add(ctx.label("›", 16f, C.sub, BOLD).apply { setPadding(dp(8), 0, 0, dp(2)) })
         setOnClickListener { toggle("rhr"); scrollTo(hostOf("rhr")) }
     }
     // ---- jurnalul de stare: butonul cu microfon (oricând), notele de azi ----
@@ -293,16 +297,16 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         setOnLongClickListener { JournalUi.write(ctx) { loadJournal() }; true }
     }
     private val journalList = ctx.vbox()
-    private val journalCount = ctx.label("", 13f, T.dim, BOLD)
+    private val journalCount = ctx.label("", 11.5f, T.dim)
     private val hostJournal = ctx.vbox()
     private var journalToday: List<ro.vigor.app.data.JournalNote> = emptyList()
     private fun loadJournal() {
         val from = ro.vigor.app.data.Repository.startOfDay(System.currentTimeMillis())
         app.bg({ ro.vigor.app.data.Journal.between(app.repo.db, from, from + ro.vigor.app.data.Repository.DAY) to ro.vigor.app.data.Journal.count(app.repo.db) }) { (list, total) ->
             journalToday = list
-            journalCount.text = if (total == 0) "" else "$total note în total"
+            journalCount.text = if (total == 0) "" else if (total == 1) "1 notă în total" else "$total note în total"
             journalList.removeAllViews()
-            if (list.isEmpty()) journalList.add(ctx.label("Spune sau scrie oricând cum te simți, ce ai mâncat sau băut, cum ai dormit. Salvez nota cu pulsul, energia și efortul din orele dinainte, ca după câteva săptămâni să găsim tipare.", 13f, C.sub))
+            if (list.isEmpty()) journalList.add(ctx.label("Spune sau scrie oricând cum te simți, ce ai mâncat sau băut, cum ai dormit. Salvez nota cu pulsul, energia și efortul din orele dinainte, ca după câteva săptămâni să găsim tipare.", 12f, C.sub))
             else list.takeLast(3).reversed().forEach { n -> journalList.add(JournalUi.noteRow(ctx, n, false) { loadJournal() }) }
             if (openKey == "journal") reopen()
         }
@@ -310,11 +314,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     override val root: View = android.widget.FrameLayout(ctx).apply {
         addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -1))
-        addView(livePill, android.widget.FrameLayout.LayoutParams(-1, ctx.dp(58)).apply {
-            gravity = Gravity.BOTTOM; setMargins(ctx.dp(16), 0, ctx.dp(16 + 58 + 10), ctx.dp(18))
+        addView(livePill, android.widget.FrameLayout.LayoutParams(-1, ctx.dp(46)).apply {
+            gravity = Gravity.BOTTOM; setMargins(ctx.dp(16), 0, ctx.dp(16 + 46 + 10), ctx.dp(14))
         })
-        addView(micBtn, android.widget.FrameLayout.LayoutParams(ctx.dp(58), ctx.dp(58)).apply {
-            gravity = Gravity.BOTTOM or Gravity.END; setMargins(0, 0, ctx.dp(16), ctx.dp(18))
+        addView(micBtn, android.widget.FrameLayout.LayoutParams(ctx.dp(46), ctx.dp(46)).apply {
+            gravity = Gravity.BOTTOM or Gravity.END; setMargins(0, 0, ctx.dp(16), ctx.dp(14))
         })
     }
 
@@ -331,11 +335,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "sleepRing" to (hostRings to { b: LinearLayout -> sleepDetail(b) }),
             "stress" to (hostStress to { b: LinearLayout -> if (SHOW_STRESS) { stressDetail(b); b.add(ctx.space(14), h = ctx.dp(18)) }; energyDetail(b) }),
             "rhr" to (hostGrid[0] to tRhr.build), "hrv" to (hostGrid[0] to tHrv.build),
-            "resp" to (hostGrid[1] to tResp.build), "spo2" to (hostGrid[1] to tSpo2.build),
-            "temp" to (hostGrid[2] to tTemp.build), "active" to (hostGrid[2] to tActive.build),
-            "age" to (hostGrid[3] to tAge.build),
+            "resp" to (hostGrid[1] to tResp.build), "temp" to (hostGrid[1] to tTemp.build),
+            "spo2" to (hostGrid[2] to tSpo2.build), "load" to (hostGrid[2] to tLoad.build),
+            "active" to (hostGrid[3] to tActive.build), "age" to (hostGrid[3] to tAge.build),
             "sleep" to (hostSleep to { b: LinearLayout -> sleepDetail(b) }),
-            "load" to (hostLoad to { b: LinearLayout -> effortDetail(b) }),
             "journal" to (hostJournal to { b: LinearLayout -> journalDetail(b) }),
         )
     }
@@ -347,14 +350,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         (explorer.parent as? LinearLayout)?.removeView(explorer)
         (explorerTitle.parent as? LinearLayout)?.removeView(explorerTitle)
         (explorerStats.parent as? LinearLayout)?.removeView(explorerStats)
-        (listOf(hostRings, hostStress, hostSleep, hostLoad, hostJournal) + hostGrid).forEach { it.removeAllViews() }
-        val tiles = listOf(tRhr, tHrv, tResp, tSpo2, tTemp, tActive, tAge)
-        tiles.forEach { it.root.background = rounded(if (it.key == openKey) T.tileHi else T.tile, ctx.dp(20).toFloat(), if (it.key == openKey) ctx.dp(1) else 0, C.alpha(C.green, 0.5f)) }
+        (listOf(hostRings, hostStress, hostSleep, hostJournal) + hostGrid).forEach { it.removeAllViews() }
+        val tiles = listOf(tRhr, tHrv, tResp, tTemp, tSpo2, tLoad, tActive, tAge)
+        tiles.forEach { it.root.background = if (it.key == openKey) ctx.tileBg(true, C.alpha(C.hrv, 0.55f)) else ctx.tileBg() }
         val k = openKey ?: return
         val (host, build) = builders[k] ?: return
-        val box = ctx.vbox { background = rounded(T.tile, dp(20).toFloat()); setPadding(dp(14), dp(14), dp(14), dp(14)) }
+        val box = ctx.vbox { background = ctx.tileBg(); setPadding(dp(14), dp(14), dp(14), dp(14)) }
         build(box)
-        host.add(box, top = 12)
+        host.add(box, top = 10)
     }
     private fun scrollTo(v: View?) { v ?: return; scroll.post { scroll.smoothScrollTo(0, (v.top - ctx.dp(200)).coerceAtLeast(0)) } }
 
@@ -383,10 +386,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         return f.format(java.util.Date(st)) + " – " + f2.format(java.util.Date(en))
     }
 
-    private fun section(title: String) = col.add(ctx.label(title, 22f, C.text, BLACK), top = 30)
+    private fun section(title: String) = col.add(ctx.label(title, 15f, C.text, BLACK), top = 18)
 
     init {
-        col.setPadding(ctx.dp(18), ctx.dp(10), ctx.dp(18), ctx.dp(100))
+        col.setPadding(ctx.dp(16), ctx.dp(8), ctx.dp(16), ctx.dp(80))
         // antet compact: data + salutul în stânga, conexiune + baterie + rotiță în dreapta; dedesubt vremea
         col.add(ctx.hbox(Gravity.CENTER_VERTICAL) {
             add(ctx.vbox {
@@ -394,12 +397,12 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 addView(greeting)
             }, 0, weight = 1f)
             add(ctx.hbox(Gravity.CENTER_VERTICAL) {
-                background = rounded(T.tile, dp(26).toFloat(), dp(1), 0x14FFFFFF)
-                setPadding(dp(8), dp(4), dp(4), dp(4))
-                add(strapIcon, dp(32), dp(32))
-                add(batteryIcon, dp(22), dp(22)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(8) }
+                background = rounded(T.tile, dp(20).toFloat(), dp(1), T.edge)
+                setPadding(dp(6), dp(3), dp(3), dp(3))
+                add(strapIcon, dp(26), dp(26))
+                add(batteryIcon, dp(20), dp(20)).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(8) }
                 add(batteryPct.apply { setPadding(dp(3), 0, dp(4), 0) })
-                add(GearIcon(ctx).apply { setOnClickListener { openSettings() } }, dp(40), dp(40))
+                add(GearIcon(ctx).apply { setOnClickListener { openSettings() } }, dp(34), dp(34))
             }).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = ctx.dp(8) }
         })
         col.add(weatherCard, top = 12)
@@ -417,21 +420,21 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(ctx.hbox {
             for ((ring, name, key) in listOf(Triple(ringEffort, "Efort", "effort"), Triple(ringRecovery, "Recuperare", "recovery"), Triple(ringSleep, "Somn", "sleepRing"))) {
                 add(ctx.vbox(Gravity.CENTER_HORIZONTAL) {
-                    setPadding(dp(2), 0, dp(2), 0)
+                    setPadding(dp(7), 0, dp(7), 0)
                     add(ring, -1, 0); ring.layoutParams = LinearLayout.LayoutParams(-1, 0).also { ring.square = true }
-                    add(ctx.label(name, 17f, T.label, BOLD).apply { gravity = Gravity.CENTER }, top = 6)
+                    add(ctx.label(name, 13f, T.label, BOLD).apply { gravity = Gravity.CENTER }, top = 2)
                     setOnClickListener { toggle(key) }
                 }, 0, weight = 1f)
             }
-        }, top = 18)
+        }, top = 12)
         col.add(hostRings)
 
         // energie (stresul e ascuns din 3.19, la cererea lui Valentin: „nu mă ajută”; se calculează mai departe
         // pentru energie și jurnal. Pentru a-l readuce: SHOW_STRESS = true)
-        section(if (SHOW_STRESS) "Stres și energie" else "Energie")
+        if (SHOW_STRESS) section("Stres și energie")
         stressDot.background = rounded(C.green, ctx.dp(5).toFloat())
         if (SHOW_STRESS) col.add(ctx.hbox {
-            background = rounded(T.tile, dp(20).toFloat())
+            background = ctx.tileBg()
             setPadding(dp(16), dp(14), dp(14), dp(14))
             add(ctx.vbox {
                 add(ctx.hbox { add(stressDot, dp(9), dp(9)); add(ctx.label("Stresul de azi", 18f, C.text, BLACK).apply { setPadding(dp(8), 0, 0, 0) }) })
@@ -444,58 +447,45 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             setOnClickListener { toggle("stress") }
         }, top = 4)
         col.add(ctx.hbox {
-            background = rounded(T.tile, dp(20).toFloat())
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            add(ctx.label("⚡", 21f, T.orange))
-            add(energyBar, 0, dp(28), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).setMargins(dp(10), 0, dp(10), 0) }
+            background = ctx.tileBg()
+            setPadding(dp(12), dp(10), dp(14), dp(10))
+            add(energyIcon, dp(24), dp(24))
+            add(ctx.label("Energie", 13f, T.label, BOLD).apply { setPadding(dp(8), 0, dp(4), 0) })
+            add(energyBar, 0, dp(16), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).setMargins(dp(10), 0, dp(10), 0) }
             add(energyPct)
             setOnClickListener { toggle("stress") }
-        }, top = if (SHOW_STRESS) 10 else 4)
+        }, top = if (SHOW_STRESS) 10 else 12)
         col.add(hostStress)
-
-        // jurnalul de stare
-        section("Jurnal de stare")
-        col.add(ctx.vbox {
-            background = rounded(T.tile, dp(20).toFloat())
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            add(ctx.hbox {
-                add(ctx.vbox { addView(ctx.label("🎙  Notele de azi", 18f, C.text, BLACK)); addView(journalCount) }, 0, weight = 1f)
-                add(ctx.label("›", 22f, C.sub, BOLD))
-            })
-            add(journalList, top = 4)
-            add(ctx.hbox {
-                add(ctx.button("🎤  Spune", T.orange) { JournalUi.record(ctx) { loadJournal() } }, 0, weight = 1f)
-                add(ctx.button("✍️  Scrie", T.orange, filled = false) { JournalUi.write(ctx) { loadJournal() } }, 0, weight = 1f)
-                    .also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(10) }
-            }, top = 10)
-            setOnClickListener { toggle("journal") }
-        }, top = 4)
-        col.add(hostJournal)
 
         // monitorul sănătății: plăci câte două
         section("Monitorul sănătății")
-        listOf(tRhr to tHrv, tResp to tSpo2, tTemp to tActive, tAge to null).forEachIndexed { i, (a, b) ->
+        listOf(tRhr to tHrv, tResp to tTemp, tSpo2 to tLoad, tActive to tAge).forEachIndexed { i, (a, b) ->
             col.add(ctx.hbox {
-                add(a.root, 0, dp(132), weight = 1f)
-                if (b != null) add(b.root, 0, dp(132), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(12) }
-            }, top = if (i == 0) 4 else 12)
+                add(a.root, 0, dp(102), weight = 1f)
+                add(b.root, 0, dp(102), weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(10) }
+            }, top = if (i == 0) 8 else 10)
             col.add(hostGrid[i])
         }
 
-        // încărcarea cardio (ca „Cardio Load” la Bevel)
-        section("Încărcare cardio")
+        // jurnalul de stare, ultimul pe pagină (cererea lui Valentin, 3.22)
         col.add(ctx.vbox {
-            background = rounded(T.tile, dp(20).toFloat())
-            setPadding(dp(14), dp(14), dp(14), dp(12))
-            add(ctx.hbox { add(ctx.label("⚡  Încărcare cardio · 7 zile", 17f, C.text, BLACK), 0, weight = 1f); add(ctx.label("›", 20f, C.sub, BOLD)) })
-            add(ctx.hbox(Gravity.BOTTOM) {
-                add(ctx.vbox { addView(loadValue); addView(loadWord) }, dp(120))
-                add(loadChart, 0, dp(80), weight = 1f)
-            }, top = 6)
-            setOnClickListener { toggle("load") }
-        }, top = 4)
-        col.add(hostLoad)
-
+            background = ctx.tileBg()
+            setPadding(dp(12), dp(11), dp(12), dp(12))
+            add(ctx.hbox {
+                add(GlyphIcon(ctx, G.NOTE, C.sleep), dp(24), dp(24))
+                add(ctx.label("Jurnal de stare", 13f, T.label, BOLD).apply { setPadding(dp(8), 0, 0, 0) }, 0, weight = 1f)
+                add(journalCount)
+                add(ctx.label("›", 16f, C.sub, BOLD).apply { setPadding(dp(8), 0, 0, dp(2)) })
+            })
+            add(journalList, top = 6)
+            add(ctx.hbox {
+                add(ctx.button("Spune", C.sleep) { JournalUi.record(ctx) { loadJournal() } })
+                add(ctx.button("Scrie", C.text, filled = false) { JournalUi.write(ctx) { loadJournal() } })
+                    .also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(8) }
+            }, top = 8)
+            setOnClickListener { toggle("journal") }
+        }, top = 10)
+        col.add(hostJournal)
 
         col.add(ctx.label("Valorile sunt estimate din pulsul, HRV-ul și mișcarea înregistrate de brățară. Nu sunt diagnostic medical.", 11f, C.sub).apply { gravity = Gravity.CENTER }, top = 20)
 
@@ -682,7 +672,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         sAvg.text = st?.roundToInt()?.toString() ?: "–"
         val en = t.energyNow
         energyBar.fraction = (en ?: 0) / 100f
-        energyBar.color = when { en == null -> C.sub; en >= 50 -> T.orange; en >= 25 -> C.yellow; else -> C.red }
+        energyBar.color = when { en == null -> C.sub; en >= 50 -> C.green; en >= 25 -> C.yellow; else -> C.red }
+        energyIcon.color = energyBar.color
         energyPct.text = en?.let { "$it%" } ?: "–"
 
         // plăci
@@ -710,7 +701,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         tTemp.set(td?.let { "%+.1f".format(it) } ?: "–", "°C", if (td != null) tempWord(td) else tempStatus(t),
             td?.let { ((it + 1.5) / 3.0).toFloat() }, td?.let { tempColor(it) } ?: C.sub)
         val am = t.activeMin
-        tActive.set(am?.toString() ?: "–", "min", "obiectiv 30 pe zi", am?.let { it / 30f }, T.orange)
+        tActive.set(am?.toString() ?: "–", "min", "obiectiv 30 pe zi", am?.let { it / 30f }, T.blue)
         val b = t.bodyAge
         val days = t.history.count { it.hrv != null }
         tAge.set(b?.let { "%.0f".format(it.age) } ?: "–", "ani",
@@ -719,10 +710,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
         // încărcare cardio, pe scara efortului 1–13
         val la = t.loadAcute; val lc = t.loadChronic
-        loadValue.text = la?.let { "%.1f".format(effort13(it)) } ?: "–"
-        loadWord.text = if (la != null && lc != null && lc >= 0.5) { val r = la / lc
-            when { r < 0.8 -> "în scădere"; r <= 1.3 -> "echilibrată"; r <= 1.5 -> "în creștere"; else -> "prea mult" } } else "se strâng date (${t.loadDays} / ${Insights.LOAD_MIN_MONTH} zile)"
-        loadWord.setTextColor(if (loadWord.text == "prea mult") C.red else if (loadWord.text == "echilibrată") C.green else C.sub)
+        val lr = if (la != null && lc != null && lc >= 0.5) la / lc else null
+        val lw = lr?.let { when { it < 0.8 -> "în scădere"; it <= 1.3 -> "echilibrată"; it <= 1.5 -> "în creștere"; else -> "prea mult" } }
+        tLoad.set(la?.let { "%.1f".format(effort13(it)) } ?: "–", "/ 13", lw ?: "se strâng date (${t.loadDays} / ${Insights.LOAD_MIN_MONTH} zile)", null, C.sleep)
+        tLoad.sub.setTextColor(when (lw) { "prea mult" -> C.red; "echilibrată" -> C.green; else -> T.dim })
         loadChart.values = t.loadSeries.map { p -> p.second?.let { effort13(it).toFloat() } }
 
         // somn
@@ -841,15 +832,15 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val sess = s?.session?.takeIf { it.id > 0 }
         val pFrom = s?.session?.start?.minus(3 * 3600_000L) ?: (now - 10 * 3600_000L)
         val pTo = maxOf(now, s?.session?.end ?: now)
-        val pickTitle = ctx.label(if (sess != null) "Când ai adormit și când te-ai trezit? Trage mânerele pe grafic." else "Când te-ai trezit? Trage cu degetul pe grafic.", 14f, C.text, BOLD)
+        val pickTitle = ctx.label(if (sess != null) "Când ai adormit și când te-ai trezit? Trage mânerele pe grafic." else "Când te-ai trezit? Trage cu degetul pe grafic.", 13f, C.text, BOLD)
         box.add(pickTitle, top = 14)
         val picker = WakePickerView(ctx).apply { from = pFrom; to = pTo; selected = s?.session?.end ?: now
             if (sess != null) { twoHandles = true; onset = sess.start } }
-        val saveBtn = ctx.label("", 14f, C.sleep, BOLD).apply {
-            gravity = Gravity.CENTER; background = rounded(C.alpha(C.sleep, 0.18f), dp(18).toFloat())
-            setPadding(dp(16), dp(9), dp(16), dp(9))
+        val saveBtn = ctx.label("", 13f, C.sleep, BOLD).apply {
+            gravity = Gravity.CENTER; background = rounded(C.alpha(C.sleep, 0.18f), dp(11).toFloat())
+            setPadding(dp(14), dp(9), dp(14), dp(9))
         }
-        picker.onChange = { ts -> saveBtn.text = if (sess != null) "🌙  Salvează ${clock(picker.onset)} – ${clock(ts)}" else "🌙  M-am trezit la ${clock(ts)}" }
+        picker.onChange = { ts -> saveBtn.text = if (sess != null) "Salvează ${clock(picker.onset)} – ${clock(ts)}" else "M-am trezit la ${clock(ts)}" }
         saveBtn.setOnClickListener {
             if (sess == null) wakeAt(picker.selected)
             else { val a = picker.onset; val e = picker.selected
@@ -902,7 +893,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val list = ctx.vbox()
         val pat = ctx.vbox()
         box.add(list)
-        box.add(ctx.label("Tipare", 17f, C.text, BLACK), top = 18)
+        box.add(ctx.label("Tipare", 14f, C.text, BLACK), top = 18)
         box.add(pat, top = 4)
         pat.add(ctx.label("Le caut…", 12f, C.sub))
         app.bg({
@@ -932,7 +923,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             }
             pat.add(ctx.label("Arată potriviri, nu cauze. Compar nopțile de după zilele cu acel subiect cu celelalte nopți de când ții jurnalul.", 11f, T.dim), top = 12)
         }
-        box.add(ctx.button("✍️  Scrie o notă", C.sub, filled = false) { JournalUi.write(ctx) { loadJournal() } }, top = 16)
+        box.add(ctx.button("Scrie o notă", C.sub, filled = false) { JournalUi.write(ctx) { loadJournal() } }, top = 16)
         box.add(ctx.button("Exportă jurnalul (.zip)", C.hrv, filled = false) {
             val act = ctx as? ro.vigor.app.MainActivity ?: return@button
             val name = "vigor-jurnal-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".zip"
@@ -992,7 +983,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                         addView(ctx.label("${clock(w.start)} – ${clock(w.end)} · ${hm(((w.end - w.start) / 60_000L).toInt())}", 13f, C.text, BOLD))
                         addView(ctx.label("puls mediu ${w.avgHr} · maxim ${w.maxHr} bpm", 11f, C.sub))
                     }, 0, weight = 1f)
-                    addView(ctx.label("%.1f".format(effort13(w.strain)), 18f, T.orange, BLACK))
+                    addView(ctx.label("%.1f".format(effort13(w.strain)), 16f, C.strain, BLACK))
                 }, top = 8)
             }
             wkBox.add(ctx.label("Le găsesc singur: urcări peste 110 bpm apropiate între ele (sub 8 minute pauză) se unesc într-un antrenament, iar la antrenamentele adevărate (puls median peste 130) intră și pauzele dintre seturi.", 11f, C.sub), top = 6)
@@ -1065,7 +1056,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val w = t.history.takeLast(7)
         val chart = BarChartView(ctx).apply {
             values = t.activeWeek.map { it?.toFloat() }
-            colors = listOf(C.strain); target = 30f
+            colors = listOf(T.blue); target = 30f
             labels = w.map { dayLabel(it.dayStart) }
             scrub.tip = { i -> w.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (t.activeWeek.getOrNull(i)?.let { "$it minute active" } ?: "fără date") } }
         }

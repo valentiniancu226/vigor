@@ -27,7 +27,7 @@ class MicButton(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         p.style = Paint.Style.FILL
-        p.shader = LinearGradient(0f, 0f, w, h, T.orange, T.orange2, Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, 0f, w, h, C.sleep, C.strain, Shader.TileMode.CLAMP)
         c.drawCircle(w / 2, h / 2, w / 2, p)
         p.shader = null
         p.color = C.text
@@ -71,7 +71,7 @@ object JournalUi {
 
         val edit = EditText(ctx).apply {
             setText(existing?.text ?: text)
-            textSize = 17f * Fonts.SCALE; typeface = Fonts.regular
+            textSize = 15f * Fonts.SCALE; typeface = Fonts.regular
             setTextColor(C.text); setHintTextColor(C.sub)
             hint = "Cum te simți? Ce ai mâncat, băut, făcut?"
             minLines = 3; maxLines = 8; gravity = Gravity.TOP or Gravity.START
@@ -92,11 +92,11 @@ object JournalUi {
         refreshTags()
 
         val body = ctx.vbox {
-            background = rounded(T.tile, dp(24).toFloat())
-            setPadding(dp(18), dp(18), dp(18), dp(16))
-            add(ctx.label(if (existing == null) "🎙  Notă nouă" else "🎙  Nota de la ${clock(existing.ts)}", 20f, C.text, BLACK))
+            background = ctx.tileBg()
+            setPadding(dp(16), dp(16), dp(16), dp(14))
+            add(ctx.label(if (existing == null) "Notă nouă" else "Nota de la ${clock(existing.ts)}", 16f, C.text, BLACK))
             add(edit, top = 12)
-            add(ctx.button(if (edit.text.isEmpty()) "🎤  Spune în loc să scrii" else "🎤  Mai spune ceva", T.orange, filled = false) {
+            add(ctx.button(if (edit.text.isEmpty()) "Spune în loc să scrii" else "Mai spune ceva", C.sleep, filled = false) {
                 (ctx as? MainActivity)?.dictate { more ->
                     if (!more.isNullOrBlank()) {
                         val cur = edit.text.toString().trimEnd()
@@ -109,17 +109,17 @@ object JournalUi {
 
             // când: acum sau puțin în urmă (pentru „am băut un pahar de vin acum o oră”)
             if (existing == null) {
-                add(ctx.label("Când?", 14f, C.sub, BOLD), top = 14)
+                add(ctx.label("Când?", 12f, C.sub, BOLD), top = 14)
                 val opts = listOf("Acum" to 0, "−30 min" to 30, "−1 h" to 60, "−2 h" to 120, "−3 h" to 180)
                 val chips = ArrayList<android.widget.TextView>()
                 fun paint() = chips.forEachIndexed { i, v ->
                     val on = opts[i].second == minutesAgo
-                    v.background = rounded(if (on) C.alpha(T.orange, 0.25f) else T.track, dp(16).toFloat(), if (on) dp(1) else 0, T.orange)
+                    v.background = rounded(if (on) C.alpha(C.sleep, 0.25f) else T.track, dp(10).toFloat(), if (on) dp(1) else 0, C.sleep)
                     v.setTextColor(if (on) C.text else C.sub)
                 }
                 add(ctx.hbox {
                     for ((n, m) in opts) {
-                        val v = ctx.label(n, 13f, C.sub, BOLD).apply {
+                        val v = ctx.label(n, 12f, C.sub, BOLD).apply {
                             gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8))
                             setOnClickListener { minutesAgo = m; paint() }
                         }
@@ -131,7 +131,7 @@ object JournalUi {
             }
 
             // cum te simți (opțional, dar ajută mult la tipare)
-            add(ctx.label("Cum te simți? (opțional)", 14f, C.sub, BOLD), top = 14)
+            add(ctx.label("Cum te simți? (opțional)", 12f, C.sub, BOLD), top = 14)
             val feelName = ctx.label("", 12f, T.dim)
             val faces = ArrayList<android.widget.TextView>()
             fun paintFeel() {
@@ -144,7 +144,7 @@ object JournalUi {
             }
             add(ctx.hbox {
                 FEELS.forEachIndexed { i, e ->
-                    val v = ctx.label(e, 26f).apply {
+                    val v = ctx.label(e, 21f).apply {
                         gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(6))
                         setOnClickListener { feel = if (feel == i + 1) null else i + 1; paintFeel() }
                     }
@@ -193,10 +193,10 @@ object JournalUi {
     fun noteRow(ctx: Context, n: JournalNote, showDay: Boolean, onChanged: () -> Unit): View = ctx.vbox {
         setPadding(0, dp(10), 0, dp(10))
         add(ctx.hbox {
-            add(ctx.label((if (showDay) tipDate(n.ts) + " · " else "") + clock(n.ts), 13f, T.orange, BOLD), 0, weight = 1f)
-            n.feel?.let { add(ctx.label(FEELS[it - 1], 17f)) }
+            add(ctx.label((if (showDay) tipDate(n.ts) + " · " else "") + clock(n.ts), 12f, C.light, BOLD), 0, weight = 1f)
+            n.feel?.let { add(ctx.label(FEELS[it - 1], 14f)) }
         })
-        if (n.text.isNotEmpty()) add(ctx.label(n.text, 15f, C.text), top = 2)
+        if (n.text.isNotEmpty()) add(ctx.label(n.text, 13f, C.text), top = 2)
         val nums = listOfNotNull(
             n.snap["hr_30min"]?.let { "puls 30 min %.0f".format(it) },
             n.snap["stress_1h"]?.takeIf { SHOW_STRESS }?.let { "stres 1 h %.0f".format(it) },

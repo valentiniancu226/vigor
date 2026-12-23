@@ -172,16 +172,16 @@ class StageDonutView(ctx: Context) : View(ctx) {
 // =====================================================================
 fun Context.segmented(options: List<String>, selected: Int, color: Int, onSelect: (Int) -> Unit): LinearLayout {
     val box = hbox(Gravity.CENTER)
-    box.background = rounded(C.card2, dp(18).toFloat())
+    box.background = rounded(C.card2, dp(10).toFloat())
     box.setPadding(dp(3), dp(3), dp(3), dp(3))
     val views = ArrayList<TextView>()
     fun paint(sel: Int) = views.forEachIndexed { i, v ->
-        v.background = if (i == sel) rounded(C.alpha(color, 0.9f), dp(15).toFloat()) else null
-        v.setTextColor(if (i == sel) C.bg else C.sub)
+        v.background = if (i == sel) rounded(0xFF2A3340.toInt(), dp(8).toFloat()) else null
+        v.setTextColor(if (i == sel) C.text else C.sub)
     }
     options.forEachIndexed { i, o ->
-        val t = label(o, 12f, C.sub, BOLD).apply {
-            gravity = Gravity.CENTER; setPadding(dp(12), dp(6), dp(12), dp(6))
+        val t = label(o, 11.5f, C.sub, BOLD).apply {
+            gravity = Gravity.CENTER; setPadding(dp(4), dp(6), dp(4), dp(6))
             setOnClickListener { paint(i); onSelect(i) }
         }
         views += t

@@ -148,33 +148,29 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private val diagText = ctx.label("", 11f, C.sub).apply { typeface = android.graphics.Typeface.MONOSPACE }
 
     private fun divider() = android.view.View(ctx).apply { setBackgroundColor(0xFF1E252F.toInt()); layoutParams = android.widget.LinearLayout.LayoutParams(-1, 1) }
-    private fun icon(e: String, onClick: (() -> Unit)? = null) = ctx.label(e, 17f).apply {
-        gravity = Gravity.CENTER; background = rounded(C.card2, ctx.dp(12).toFloat())
+    private fun icon(g: G, color: Int, onClick: (() -> Unit)? = null) = GlyphIcon(ctx, g, color).apply {
         if (onClick != null) setOnClickListener { onClick() }
     }
-    private fun section(e: String, title: String, sub: String? = null, right: android.view.View? = null, onIcon: (() -> Unit)? = null) = ctx.hbox {
-        add(icon(e, onIcon), dp(36), dp(36))
+    private fun section(g: G, color: Int, title: String, sub: String? = null, right: android.view.View? = null, onIcon: (() -> Unit)? = null) = ctx.hbox {
+        add(icon(g, color, onIcon), dp(28), dp(28))
         add(ctx.vbox {
             setPadding(dp(10), 0, 0, 0)
-            addView(ctx.label(title, 14f, C.text, BOLD))
-            if (sub != null) addView(ctx.label(sub, 12f, C.sub))
+            addView(ctx.label(title, 13.5f, C.text, BOLD))
+            if (sub != null) addView(ctx.label(sub, 11.5f, C.sub))
         }, 0, weight = 1f)
         if (right != null) addView(right)
     }
-    private fun block(v: android.view.View) = ctx.vbox { setPadding(0, dp(12), 0, dp(14)); addView(v) }
+    private fun block(v: android.view.View) = ctx.vbox { setPadding(0, dp(11), 0, dp(12)); addView(v) }
 
     init {
-        col.add(ctx.hbox(Gravity.BOTTOM) {
-            add(ctx.label("‹", 30f, C.text, BOLD).apply { setPadding(0, 0, dp(14), dp(2)); setOnClickListener { back() } })
-            add(ctx.vbox {
-                addView(ctx.label("VIGOR", 12f, C.sub, BOLD).apply { letterSpacing = 0.08f })
-                addView(ctx.label("Setări", 30f, C.text, BLACK))
-            }, 0, weight = 1f)
+        col.add(ctx.hbox {
+            add(ctx.label("‹", 24f, C.sub, BOLD).apply { gravity = Gravity.CENTER; contentDescription = "Înapoi"; setPadding(0, 0, dp(6), dp(3)); setOnClickListener { back() } }, dp(36), dp(40))
+            add(ctx.label("Setări", 20f, C.text, BLACK), 0, weight = 1f)
         })
-        gap(12)
+        gap(6)
         col.addView(ctx.vbox {
-            background = rounded(C.card, dp(20).toFloat())
-            setPadding(dp(14), dp(4), dp(14), dp(4))
+            background = ctx.tileBg()
+            setPadding(dp(14), dp(2), dp(14), dp(2))
             addView(block(strap)); addView(divider())
             addView(block(profile)); addView(divider())
             addView(block(night)); addView(divider())
@@ -184,7 +180,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             addView(block(advanced))
         })
         gap(10)
-        col.add(ctx.label("Vigor citește direct brățara WHOOP 4.0 / 5.0 sau orice senzor de puls Bluetooth. Datele rămân doar pe telefon. Valorile sunt orientative, nu sfaturi medicale. Vigor nu este afiliată cu WHOOP.", 11f, C.sub).apply { gravity = Gravity.CENTER })
+        col.add(ctx.label("Vigor citește direct brățara WHOOP 4.0 / 5.0 sau orice senzor de puls Bluetooth. Datele rămân doar pe telefon. Valorile sunt orientative, nu sfaturi medicale. Vigor nu este afiliată cu WHOOP.", 11f, C.sub).apply { gravity = Gravity.CENTER }, top = 14)
 
         watch(app.hr.state.observe { renderStrap() })
         watch(app.hr.familyName.observe { renderStrap() })
@@ -215,7 +211,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             ConnState.IDLE -> "neconectată" to C.sub
         }
         val sub = listOfNotNull(if (known) hr.deviceName.value else "nicio brățară aleasă", hr.live.value.battery?.let { "baterie $it%" }).joinToString(" · ")
-        strap.addView(section("⌚", "Brățara", sub, ctx.pill(txt, col)))
+        strap.addView(section(G.WATCH, C.green, "Brățara", sub, ctx.pill(txt, col)))
         if (!hr.bluetoothOn()) strap.add(ctx.label("Bluetooth e oprit. Pornește-l din setările telefonului.", 13f, C.yellow), top = 10)
 
         when {
@@ -269,11 +265,11 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private fun renderProfile() {
         profile.removeAllViews()
         val p = app.repo.prefs
-        profile.addView(section("👤", "Profil", "folosit pentru zone de puls, somn și vârsta corpului"))
+        profile.addView(section(G.USER, C.strain, "Profil", "folosit pentru zone de puls, somn și vârsta corpului"))
         profile.add(ctx.hbox {
             add(ctx.label("Nume (pentru salut)", 13f, C.text), 0, weight = 1f)
-            add(ctx.label(p.userName.ifEmpty { "–" }, 14f, C.text, BOLD).apply {
-                gravity = Gravity.CENTER; background = rounded(C.card2, dp(18).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8))
+            add(ctx.label(p.userName.ifEmpty { "–" }, 13f, C.text, BOLD).apply {
+                gravity = Gravity.CENTER; background = rounded(C.card2, dp(9).toFloat()); setPadding(dp(12), dp(6), dp(12), dp(6))
                 setOnClickListener {
                     val input = android.widget.EditText(ctx).apply { setText(p.userName); setSingleLine() }
                     android.app.AlertDialog.Builder(ctx).setTitle("Cum să te salut?").setView(input)
@@ -294,14 +290,14 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private fun stepper(name: String, value: String, minus: () -> Unit, plus: () -> Unit) = ctx.hbox {
         add(ctx.label(name, 13f, C.text), 0, weight = 1f)
         addView(roundBtn("−", minus))
-        add(ctx.label(value, 14f, C.text, BOLD).apply { gravity = Gravity.CENTER }, dp(90))
+        add(ctx.label(value, 13f, C.text, BOLD).apply { gravity = Gravity.CENTER }, dp(90))
         addView(roundBtn("+", plus))
     }
 
-    private fun roundBtn(t: String, f: () -> Unit) = ctx.label(t, 18f, C.text, BOLD).apply {
+    private fun roundBtn(t: String, f: () -> Unit) = ctx.label(t, 15f, T.label, BOLD).apply {
         gravity = Gravity.CENTER
-        background = rounded(C.card2, dp(18).toFloat())
-        layoutParams = android.widget.LinearLayout.LayoutParams(dp(34), dp(34))
+        background = rounded(C.card2, dp(9).toFloat())
+        layoutParams = android.widget.LinearLayout.LayoutParams(dp(32), dp(32))
         setOnClickListener { f() }
     }
 
@@ -310,7 +306,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         night.removeAllViews()
         val pm = ctx.getSystemService(PowerManager::class.java)
         val ok = pm != null && pm.isIgnoringBatteryOptimizations(ctx.packageName)
-        night.addView(section("🌙", "Funcționare peste noapte",
+        night.addView(section(G.MOON, C.sleep, "Funcționare peste noapte",
             if (ok) "pregătit: Android nu oprește aplicația noaptea" else "Android poate opri aplicația noaptea (somn și alarmă ratate)",
             ctx.pill(if (ok) "✓ gata" else "de făcut", if (ok) C.green else C.yellow)))
         if (!ok) night.add(ctx.button("Permite rularea noaptea", C.yellow) { batteryOpt() }, top = 12)
@@ -329,7 +325,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         updBox.removeAllViews()
         val U = ro.vigor.app.Updater
         val a = U.available.value
-        updBox.addView(section("⬆", "Actualizări", "versiunea ${U.currentName(ctx)}" + (U.status.value?.let { " · $it" } ?: ""),
+        updBox.addView(section(G.UPDATE, C.green, "Actualizări", "versiunea ${U.currentName(ctx)}" + (U.status.value?.let { " · $it" } ?: ""),
             if (a != null) ctx.pill("nouă: ${a.versionName}", C.green) else null))
         if (a != null) {
             if (a.notes.isNotEmpty()) updBox.add(ctx.label(a.notes, 12f, C.sub), top = 8)
@@ -355,18 +351,18 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             last > 0 -> "ultima citire: " + java.text.SimpleDateFormat("HH:mm", RO).format(java.util.Date(last))
             else -> "vezi datele pe laptop, prin Wi-Fi-ul de acasă"
         }
-        pcBox.addView(section("💻", "Sincronizare cu PC", sub, if (on) ctx.pill("pornită", C.green) else ctx.pill("oprită", C.sub)))
+        pcBox.addView(section(G.LAPTOP, C.hrv, "Sincronizare cu PC", sub, if (on) ctx.pill("pornită", C.green) else ctx.pill("oprită", C.sub)))
         if (on) {
             val ips = P.localIps()
             pcBox.add(ctx.label("Deschide Vigor pe calculator. Dacă îți cere, scrie:", 12f, C.sub), top = 8)
             pcBox.add(ctx.hbox {
                 add(ctx.vbox {
                     addView(ctx.label("ADRESA", 10f, C.sub, BOLD).apply { letterSpacing = 0.08f })
-                    addView(ctx.label(ips.firstOrNull() ?: "fără Wi-Fi", 18f, C.text, BOLD))
+                    addView(ctx.label(ips.firstOrNull() ?: "fără Wi-Fi", 15f, C.text, BOLD))
                 }, 0, weight = 1f)
                 add(ctx.vbox {
                     addView(ctx.label("COD", 10f, C.sub, BOLD).apply { letterSpacing = 0.08f })
-                    addView(ctx.label(P.code(app).chunked(3).joinToString(" "), 18f, C.hrv, BOLD))
+                    addView(ctx.label(P.code(app).chunked(3).joinToString(" "), 15f, C.hrv, BOLD))
                 })
             }, top = 8)
             val ts = P.tailscaleIp()
@@ -378,9 +374,9 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             pcBox.add(ctx.label(if (ts != null) "Acasă laptopul folosește Wi-Fi-ul. În altă parte trece singur pe Tailscale (pornit pe ambele). Vigor trebuie să fie deschis sau pornit în fundal."
                 else "Telefonul și laptopul trebuie să fie în aceeași rețea Wi-Fi. Ca să meargă de oriunde, instalează Tailscale pe telefon și pe laptop, cu același cont.", 11f, C.sub), top = 8)
             pcBox.add(ctx.hbox {
-                add(ctx.button("Cod nou", C.hrv, filled = false) { P.newCode(app); renderPc() }, 0, weight = 1f)
-                add(ctx.space(1), dp(10))
-                add(ctx.button("Oprește", C.sub, filled = false) { app.repo.prefs.pcSyncOn = false; P.stop(); renderPc() }, 0, weight = 1f)
+                add(ctx.button("Cod nou", C.hrv, filled = false) { P.newCode(app); renderPc() })
+                add(ctx.space(1), dp(8))
+                add(ctx.button("Oprește", C.sub, filled = false) { app.repo.prefs.pcSyncOn = false; P.stop(); renderPc() })
             }, top = 12)
         } else {
             pcBox.add(ctx.button("Pornește", C.green) { app.repo.prefs.pcSyncOn = true; P.start(app); renderPc() }, top = 12)
@@ -391,7 +387,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private fun renderImport() {
         impBox.removeAllViews()
         val n = app.repo.importedCount
-        impBox.addView(section("📥", "Date din Noop sau WHOOP",
+        impBox.addView(section(G.IMPORT, T.blue, "Date din Noop sau WHOOP",
             impStatus ?: if (n > 0) "$n zile importate · apar în grafice" else "adu-ți istoricul vechi în Vigor",
             if (n > 0) ctx.pill("$n zile", C.hrv) else null))
         impBox.add(ctx.label("În Noop: Setări → Backup & restore → Export CSV. Merge și arhiva de export primită de la WHOOP. Apoi alege aici fișierul .zip.", 12f, C.sub), top = 8)
@@ -442,7 +438,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private fun renderAdvanced() {
         advanced.removeAllViews()
         val chev = ctx.label(if (advOpen) "⌃" else "⌄", 15f, C.sub, BOLD).apply { setPadding(dp(10), dp(6), 0, dp(6)); setOnClickListener { advOpen = !advOpen; renderAdvanced() } }
-        advanced.addView(section("🛠", "Avansat", "diagnostic, date demo, ștergere date", chev) { advOpen = !advOpen; renderAdvanced() })
+        advanced.addView(section(G.TOOLS, C.sub, "Avansat", "diagnostic, date demo, ștergere date", chev) { advOpen = !advOpen; renderAdvanced() })
         if (!advOpen) return
         (diagText.parent as? android.widget.LinearLayout)?.removeView(diagText)
         advanced.add(ctx.label("Jurnal conexiune", 12f, C.sub, BOLD), top = 12)
