@@ -40,7 +40,7 @@ abstract class Screen(val ctx: Context) {
         addView(ctx.label(title, 28f, C.text, BLACK))
     }
 
-    fun gap(h: Int = 12) = col.add(ctx.space(h))
+    fun gap(h: Int = 12) = col.add(ctx.space(h), h = ctx.dp(h))
 }
 
 // =====================================================================

@@ -60,7 +60,7 @@ fun Context.dp(v: Number): Int = (v.toFloat() * resources.displayMetrics.density
 fun View.dp(v: Number): Int = context.dp(v)
 
 /**
- * Fontul aplicației: Nunito (rotunjit, ca aspectul din Bevel; licență OFL, inclus în assets/fonts).
+ * Fontul aplicației: Onest (licență OFL, inclus în assets/fonts).
  * Se încarcă în VigorApp.onCreate; până atunci (sau dacă lipsește) rămâne fontul sistemului.
  */
 object Fonts {
@@ -73,8 +73,8 @@ object Fonts {
 
     fun init(ctx: Context) {
         try {
-            fun w(weight: Int) = Typeface.createFromAsset(ctx.assets, "fonts/Nunito-$weight.ttf")
-            regular = w(500); bold = w(700); black = w(800)
+            fun w(weight: Int) = Typeface.createFromAsset(ctx.assets, "fonts/Onest-$weight.ttf")
+            regular = w(400); bold = w(600); black = w(700)
         } catch (_: Throwable) {}
     }
 }
