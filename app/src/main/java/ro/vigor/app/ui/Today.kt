@@ -320,8 +320,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "sleep" -> ::sleepDetail; "hrv" -> ::hrvDetail; "rhr" -> ::pulseDetail; "resp" -> ::respDetail; "spo2" -> ::spo2Detail
             "load" -> ::effortDetail; "temp" -> ::tempDetail; "active" -> ::activeDetail; else -> ::ageDetail
         }
-        // respirația și vârsta nu au valori pe zile, deci arată direct detaliul
-        if (tile.key == "resp" || tile.key == "age") { box.add(ctx.space(1), h = ctx.dp(8)); long(box); return }
+        if (tile.key == "age") { ageSummary(box); if (t.bodyAge != null) more(box, long); return }
+        // respirația nu are valori pe zile, deci arată direct detaliul, care e scurt
+        if (tile.key == "resp") { box.add(ctx.space(1), h = ctx.dp(8)); long(box); return }
         val days = t.history.takeLast(if (tile.key == "active") 7 else 14)
         val bars = TrendBars(ctx).apply {
             color = tile.color; fromZero = tile.key == "sleep" || tile.key == "active"
@@ -344,6 +345,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "spo2" -> app.bg({ app.repo.spo2History(14) }) { h -> bars.values = h.map { it.second?.pct?.toFloat() } }
         }
         box.add(ctx.label(inf.line, 13.5f, C.sub), top = 8)
+        more(box, long)
+    }
+
+    /** Butonul „Mai multe detalii” și, după apăsare, detaliul lung. */
+    private fun more(box: LinearLayout, long: (LinearLayout) -> Unit) {
         box.add(ctx.label(if (expanded) "Mai puțin" else "Mai multe detalii", 13.5f, C.hrv, BOLD).apply {
             setPadding(0, dp(10), dp(20), dp(if (expanded) 12 else 2))
             setOnClickListener { expanded = !expanded; reopen() }
@@ -1075,26 +1081,27 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         note(box, "WHOOP nu trimite procentul, ci doar lumina roșie și infraroșie. Procentul e estimat cu o formulă generală, necalibrată pe brățara ta, și poate greși cu câteva procente. Nu îl folosi pentru decizii medicale; pentru asta ai nevoie de un pulsoximetru.")
     }
 
-    private fun ageDetail(box: LinearLayout) {
+    /** Pe scurt: sfera mică în stânga, cifrele în dreapta. */
+    private fun ageSummary(box: LinearLayout) {
         val b = t?.bodyAge
-        box.add(AgeOrbView(ctx).apply {
-            big = b?.let { "%.1f".format(it.age) } ?: "–"
-            caption = "ANI · VÂRSTA CORPULUI"
-            val diff = b?.let { it.age - it.realAge }
-            sub = when { diff == null -> "se strâng date"; diff <= 0 -> "cu %.1f ani mai tânăr".format(-diff); else -> "cu %.1f ani peste vârstă".format(diff) }
-            subColor = if (diff == null) C.sub else if (diff <= 0) C.green else C.yellow
-        }, h = ctx.dp(260))
-        if (b == null) {
-            note(box, "Am nevoie de cel puțin 7 nopți cu brățara ca să estimez vârsta corpului. Setează-ți vârsta reală în Setări (acum: ${app.repo.prefs.age} ani).", 0)
-        } else {
-            title(box, "Vârsta din buletin: ${b.realAge} · vârsta corpului: %.1f · ritm %.1f×".format(b.age, b.pace))
-            b.factors.forEach { f ->
-                box.add(ctx.hbox {
-                    add(ctx.vbox { addView(ctx.label(f.name, 13f, C.text, BOLD)); addView(ctx.label(f.detail, 11f, C.sub)) }, 0, weight = 1f)
-                    addView(ctx.label((if (f.years <= 0) "−" else "+") + "%.1f ani".format(kotlin.math.abs(f.years)), 14f, if (f.years <= 0) C.green else C.yellow, BLACK))
-                }, top = 10)
-            }
-            note(box, "Ritmul arată cât de repede „îmbătrânește” corpul față de calendar (sub 1× = mai lent). Estimare orientativă din ${b.days} nopți, bazată pe studii publice despre VO₂max, puls în repaus, HRV, activitate și somn. Nu e diagnostic medical.", 12)
+        if (b == null) { note(box, "Am nevoie de cel puțin 7 nopți cu brățara. Vârsta reală o schimbi în Setări (acum: ${app.repo.prefs.age} ani)."); return }
+        box.add(ctx.hbox {
+            add(AgeOrbView(ctx).apply { big = "%.1f".format(b.age); color = if (b.age <= b.realAge) C.green else C.yellow }, dp(112), dp(112))
+            for ((v, n) in listOf("${b.realAge}" to "vârsta reală", "%.1f×".format(b.pace) to "ritmul")) add(ctx.vbox(Gravity.CENTER_HORIZONTAL) {
+                add(ctx.label(v, 19f, C.text, BLACK).apply { gravity = Gravity.CENTER })
+                add(ctx.label(n, 13f, C.sub).apply { gravity = Gravity.CENTER })
+            }, 0, weight = 1f)
+        }, top = 8)
+    }
+
+    private fun ageDetail(box: LinearLayout) {
+        val b = t?.bodyAge ?: return
+        b.factors.forEachIndexed { i, f ->
+            box.add(ctx.hbox {
+                add(ctx.vbox { addView(ctx.label(f.name, 13f, C.text, BOLD)); addView(ctx.label(f.detail, 11.5f, C.sub)) }, 0, weight = 1f)
+                addView(ctx.label((if (f.years <= 0) "−" else "+") + "%.1f ani".format(kotlin.math.abs(f.years)), 13f, if (f.years <= 0) C.green else C.yellow, BOLD))
+            }, top = if (i == 0) 0 else 9)
         }
+        note(box, "Ritm sub 1× = îmbătrânești mai lent decât calendarul. Estimare din ${b.days} nopți, nu diagnostic medical.", 11)
     }
 }

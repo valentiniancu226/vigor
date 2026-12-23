@@ -104,13 +104,10 @@ class GearIcon(ctx: Context) : View(ctx) {
 
 /**
  * Sfera verde animată a „vârstei corpului”: un inel luminos cu particule care se rotesc lent și sclipesc.
- * Varianta mică e iconița rândului; varianta mare (cu [big] = text) apare în detaliu.
+ * [big] = numărul din mijloc.
  */
 class AgeOrbView(ctx: Context) : View(ctx) {
     var big: String? = null; set(v) { field = v; invalidate() }
-    var caption: String = ""
-    var sub: String = ""
-    var subColor = C.green
     var color = C.green; set(v) { field = v; glow = null; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rnd = java.util.Random(7)
@@ -146,12 +143,8 @@ class AgeOrbView(ctx: Context) : View(ctx) {
         }
         big?.let { txt ->
             p.color = C.text; p.textAlign = Paint.Align.CENTER
-            p.typeface = BLACK; p.textSize = R * 0.42f
-            c.drawText(txt, cx, cy + R * 0.08f, p)
-            p.typeface = BOLD; p.textSize = R * 0.1f; p.color = C.alpha(C.text, 0.85f); p.letterSpacing = 0.1f
-            c.drawText(caption, cx, cy + R * 0.26f, p)
-            p.letterSpacing = 0f; p.color = subColor; p.textSize = R * 0.11f
-            c.drawText(sub, cx, cy + R * 0.42f, p)
+            p.typeface = BLACK; p.textSize = R * 0.46f
+            c.drawText(txt, cx, cy + R * 0.165f, p)
         }
         if (isShown) postInvalidateDelayed(if (big != null) 33L else 60L)
     }
