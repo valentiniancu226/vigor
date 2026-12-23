@@ -86,13 +86,16 @@ class DayDial(ctx: Context) : View(ctx) {
             p.color = C.text; c.drawCircle(x, y, 5.5f * u, p)
         }
         p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.typeface = Fonts.regular
-        p.textSize = 13f * u; p.color = C.alpha(C.text, 0.65f)
-        for ((k, t) in listOf("0", "6", "12", "18").withIndex()) {
-            val a = Math.toRadians(k * 90.0 - 90)
-            c.drawText(t, cx + 76 * u * cos(a).toFloat(), cy + 76 * u * sin(a).toFloat() + 4.7f * u, p)
+        // orele, din două în două (0 sus, 12 jos), ca pe un ceas de 24 de ore
+        p.textSize = 12.5f * u
+        for (h in 0 until 24 step 2) {
+            val a = Math.toRadians(h * 15.0 - 90)
+            p.typeface = if (h % 6 == 0) BOLD else Fonts.regular
+            p.color = C.alpha(C.text, if (h % 6 == 0) 0.95f else 0.6f)
+            c.drawText("$h", cx + 77 * u * cos(a).toFloat(), cy + 77 * u * sin(a).toFloat() + 4.5f * u, p)
         }
         val s = byPos[sel]
-        p.typeface = BLACK; p.textSize = 46f * u; p.letterSpacing = -0.03f
+        p.typeface = BLACK; p.textSize = 42f * u; p.letterSpacing = -0.03f
         p.color = if (s == null) valueColor else C.text
         c.drawText(if (s == null) value else s.bpm?.roundToInt()?.toString() ?: "–", cx, cy + 10 * u, p)
         p.typeface = Fonts.regular; p.textSize = 14f * u; p.letterSpacing = 0f; p.color = C.alpha(C.text, 0.8f)
