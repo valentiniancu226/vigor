@@ -13,13 +13,12 @@ import kotlin.math.abs
 
 /**
  * Omul din mijlocul paginii „Azi” (poza lui Valentin, assets/img/figura.webp), cu patru cifre în jur, legate de corp.
- * În locul inimii e turbina auto din filmul lui Valentin: rotorul se învârte după pulsul primit de la brățară, iar carcasa se încinge
- * odată cu el, de la metal la roșu și portocaliu, cu o pâlpâire la fiecare bătaie. Fără puls stă pe loc, rece. Apăsat pe o cifră cheamă [onPick] cu locul ei.
+ * Inima luminează în ritmul pulsului primit de la brățară. Apăsat pe o cifră cheamă [onPick] cu locul ei.
  */
 class BodyFigure(ctx: Context) : View(ctx) {
     enum class Spot(val title: String, val left: Boolean, val top: Boolean, val ax: Float, val ay: Float) {
         RECOVERY("Recuperare", true, true, 232f, 545f),
-        PULSE("Puls", false, true, TURBO_X + 52f, TURBO_Y - 66f),
+        PULSE("Puls", false, true, HEART_X, HEART_Y),
         ENERGY("Energie", true, false, 262f, 890f),
         EFFORT("Efort", false, false, 548f, 1130f),
     }
@@ -33,18 +32,14 @@ class BodyFigure(ctx: Context) : View(ctx) {
         contentDescription = vals.entries.joinToString(", ") { (k, x) -> "${k.title} ${x.text}${x.unit}" }
         invalidate()
     }
-    /** Pulsul în ritmul căruia bate inima și se învârte turbina; 0 = stau pe loc. */
+    /** Pulsul în ritmul căruia bate inima; 0 = stinsă. */
     var bpm = 0; set(v) { if (field != v) { field = v; invalidate() } }
     /** null = apăsat pe corp, nu pe o cifră */
     var onPick: ((Spot?) -> Unit)? = null
 
-    private fun load(name: String) = context.assets.open("img/$name").use { android.graphics.BitmapFactory.decodeStream(it) }
-    private val img = load("figura.webp")
-    /** rece, roșie, incinsă: aceeași carcasă, suprapusă la pixel, cu gol în dreptul rotorului */
-    private val housing = listOf(load("turbo-rece.webp"), load("turbo-rosu.webp"), load("turbo-incins.webp"))
-    private val rotorCold = load("rotor-rece.webp")
-    private val rotorHot = load("rotor-incins.webp")
+    private val img = ctx.assets.open("img/figura.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
     private val path = android.graphics.Path()
 
@@ -56,6 +51,8 @@ class BodyFigure(ctx: Context) : View(ctx) {
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val k = h / img.height.toFloat(); val iw = img.width * k
         r.set((w - iw) / 2, 0f, (w + iw) / 2, h.toFloat())
+        glow.shader = android.graphics.RadialGradient(r.left + HEART_X * k, HEART_Y * k, 105 * k,
+            intArrayOf(C.alpha(C.red, 0.75f), C.alpha(C.red, 0.25f), C.alpha(C.red, 0f)), floatArrayOf(0f, 0.45f, 1f), android.graphics.Shader.TileMode.CLAMP)
     }
 
     /** Unde stă rândul cu cifra: sub nivelul umerilor, pe marginea ecranului. */
@@ -65,19 +62,11 @@ class BodyFigure(ctx: Context) : View(ctx) {
         val k = r.height() / img.height
         c.drawBitmap(img, null, r, p)
         if (bpm > 0) {
-            val now = android.os.SystemClock.uptimeMillis()
-            val dt = if (last == 0L) 0f else (now - last).coerceIn(0, 100) / 1000f
-            last = now
-            phase = (phase + dt * bpm / 60f) % 1f
             // o bătaie: aprindere scurtă, apoi stingere
-            beat = kotlin.math.exp(-phase * 5f) * (phase * 12f).coerceAtMost(1f)
-            // cu avânt la fiecare bătaie; peste 1100°/s paletele ar părea că se întorc
-            angle = (angle + dt * minOf(1100f, bpm * (4f + 7f * beat))) % 360f
-            // în repaus roșu închis, la efort portocaliu aprins
-            val target = 0.2f + 0.6f * ((bpm - 55) / 95f).coerceIn(0f, 1f) + 0.4f * beat
-            heat += (target - heat) * (1f - kotlin.math.exp(-dt * 7f))
-        } else { last = 0L; beat = 0f; heat = 0f }
-        turbine(c, k)
+            val t = (android.os.SystemClock.uptimeMillis() % (60_000L / bpm)) / (60_000f / bpm)
+            glow.alpha = (255 * (0.15f + 0.85f * kotlin.math.exp(-t * 5f) * (t * 12f).coerceAtMost(1f))).toInt()
+            c.drawCircle(r.left + HEART_X * k, HEART_Y * k, 105 * k, glow)
+        }
         val sp = resources.displayMetrics.scaledDensity
         for ((s, v) in vals) {
             val y = baseY(s)
@@ -108,34 +97,7 @@ class BodyFigure(ctx: Context) : View(ctx) {
                 p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.5f).toFloat(); p.color = v.color; c.drawPath(path, p)
             }
         }
-        if (bpm > 0 && isShown) postInvalidateOnAnimation()
-    }
-
-    // ---- turbina ----
-    private var last = 0L
-    private var phase = 0f
-    private var beat = 0f
-    private var angle = 0f
-    /** 0 = metal rece, 0,5 = roșu, 1 = portocaliu incandescent */
-    private var heat = 0f
-    private val tp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val halo = android.graphics.RadialGradient(0f, 0f, 185f, intArrayOf(0xFFFF6A1E.toInt(), 0xB0FF5010.toInt(), 0x00FF3000), floatArrayOf(0.45f, 0.62f, 1f), android.graphics.Shader.TileMode.CLAMP)
-
-    private fun turbine(c: Canvas, k: Float) {
-        // originea = centrul rotorului; unitatea = un pixel din pozele turbinei
-        c.save(); c.translate(r.left + TURBO_X * k, TURBO_Y * k); c.scale(k * SIZE, k * SIZE)
-        fun sprite(b: android.graphics.Bitmap, x: Float, y: Float, a: Float) { if (a > 0f) { tp.alpha = (255 * a.coerceAtMost(1f)).toInt(); c.drawBitmap(b, x, y, tp) } }
-        // lumina pe care o aruncă pe tricou
-        if (heat > 0f) { tp.shader = halo; tp.alpha = (150 * heat).toInt(); c.drawCircle(12f, 0f, 185f, tp); tp.shader = null }
-        c.save(); c.rotate(angle)
-        val o = -rotorCold.width / 2f
-        sprite(rotorCold, o, o, 1f); sprite(rotorHot, o, o, heat * 1.6f)
-        c.restore()
-        sprite(housing[0], -HUB_X, -HUB_Y, 1f)
-        if (heat < 1f) sprite(housing[1], -HUB_X, -HUB_Y, heat * 2f)
-        sprite(housing[2], -HUB_X, -HUB_Y, heat * 2f - 1f)
-        tp.alpha = 255
-        c.restore()
+        if (bpm > 0 && isShown) postInvalidateDelayed(33)
     }
 
     private var tx = 0f; private var ty = 0f
@@ -147,14 +109,9 @@ class BodyFigure(ctx: Context) : View(ctx) {
     }
 
     companion object {
-        // locul rotorului în poză, în pixelii ei: turbina acoperă inima
-        private const val TURBO_X = 512f
-        private const val TURBO_Y = 604f
-        /** cât din mărimea pozelor ei are turbina pe piept */
-        private const val SIZE = 0.68f
-        // centrul rotorului în pozele carcasei
-        private const val HUB_X = 128.7f
-        private const val HUB_Y = 128f
+        // locul inimii în poză, în pixelii ei
+        private const val HEART_X = 518f
+        private const val HEART_Y = 606f
         private val WAVE = listOf(9f to 0f, 11f to -3f, 13f to 0f, 15f to 0f, 17f to -9f, 20f to 7f, 22f to 0f, 26f to 0f, 28f to -3f, 30f to 0f, 40f to 0f)
     }
 }
