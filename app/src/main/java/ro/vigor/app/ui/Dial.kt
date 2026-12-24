@@ -13,12 +13,12 @@ import kotlin.math.abs
 
 /**
  * Omul din mijlocul paginii „Azi” (poza lui Valentin, assets/img/figura.webp), cu patru cifre în jur, legate de corp.
- * Inima luminează în ritmul pulsului primit de la brățară. Apăsat pe o cifră cheamă [onPick] cu locul ei.
+ * În jurul inimii se învârte o turbină, cu viteza dată de pulsul primit de la brățară; la fiecare bătaie prinde avânt și luminează. Apăsat pe o cifră cheamă [onPick] cu locul ei.
  */
 class BodyFigure(ctx: Context) : View(ctx) {
     enum class Spot(val title: String, val left: Boolean, val top: Boolean, val ax: Float, val ay: Float) {
         RECOVERY("Recuperare", true, true, 232f, 545f),
-        PULSE("Puls", false, true, HEART_X, HEART_Y),
+        PULSE("Puls", false, true, HEART_X + 62f, HEART_Y - 62f),
         ENERGY("Energie", true, false, 262f, 890f),
         EFFORT("Efort", false, false, 548f, 1130f),
     }
@@ -32,14 +32,15 @@ class BodyFigure(ctx: Context) : View(ctx) {
         contentDescription = vals.entries.joinToString(", ") { (k, x) -> "${k.title} ${x.text}${x.unit}" }
         invalidate()
     }
-    /** Pulsul în ritmul căruia bate inima; 0 = stinsă. */
+    /** Pulsul în ritmul căruia bate inima și se învârte turbina; 0 = stau pe loc. */
     var bpm = 0; set(v) { if (field != v) { field = v; invalidate() } }
     /** null = apăsat pe corp, nu pe o cifră */
     var onPick: ((Spot?) -> Unit)? = null
 
-    private val img = ctx.assets.open("img/figura.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
+    private fun load(name: String) = context.assets.open("img/$name").use { android.graphics.BitmapFactory.decodeStream(it) }
+    private val img = load("figura.webp")
+    private val heartImg = load("inima.webp")
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
     private val path = android.graphics.Path()
 
@@ -48,8 +49,6 @@ class BodyFigure(ctx: Context) : View(ctx) {
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val k = h / img.height.toFloat(); val iw = img.width * k
         r.set((w - iw) / 2, 0f, (w + iw) / 2, h.toFloat())
-        glow.shader = android.graphics.RadialGradient(r.left + HEART_X * k, HEART_Y * k, 105 * k,
-            intArrayOf(C.alpha(C.red, 0.75f), C.alpha(C.red, 0.25f), C.alpha(C.red, 0f)), floatArrayOf(0f, 0.45f, 1f), android.graphics.Shader.TileMode.CLAMP)
     }
 
     /** Unde stă rândul cu cifra: sub nivelul umerilor, pe marginea ecranului. */
@@ -59,11 +58,16 @@ class BodyFigure(ctx: Context) : View(ctx) {
         val k = r.height() / img.height
         c.drawBitmap(img, null, r, p)
         if (bpm > 0) {
+            val now = android.os.SystemClock.uptimeMillis()
+            val dt = if (last == 0L) 0f else (now - last).coerceIn(0, 100) / 1000f
+            last = now
+            phase = (phase + dt * bpm / 60f) % 1f
             // o bătaie: aprindere scurtă, apoi stingere
-            val t = (android.os.SystemClock.uptimeMillis() % (60_000L / bpm)) / (60_000f / bpm)
-            glow.alpha = (255 * (0.15f + 0.85f * kotlin.math.exp(-t * 5f) * (t * 12f).coerceAtMost(1f))).toInt()
-            c.drawCircle(r.left + HEART_X * k, HEART_Y * k, 105 * k, glow)
-        }
+            beat = kotlin.math.exp(-phase * 5f) * (phase * 12f).coerceAtMost(1f)
+            // cam o jumătate de tur pe bătaie, cu avânt la fiecare
+            angle = (angle + dt * bpm * (1.6f + 5f * beat)) % 360f
+        } else { last = 0L; beat = 0f }
+        turbine(c, k)
         val sp = resources.displayMetrics.scaledDensity
         for ((s, v) in vals) {
             val y = baseY(s)
@@ -94,7 +98,55 @@ class BodyFigure(ctx: Context) : View(ctx) {
                 p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.5f).toFloat(); p.color = v.color; c.drawPath(path, p)
             }
         }
-        if (bpm > 0 && isShown) postInvalidateDelayed(33)
+        if (bpm > 0 && isShown) postInvalidateOnAnimation()
+    }
+
+    // ---- turbina ----
+    private var last = 0L
+    private var phase = 0f
+    private var beat = 0f
+    private var angle = 0f
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    /** O paletă curbată, îngustă la butuc și lată la vârf, cu centrul turbinei în origine. */
+    private val blade = android.graphics.Path().apply {
+        moveTo(0f, -62f); cubicTo(6f, -74f, 16f, -88f, 36f, -95f)
+        cubicTo(26f, -100f, 14f, -101.5f, 4f, -101f); cubicTo(-5f, -90f, -6f, -76f, 0f, -62f); close()
+    }
+    private fun radial(r: Float, cols: IntArray, at: FloatArray) = android.graphics.RadialGradient(0f, 0f, r, cols, at, android.graphics.Shader.TileMode.CLAMP)
+    private val well = radial(106f, intArrayOf(0xFF2A0609.toInt(), 0xFF10080B.toInt(), 0xFF060A0E.toInt()), floatArrayOf(0f, 0.6f, 1f))
+    private val bladeFill = radial(102f, intArrayOf(0xFF0E3A44.toInt(), 0xFF1E8FA3.toInt(), ICE), floatArrayOf(0.6f, 0.78f, 1f))
+    private val heartGlow = radial(100f, intArrayOf(C.alpha(C.red, 0.9f), C.alpha(C.red, 0.35f), C.alpha(C.red, 0f)), floatArrayOf(0f, 0.5f, 1f))
+    private val comet = android.graphics.SweepGradient(0f, 0f, intArrayOf(C.alpha(ICE, 0f), C.alpha(ICE, 0f), C.alpha(ICE, 0.9f), C.text, C.alpha(ICE, 0f)), floatArrayOf(0f, 0.5f, 0.95f, 0.995f, 1f))
+
+    /** Turbina din piept, ca la un motor cu reacție: carcasa întunecată, paletele care se învârt și inima în mijloc. */
+    private fun turbine(c: Canvas, k: Float) {
+        val on = if (bpm > 0) 0.8f + 0.2f * beat else 0.4f
+        c.save(); c.translate(r.left + HEART_X * k, HEART_Y * k); c.scale(k * SIZE, k * SIZE)
+        // carcasa
+        tp.alpha = 255; tp.style = Paint.Style.FILL; tp.shader = well; c.drawCircle(0f, 0f, 106f, tp)
+        // paletele, cu muchia din față luminată
+        c.save(); c.rotate(angle)
+        for (i in 0 until BLADES) {
+            tp.style = Paint.Style.FILL; tp.shader = bladeFill; tp.alpha = (255 * on).toInt(); c.drawPath(blade, tp)
+            tp.style = Paint.Style.STROKE; tp.shader = null; tp.color = C.alpha(C.text, 0.35f * on); tp.strokeWidth = 1f; c.drawPath(blade, tp)
+            c.rotate(360f / BLADES)
+        }
+        c.restore()
+        // lumina inimii cade pe palete la fiecare bătaie
+        tp.style = Paint.Style.FILL; tp.shader = heartGlow; tp.alpha = if (bpm > 0) (255 * (0.3f + 0.7f * beat)).toInt() else 40
+        c.drawCircle(0f, 0f, 100f, tp)
+        // inelele
+        tp.shader = null; tp.style = Paint.Style.STROKE
+        tp.color = C.alpha(ICE, 0.22f * on); tp.strokeWidth = 10f; c.drawCircle(0f, 0f, 106f, tp)
+        tp.color = C.alpha(ICE, on); tp.strokeWidth = 2.5f; c.drawCircle(0f, 0f, 106f, tp)
+        tp.color = C.alpha(C.red, 0.8f * on); tp.strokeWidth = 1.8f; c.drawCircle(0f, 0f, 63f, tp)
+        // dâra de lumină de pe margine
+        if (bpm > 0) { c.save(); c.rotate(angle * 2f); tp.shader = comet; tp.alpha = 255; tp.strokeWidth = 5f; c.drawCircle(0f, 0f, 106f, tp); c.restore() }
+        tp.shader = null; tp.alpha = 255
+        // inima, care se umflă puțin la bătaie
+        val h = 0.9f * (1f + 0.09f * beat); c.scale(h, h)
+        c.drawBitmap(heartImg, -heartImg.width / 2f, -heartImg.height / 2f, p)
+        c.restore()
     }
 
     private var tx = 0f; private var ty = 0f
@@ -107,8 +159,12 @@ class BodyFigure(ctx: Context) : View(ctx) {
 
     companion object {
         // locul inimii în poză, în pixelii ei
-        private const val HEART_X = 518f
-        private const val HEART_Y = 606f
+        private const val HEART_X = 522f
+        private const val HEART_Y = 602f
+        /** cât din mărimea ei desenată are turbina în poză */
+        private const val SIZE = 0.84f
+        private const val BLADES = 12
+        private const val ICE = 0xFF6FF3FF.toInt()
         private val WAVE = listOf(9f to 0f, 11f to -3f, 13f to 0f, 15f to 0f, 17f to -9f, 20f to 7f, 22f to 0f, 26f to 0f, 28f to -3f, 30f to 0f, 40f to 0f)
     }
 }
