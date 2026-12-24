@@ -13,12 +13,12 @@ import kotlin.math.abs
 
 /**
  * Omul din mijlocul paginii „Azi” (poza lui Valentin, assets/img/figura.webp), cu patru cifre în jur, legate de corp.
- * În jurul inimii se învârte o turbină, cu viteza dată de pulsul primit de la brățară; la fiecare bătaie prinde avânt și luminează. Apăsat pe o cifră cheamă [onPick] cu locul ei.
+ * În locul inimii se învârte o turbină de avion, cu viteza dată de pulsul primit de la brățară; la fiecare bătaie prinde avânt și se înroșește. Apăsat pe o cifră cheamă [onPick] cu locul ei.
  */
 class BodyFigure(ctx: Context) : View(ctx) {
     enum class Spot(val title: String, val left: Boolean, val top: Boolean, val ax: Float, val ay: Float) {
         RECOVERY("Recuperare", true, true, 232f, 545f),
-        PULSE("Puls", false, true, HEART_X + 62f, HEART_Y - 62f),
+        PULSE("Puls", false, true, HEART_X + 64f, HEART_Y - 64f),
         ENERGY("Energie", true, false, 262f, 890f),
         EFFORT("Efort", false, false, 548f, 1130f),
     }
@@ -39,7 +39,8 @@ class BodyFigure(ctx: Context) : View(ctx) {
 
     private fun load(name: String) = context.assets.open("img/$name").use { android.graphics.BitmapFactory.decodeStream(it) }
     private val img = load("figura.webp")
-    private val heartImg = load("inima.webp")
+    private val rotor = load("turbina-palete.webp")
+    private val casing = load("turbina-carcasa.webp")
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val r = RectF()
     private val path = android.graphics.Path()
@@ -106,46 +107,22 @@ class BodyFigure(ctx: Context) : View(ctx) {
     private var phase = 0f
     private var beat = 0f
     private var angle = 0f
-    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    /** O paletă curbată, îngustă la butuc și lată la vârf, cu centrul turbinei în origine. */
-    private val blade = android.graphics.Path().apply {
-        moveTo(0f, -62f); cubicTo(6f, -74f, 16f, -88f, 36f, -95f)
-        cubicTo(26f, -100f, 14f, -101.5f, 4f, -101f); cubicTo(-5f, -90f, -6f, -76f, 0f, -62f); close()
-    }
-    private fun radial(r: Float, cols: IntArray, at: FloatArray) = android.graphics.RadialGradient(0f, 0f, r, cols, at, android.graphics.Shader.TileMode.CLAMP)
-    private val well = radial(106f, intArrayOf(0xFF2A0609.toInt(), 0xFF10080B.toInt(), 0xFF060A0E.toInt()), floatArrayOf(0f, 0.6f, 1f))
-    private val bladeFill = radial(102f, intArrayOf(0xFF0E3A44.toInt(), 0xFF1E8FA3.toInt(), ICE), floatArrayOf(0.6f, 0.78f, 1f))
-    private val heartGlow = radial(100f, intArrayOf(C.alpha(C.red, 0.9f), C.alpha(C.red, 0.35f), C.alpha(C.red, 0f)), floatArrayOf(0f, 0.5f, 1f))
-    private val comet = android.graphics.SweepGradient(0f, 0f, intArrayOf(C.alpha(ICE, 0f), C.alpha(ICE, 0f), C.alpha(ICE, 0.9f), C.text, C.alpha(ICE, 0f)), floatArrayOf(0f, 0.5f, 0.95f, 0.995f, 1f))
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun fire(vararg at: Float) = android.graphics.RadialGradient(0f, 0f, 100f,
+        intArrayOf(0xFFFF7A4A.toInt(), C.red, C.alpha(0xFFD01020.toInt(), 0.6f), C.alpha(0xFFD01020.toInt(), 0f)), at, android.graphics.Shader.TileMode.CLAMP)
+    private val inside = fire(0f, 0.3f, 0.6f, 0.95f)
+    private val rim = fire(0f, 0.2f, 0.34f, 0.62f)
 
-    /** Turbina din piept, ca la un motor cu reacție: carcasa întunecată, paletele care se învârt și inima în mijloc. */
+    /** De jos în sus: focul din spate, paletele cu conul (se învârt), apoi carcasa cu lumina și umbrele, care stau pe loc. */
     private fun turbine(c: Canvas, k: Float) {
-        val on = if (bpm > 0) 0.8f + 0.2f * beat else 0.4f
         c.save(); c.translate(r.left + HEART_X * k, HEART_Y * k); c.scale(k * SIZE, k * SIZE)
-        // carcasa
-        tp.alpha = 255; tp.style = Paint.Style.FILL; tp.shader = well; c.drawCircle(0f, 0f, 106f, tp)
-        // paletele, cu muchia din față luminată
-        c.save(); c.rotate(angle)
-        for (i in 0 until BLADES) {
-            tp.style = Paint.Style.FILL; tp.shader = bladeFill; tp.alpha = (255 * on).toInt(); c.drawPath(blade, tp)
-            tp.style = Paint.Style.STROKE; tp.shader = null; tp.color = C.alpha(C.text, 0.35f * on); tp.strokeWidth = 1f; c.drawPath(blade, tp)
-            c.rotate(360f / BLADES)
-        }
-        c.restore()
-        // lumina inimii cade pe palete la fiecare bătaie
-        tp.style = Paint.Style.FILL; tp.shader = heartGlow; tp.alpha = if (bpm > 0) (255 * (0.3f + 0.7f * beat)).toInt() else 40
-        c.drawCircle(0f, 0f, 100f, tp)
-        // inelele
-        tp.shader = null; tp.style = Paint.Style.STROKE
-        tp.color = C.alpha(ICE, 0.22f * on); tp.strokeWidth = 10f; c.drawCircle(0f, 0f, 106f, tp)
-        tp.color = C.alpha(ICE, on); tp.strokeWidth = 2.5f; c.drawCircle(0f, 0f, 106f, tp)
-        tp.color = C.alpha(C.red, 0.8f * on); tp.strokeWidth = 1.8f; c.drawCircle(0f, 0f, 63f, tp)
-        // dâra de lumină de pe margine
-        if (bpm > 0) { c.save(); c.rotate(angle * 2f); tp.shader = comet; tp.alpha = 255; tp.strokeWidth = 5f; c.drawCircle(0f, 0f, 106f, tp); c.restore() }
-        tp.shader = null; tp.alpha = 255
-        // inima, care se umflă puțin la bătaie
-        val h = 0.9f * (1f + 0.09f * beat); c.scale(h, h)
-        c.drawBitmap(heartImg, -heartImg.width / 2f, -heartImg.height / 2f, p)
+        val heat = if (bpm > 0) 0.35f + 0.65f * beat else 0.12f
+        val s = 112f / (rotor.width / 2f)
+        tp.shader = null; tp.color = 0xFF08090C.toInt(); c.drawCircle(0f, 0f, 104f, tp)
+        tp.shader = inside; tp.alpha = (255 * heat).toInt(); c.drawCircle(0f, 0f, 95f, tp)
+        c.save(); c.rotate(angle); c.scale(s, s); c.drawBitmap(rotor, -rotor.width / 2f, -rotor.height / 2f, p); c.restore()
+        tp.shader = rim; tp.alpha = (255 * heat * 0.5f).toInt(); c.drawCircle(0f, 0f, 64f, tp)
+        c.scale(s, s); c.drawBitmap(casing, -casing.width / 2f, -casing.height / 2f, p)
         c.restore()
     }
 
@@ -158,13 +135,11 @@ class BodyFigure(ctx: Context) : View(ctx) {
     }
 
     companion object {
-        // locul inimii în poză, în pixelii ei
+        // locul inimii (și al turbinei) în poză, în pixelii ei
         private const val HEART_X = 522f
         private const val HEART_Y = 602f
         /** cât din mărimea ei desenată are turbina în poză */
         private const val SIZE = 0.84f
-        private const val BLADES = 12
-        private const val ICE = 0xFF6FF3FF.toInt()
         private val WAVE = listOf(9f to 0f, 11f to -3f, 13f to 0f, 15f to 0f, 17f to -9f, 20f to 7f, 22f to 0f, 26f to 0f, 28f to -3f, 30f to 0f, 40f to 0f)
     }
 }
