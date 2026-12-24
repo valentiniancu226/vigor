@@ -41,7 +41,7 @@ object DataExport {
         entry("puls.csv") { sb -> sb.append("ts,bpm\n"); repo.db.hrBetween(a, b).forEach { sb.append("${it.ts},${it.bpm}\n") } }
         entry("rr.csv") { sb -> sb.append("ts,ms\n"); repo.db.rrBetween(a, b).forEach { sb.append("${it.ts},${it.ms}\n") } }
         entry("miscare.csv") { sb -> sb.append("minut,miscare,contact,n\n"); repo.db.envBetween(a, b).forEach { sb.append("${it.minute},${it.move},${it.contact},${it.n}\n") } }
-        entry("brut.csv") { sb -> sb.append("ts,octeti\n").append(ro.vigor.app.ble.RawLog.read(app)) }
+        entry("brut.csv") { sb -> sb.append("secunda,octeti_de_la_72\n").append(ro.vigor.app.ble.RawLog.read(app)) }
         return out
     }
 }

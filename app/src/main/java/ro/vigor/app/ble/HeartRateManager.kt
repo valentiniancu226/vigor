@@ -734,8 +734,8 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         synchronized(histBuf) {
             if (p.hr in 25..230) histBuf.add(Triple(ts, p.hr, p.rr))
             p.tempRaw?.let { if (it > 0) tempBuf.add(ts to it) }
-            // două minute din fiecare oră, întregi: din ele se poate căuta semnalul adevărat pentru SpO2
-            if (p.raw != null && p.unix % 3600 < 120) rawBuf.add("$ts," + p.raw.joinToString("") { "%02x".format(it) })
+            // octeții de la 72 încolo, în fiecare secundă: la 86 pare să fie chiar procentul SpO2, în ferestre scurte din somn
+            if (p.raw != null) rawBuf.add("${p.unix}," + p.raw.drop(72).joinToString("") { "%02x".format(it) })
         }
     }
 
