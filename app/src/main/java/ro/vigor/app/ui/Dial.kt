@@ -13,12 +13,13 @@ import kotlin.math.abs
 
 /**
  * Omul din mijlocul paginii „Azi” (poza lui Valentin, assets/img/figura.webp), cu patru cifre în jur, legate de corp.
- * În locul inimii se învârte o turbină de avion, cu viteza dată de pulsul primit de la brățară; la fiecare bătaie prinde avânt și se înroșește. Apăsat pe o cifră cheamă [onPick] cu locul ei.
+ * În locul inimii e turbina auto din filmul lui Valentin: rotorul se învârte după pulsul primit de la brățară, iar carcasa se încinge
+ * odată cu el, de la metal la roșu și portocaliu, cu o pâlpâire la fiecare bătaie. Fără puls stă pe loc, rece. Apăsat pe o cifră cheamă [onPick] cu locul ei.
  */
 class BodyFigure(ctx: Context) : View(ctx) {
     enum class Spot(val title: String, val left: Boolean, val top: Boolean, val ax: Float, val ay: Float) {
         RECOVERY("Recuperare", true, true, 232f, 545f),
-        PULSE("Puls", false, true, HEART_X + 64f, HEART_Y - 64f),
+        PULSE("Puls", false, true, TURBO_X + 52f, TURBO_Y - 66f),
         ENERGY("Energie", true, false, 262f, 890f),
         EFFORT("Efort", false, false, 548f, 1130f),
     }
@@ -39,8 +40,10 @@ class BodyFigure(ctx: Context) : View(ctx) {
 
     private fun load(name: String) = context.assets.open("img/$name").use { android.graphics.BitmapFactory.decodeStream(it) }
     private val img = load("figura.webp")
-    private val rotor = load("turbina-palete.webp")
-    private val casing = load("turbina-carcasa.webp")
+    /** rece, roșie, incinsă: aceeași carcasă, suprapusă la pixel, cu gol în dreptul rotorului */
+    private val housing = listOf(load("turbo-rece.webp"), load("turbo-rosu.webp"), load("turbo-incins.webp"))
+    private val rotorCold = load("rotor-rece.webp")
+    private val rotorHot = load("rotor-incins.webp")
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val r = RectF()
     private val path = android.graphics.Path()
@@ -65,9 +68,12 @@ class BodyFigure(ctx: Context) : View(ctx) {
             phase = (phase + dt * bpm / 60f) % 1f
             // o bătaie: aprindere scurtă, apoi stingere
             beat = kotlin.math.exp(-phase * 5f) * (phase * 12f).coerceAtMost(1f)
-            // cam o jumătate de tur pe bătaie, cu avânt la fiecare
-            angle = (angle + dt * bpm * (1.6f + 5f * beat)) % 360f
-        } else { last = 0L; beat = 0f }
+            // cu avânt la fiecare bătaie; peste 1100°/s paletele ar părea că se întorc
+            angle = (angle + dt * minOf(1100f, bpm * (4f + 7f * beat))) % 360f
+            // în repaus roșu închis, la efort portocaliu aprins
+            val target = 0.2f + 0.6f * ((bpm - 55) / 95f).coerceIn(0f, 1f) + 0.4f * beat
+            heat += (target - heat) * (1f - kotlin.math.exp(-dt * 7f))
+        } else { last = 0L; beat = 0f; heat = 0f }
         turbine(c, k)
         val sp = resources.displayMetrics.scaledDensity
         for ((s, v) in vals) {
@@ -107,22 +113,25 @@ class BodyFigure(ctx: Context) : View(ctx) {
     private var phase = 0f
     private var beat = 0f
     private var angle = 0f
-    private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
-    private fun fire(vararg at: Float) = android.graphics.RadialGradient(0f, 0f, 100f,
-        intArrayOf(0xFFFF7A4A.toInt(), C.red, C.alpha(0xFFD01020.toInt(), 0.6f), C.alpha(0xFFD01020.toInt(), 0f)), at, android.graphics.Shader.TileMode.CLAMP)
-    private val inside = fire(0f, 0.3f, 0.6f, 0.95f)
-    private val rim = fire(0f, 0.2f, 0.34f, 0.62f)
+    /** 0 = metal rece, 0,5 = roșu, 1 = portocaliu incandescent */
+    private var heat = 0f
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val halo = android.graphics.RadialGradient(0f, 0f, 185f, intArrayOf(0xFFFF6A1E.toInt(), 0xB0FF5010.toInt(), 0x00FF3000), floatArrayOf(0.45f, 0.62f, 1f), android.graphics.Shader.TileMode.CLAMP)
 
-    /** De jos în sus: focul din spate, paletele cu conul (se învârt), apoi carcasa cu lumina și umbrele, care stau pe loc. */
     private fun turbine(c: Canvas, k: Float) {
-        c.save(); c.translate(r.left + HEART_X * k, HEART_Y * k); c.scale(k * SIZE, k * SIZE)
-        val heat = if (bpm > 0) 0.35f + 0.65f * beat else 0.12f
-        val s = 112f / (rotor.width / 2f)
-        tp.shader = null; tp.color = 0xFF08090C.toInt(); c.drawCircle(0f, 0f, 104f, tp)
-        tp.shader = inside; tp.alpha = (255 * heat).toInt(); c.drawCircle(0f, 0f, 95f, tp)
-        c.save(); c.rotate(angle); c.scale(s, s); c.drawBitmap(rotor, -rotor.width / 2f, -rotor.height / 2f, p); c.restore()
-        tp.shader = rim; tp.alpha = (255 * heat * 0.5f).toInt(); c.drawCircle(0f, 0f, 64f, tp)
-        c.scale(s, s); c.drawBitmap(casing, -casing.width / 2f, -casing.height / 2f, p)
+        // originea = centrul rotorului; unitatea = un pixel din pozele turbinei
+        c.save(); c.translate(r.left + TURBO_X * k, TURBO_Y * k); c.scale(k * SIZE, k * SIZE)
+        fun sprite(b: android.graphics.Bitmap, x: Float, y: Float, a: Float) { if (a > 0f) { tp.alpha = (255 * a.coerceAtMost(1f)).toInt(); c.drawBitmap(b, x, y, tp) } }
+        // lumina pe care o aruncă pe tricou
+        if (heat > 0f) { tp.shader = halo; tp.alpha = (150 * heat).toInt(); c.drawCircle(12f, 0f, 185f, tp); tp.shader = null }
+        c.save(); c.rotate(angle)
+        val o = -rotorCold.width / 2f
+        sprite(rotorCold, o, o, 1f); sprite(rotorHot, o, o, heat * 1.6f)
+        c.restore()
+        sprite(housing[0], -HUB_X, -HUB_Y, 1f)
+        if (heat < 1f) sprite(housing[1], -HUB_X, -HUB_Y, heat * 2f)
+        sprite(housing[2], -HUB_X, -HUB_Y, heat * 2f - 1f)
+        tp.alpha = 255
         c.restore()
     }
 
@@ -135,11 +144,14 @@ class BodyFigure(ctx: Context) : View(ctx) {
     }
 
     companion object {
-        // locul inimii (și al turbinei) în poză, în pixelii ei
-        private const val HEART_X = 522f
-        private const val HEART_Y = 602f
-        /** cât din mărimea ei desenată are turbina în poză */
-        private const val SIZE = 0.84f
+        // locul rotorului în poză, în pixelii ei: turbina acoperă inima
+        private const val TURBO_X = 512f
+        private const val TURBO_Y = 604f
+        /** cât din mărimea pozelor ei are turbina pe piept */
+        private const val SIZE = 0.68f
+        // centrul rotorului în pozele carcasei
+        private const val HUB_X = 128.7f
+        private const val HUB_Y = 128f
         private val WAVE = listOf(9f to 0f, 11f to -3f, 13f to 0f, 15f to 0f, 17f to -9f, 20f to 7f, 22f to 0f, 26f to 0f, 28f to -3f, 30f to 0f, 40f to 0f)
     }
 }
