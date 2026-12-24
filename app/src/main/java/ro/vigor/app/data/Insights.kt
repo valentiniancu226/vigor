@@ -39,6 +39,8 @@ data class Today(
     /** Stresul la fiecare 3 minute (început, 0–100) */
     val stressWin: List<Pair<Long, Int>> = emptyList(),
     val loadSeries: List<Pair<Long, Double?>> = emptyList(),
+    /** Media pe 28 de zile din aceleași zile ca [loadSeries] (gol = prea puține zile bune) */
+    val chronicSeries: List<Double?> = emptyList(),
     /** Zile cu date bune pentru încărcare din ultimele 28 */
     val loadDays: Int = 0,
     /** Pentru verificare (exportul „Trimite datele de azi”): referința HRV de zi și ferestrele brute (început, RMSSD strict, %HRR) */
@@ -263,8 +265,10 @@ object Insights {
         // seria încărcării pe ultimele 28 de zile (pentru cardul „Încărcare cardio”); zilele fără date rămân goale
         val loadSeries = pastDays.mapIndexed { i, ds -> ds.dayStart to (if (valid[i]) ewma(7, i + 1) else null) }
 
+        val chronicSeries = pastDays.indices.map { i -> if (valid[i] && valid.take(i + 1).takeLast(28).count { it } >= LOAD_MIN_MONTH) ewma(28, i + 1) else null }
+
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
-            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), validMonth, stressRef, stressRaw,
+            ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), chronicSeries.takeLast(28), validMonth, stressRef, stressRaw,
             d.sleep?.session?.let { repo.nightSpo2(it) })
     }
 

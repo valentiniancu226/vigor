@@ -135,15 +135,16 @@ class DayDial(ctx: Context) : View(ctx) {
     }
 }
 
-/** Bare rotunjite pe zile, cu cea aleasă aprinsă și valoarea ei deasupra (implicit ultima). */
+/** Bare rotunjite pe zile, cu cea aleasă aprinsă și valoarea ei deasupra (implicit ultima). Alegerea ajunge la [onPick]. */
 class TrendBars(ctx: Context) : View(ctx) {
-    var values: List<Float?> = emptyList(); set(v) { field = v; sel = v.size - 1; invalidate() }
+    var values: List<Float?> = emptyList(); set(v) { field = v; if (sel !in v.indices) sel = v.size - 1; invalidate() }
     var color = C.hrv
+    var onPick: ((Int) -> Unit)? = null
     var format: (Float) -> String = { "%.0f".format(it) }
     var firstLabel = ""
     /** barele pornesc de la zero, nu de la cea mai mică valoare */
     var fromZero = false
-    private var sel = -1
+    var sel = -1; set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(c: Canvas) {
@@ -170,15 +171,23 @@ class TrendBars(ctx: Context) : View(ctx) {
         p.textAlign = Paint.Align.RIGHT; c.drawText("azi", width - (g - bw) / 2, height - dp(4).toFloat(), p)
     }
 
-    private var dx = 0f; private var dy = 0f
+    // Apăsat sau tras în lateral = alegi ziua; tras în sus ori în jos rămâne derularea paginii.
+    private var dx = 0f; private var dy = 0f; private var dragging = false
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { dx = e.x; dy = e.y; pick(e.x) }
-            MotionEvent.ACTION_MOVE -> { if (abs(e.x - dx) > abs(e.y - dy)) parent?.requestDisallowInterceptTouchEvent(true); pick(e.x) }
+            MotionEvent.ACTION_DOWN -> { dx = e.x; dy = e.y; dragging = false }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && abs(e.x - dx) > ViewConfiguration.get(context).scaledTouchSlop && abs(e.x - dx) > abs(e.y - dy)) {
+                    dragging = true; parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (dragging) pick(e.x)
+            }
+            MotionEvent.ACTION_UP -> { pick(e.x); onPick?.invoke(sel) }
+            MotionEvent.ACTION_CANCEL -> if (dragging) onPick?.invoke(sel)
         }
         return true
     }
-    private fun pick(x: Float) { if (values.isNotEmpty()) { sel = (x / width * values.size).toInt().coerceIn(0, values.size - 1); invalidate() } }
+    private fun pick(x: Float) { if (values.isNotEmpty()) sel = (x / width * values.size).toInt().coerceIn(0, values.size - 1) }
 }
 
 /** Comutator pornit / oprit. */
