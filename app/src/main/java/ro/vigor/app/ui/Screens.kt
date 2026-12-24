@@ -33,6 +33,8 @@ abstract class Screen(val ctx: Context) {
     fun watch(u: () -> Unit) { unsub += u }
     open fun onShow() {}
     open fun onHide() {}
+    /** true = ecranul a folosit butonul Înapoi */
+    open fun onBack() = false
     fun dispose() { unsub.forEach { it() } }
 
     fun header(title: String, subtitle: String? = null): LinearLayout = ctx.vbox {

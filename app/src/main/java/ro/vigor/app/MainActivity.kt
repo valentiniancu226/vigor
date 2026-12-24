@@ -85,7 +85,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Activity simplă, fără AndroidX")
     override fun onBackPressed() {
-        if (current == 1) show(0) else super.onBackPressed()
+        if (current == 1) show(0) else if (current < 0 || !screens[current].onBack()) super.onBackPressed()
     }
 
     override fun onResume() {

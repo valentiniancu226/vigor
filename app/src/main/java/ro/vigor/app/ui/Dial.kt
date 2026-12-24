@@ -8,7 +8,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.abs
-import kotlin.math.hypot
 
 // Piesele grafice ale paginii „Azi” (din 3.23): omul cu cifrele zilei, barele pe zile, comutatorul.
 
@@ -35,7 +34,8 @@ class BodyFigure(ctx: Context) : View(ctx) {
     }
     /** Pulsul în ritmul căruia bate inima; 0 = stinsă. */
     var bpm = 0; set(v) { if (field != v) { field = v; invalidate() } }
-    var onPick: ((Spot) -> Unit)? = null
+    /** null = apăsat pe corp, nu pe o cifră */
+    var onPick: ((Spot?) -> Unit)? = null
 
     private val img = ctx.assets.open("img/figura.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
@@ -98,16 +98,11 @@ class BodyFigure(ctx: Context) : View(ctx) {
     }
 
     private var tx = 0f; private var ty = 0f
-    init { setOnClickListener { spotAt(tx, ty)?.let { s -> onPick?.invoke(s) } } }
+    init { setOnClickListener { onPick?.invoke(spotAt(tx, ty)) } }
     override fun onTouchEvent(e: MotionEvent): Boolean { tx = e.x; ty = e.y; return super.onTouchEvent(e) }
-    /** Cifra de sub deget; inima de pe piept ține tot de puls. */
-    private fun spotAt(x: Float, y: Float): Spot? {
-        val k = r.height() / img.height
-        if (hypot(x - r.left - HEART_X * k, y - HEART_Y * k) < dp(26)) return Spot.PULSE
-        return Spot.values().firstOrNull { s ->
-            val b = baseY(s)
-            y > b - dp(48) && y < b + dp(30) && if (s.left) x < width * 0.3f else x > width * 0.7f
-        }
+    private fun spotAt(x: Float, y: Float) = Spot.values().firstOrNull { s ->
+        val b = baseY(s)
+        y > b - dp(48) && y < b + dp(30) && if (s.left) x < width * 0.25f else x > width * 0.75f
     }
 
     companion object {

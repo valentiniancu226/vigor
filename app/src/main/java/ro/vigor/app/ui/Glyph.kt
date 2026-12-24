@@ -51,7 +51,7 @@ enum class G(val d: String, vararg val dots: Float) {
 }
 
 /** Iconiță mică, desenată doar din linie (sau plină, cu [filled]). */
-class GlyphIcon(ctx: Context, private val g: G, color: Int, private val filled: Boolean = false) : View(ctx) {
+class GlyphIcon(ctx: Context, val g: G, color: Int, private val filled: Boolean = false) : View(ctx) {
     var color = color; set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; strokeWidth = 1.8f }
 

@@ -194,32 +194,34 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     // ---- omul din mijloc, cu recuperarea, pulsul, energia și efortul în jur (somnul are placa lui) ----
     private val figure = BodyFigure(ctx).apply {
         onPick = { s -> when (s) {
-            BodyFigure.Spot.RECOVERY -> pickRing("recovery")
-            BodyFigure.Spot.ENERGY -> pickRing("stress")
-            BodyFigure.Spot.EFFORT -> pickRing("effort")
+            BodyFigure.Spot.RECOVERY -> toggle("recovery")
+            BodyFigure.Spot.ENERGY -> toggle("stress")
+            BodyFigure.Spot.EFFORT -> toggle("effort")
             // pulsul deschide graficul pulsului
-            BodyFigure.Spot.PULSE -> { openKey = "rhr"; expanded = true; pickedDay = null; picked = null; renderDetail(); reveal(hostGrid) }
+            BodyFigure.Spot.PULSE -> toggle("rhr", long = true)
+            // apăsat pe corp: fereastra se strânge și revin plăcile
+            null -> closeWindow()
         } }
     }
-    private fun pickRing(key: String) { toggle(key); if (openKey == key) reveal(hostRings) }
     private val headline = ctx.label("", 19f, C.text, BLACK).apply { gravity = Gravity.CENTER }
     private val advice = ctx.label("", 13.5f, C.sub).apply { gravity = Gravity.CENTER }
 
-    // ---- plăcile, trei pe rând; cea apăsată se deschide în panoul de dedesubt ----
+    // ---- plăcile, trei pe rând; cea apăsată se deschide într-o fereastră care iese din simbolul ei ----
     private inner class Tile(val key: String, glyph: G, val color: Int, name: String) {
         val value = ctx.label("–", 19f, C.text, BLACK).apply { maxLines = 1 }
         val unit = ctx.label("", 12f, C.sub).apply { maxLines = 1 }
+        val icon = GlyphIcon(ctx, glyph, color)
         val root = ctx.vbox {
+            background = rounded(T.tile, dp(18).toFloat(), dp(1), C.line)
             setPadding(dp(13), dp(12), dp(8), dp(11))
-            add(GlyphIcon(ctx, glyph, color), dp(19), dp(19))
+            add(icon, dp(19), dp(19))
             add(ctx.label(name, 13f, C.sub).apply { maxLines = 1 }, top = 8)
             add(ctx.hbox(Gravity.BOTTOM) { addView(value); addView(unit.apply { setPadding(dp(3), 0, 0, dp(2)) }) })
-            setOnClickListener { toggle(key); if (openKey == key) reveal(hostGrid) }
+            setOnClickListener { toggle(key) }
         }
         fun set(v: String, u: String) {
             value.text = v; value.setTextColor(if (v == "–") C.sub else C.text); unit.text = u
         }
-        fun mark(on: Boolean) { root.background = rounded(T.tile, ctx.dp(18).toFloat(), ctx.dp(if (on) 1.6f else 1f), if (on) color else C.line) }
     }
     private val tSleep = Tile("sleep", G.MOON, C.light, "Somn")
     private val tHrv = Tile("hrv", G.HRV, C.hrv, "HRV")
@@ -258,10 +260,15 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         })
     }
 
-    // ---- detaliile: se deschid sub secțiunea apăsată, unul singur odată ----
-    private val hostRings = ctx.vbox()
-    private val hostGrid = ctx.vbox()
-    private var openKey: String? = "hrv"
+    // ---- detaliile: în fereastra de peste plăci, unul singur odată (jurnalul, sub rândul lui) ----
+    private val window = TileWindow(ctx, ctx.vbox {
+        tiles.chunked(3).forEachIndexed { r, row ->
+            add(ctx.hbox {
+                row.forEachIndexed { i, x -> add(x.root, 0, weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = if (i == 0) 0 else dp(9) } }
+            }, top = if (r == 0) 0 else 9)
+        }
+    })
+    private var openKey: String? = null
     /** panoul plăcii arată și detaliile lungi, nu doar ultimele zile */
     private var expanded = false
     /** Ziua aleasă pe barele din panou (începutul ei); null = azi. */
@@ -293,34 +300,52 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         pickedDay = day
         app.bg({ forDay(t, day) }) { p -> if (pickedDay == day && p != null) { picked = p; renderDetail() } }
     }
-    private val builders: Map<String, Pair<LinearLayout, (LinearLayout) -> Unit>> by lazy {
-        mapOf(
-            "effort" to (hostRings to { b: LinearLayout -> effortDetail(b) }),
-            "recovery" to (hostRings to { b: LinearLayout -> recoveryDetail(b) }),
-            "stress" to (hostRings to { b: LinearLayout -> if (SHOW_STRESS) { stressDetail(b); b.add(ctx.space(14), h = ctx.dp(18)) }; energyDetail(b) }),
-            "journal" to (hostJournal to { b: LinearLayout -> journalDetail(b) }),
-        ) + tiles.associate { it.key to (hostGrid to { b: LinearLayout -> tilePanel(it, b) }) }
+    private val builders: Map<String, (LinearLayout) -> Unit> by lazy {
+        mapOf<String, (LinearLayout) -> Unit>(
+            "effort" to ::effortDetail,
+            "recovery" to ::recoveryDetail,
+            "stress" to { b -> if (SHOW_STRESS) { stressDetail(b); b.add(ctx.space(14), h = ctx.dp(18)) }; energyDetail(b) },
+            "journal" to ::journalDetail,
+        ) + tiles.associate { it.key to { b: LinearLayout -> tilePanel(it, b) } }
     }
-    private fun toggle(key: String) { openKey = if (openKey == key) null else key; expanded = false; pickedDay = null; picked = null; renderDetail() }
+    /** Deschide sau închide detaliul [key]; [long] = direct cu detaliile lungi. */
+    private fun toggle(key: String, long: Boolean = false) {
+        openKey = if (openKey == key) null else key
+        expanded = long; pickedDay = null; picked = null
+        val k = openKey
+        if (k == null || k == "journal" || t == null) window.close()
+        renderDetail()
+        if (k == null || k == "journal" || t == null) return
+        if (!window.isOpen) { val tile = tiles.find { it.key == k }; window.open(tile?.icon?.takeIf { !long }) }
+        reveal(window)
+    }
+    private fun closeWindow(): Boolean {
+        if (!window.isOpen) return false
+        toggle(openKey ?: return false); return true
+    }
+    /** Butonul Înapoi al telefonului închide întâi fereastra. */
+    override fun onBack() = closeWindow()
     /** Reconstruiește detaliul deschis (la date noi sau la schimbarea intervalului). */
     private fun reopen() = renderDetail()
     private fun renderDetail() {
+        val k = openKey
+        // la închidere, fereastra se strânge cu tot cu ce arăta
+        if (k == null || k == "journal") hostJournal.removeAllViews()
+        val build = builders[k ?: return] ?: return
+        if (t == null && k != "journal") return
         (explorer.parent as? LinearLayout)?.removeView(explorer)
         (explorerTitle.parent as? LinearLayout)?.removeView(explorerTitle)
         (explorerStats.parent as? LinearLayout)?.removeView(explorerStats)
-        listOf(hostRings, hostGrid, hostJournal).forEach { it.removeAllViews() }
-        tiles.forEach { it.mark(it.key == openKey) }
-        val k = openKey ?: return
-        val (host, build) = builders[k] ?: return
-        if (t == null && k != "journal") return
-        val box = ctx.vbox { background = rounded(T.tile, dp(22).toFloat(), dp(1), C.line); setPadding(dp(16), dp(15), dp(16), dp(16)) }
-        build(box)
-        host.add(box, top = 10)
+        if (k == "journal") {
+            val box = ctx.vbox { background = rounded(T.tile, dp(22).toFloat(), dp(1), C.line); setPadding(dp(16), dp(15), dp(16), dp(16)) }
+            build(box); hostJournal.add(box, top = 10)
+        } else { hostJournal.removeAllViews(); window.fill(build) }
     }
-    /** Derulează doar cât să se vadă tot panoul deschis. */
+    /** Derulează doar cât să se vadă toată fereastra (sau începutul ei, dacă e mai lungă decât ecranul). */
     private fun reveal(host: View) = scroll.post {
         val over = host.bottom + ctx.dp(16) - (scroll.scrollY + scroll.height)
         if (over > 0) scroll.smoothScrollBy(0, minOf(over, host.top - ctx.dp(8) - scroll.scrollY).coerceAtLeast(0))
+        else if (host.top < scroll.scrollY) scroll.smoothScrollTo(0, host.top - ctx.dp(8))
     }
 
     // ---- panoul unei plăci: ultimele zile, o propoziție, apoi detaliile lungi la cerere ----
@@ -352,7 +377,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 else -> { v -> "%.0f".format(v) }
             }
         }
-        box.add(bars, h = ctx.dp(118), top = 6)
+        // barele cresc cât să umple fereastra
+        box.add(bars, h = ctx.dp(118), weight = if (expanded) 0f else 1f, top = 6)
         when (tile.key) {
             "sleep" -> bars.values = days.map { it.sleep?.asleepMin?.toFloat() }
             "hrv" -> bars.values = days.map { it.hrv?.rmssd?.toFloat() }
@@ -469,16 +495,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(figure, top = 10)
         col.add(headline, top = 2)
         col.add(advice, top = 2)
-        col.add(hostRings)
 
         // Stresul e ascuns din 3.19, la cererea lui Valentin („nu mă ajută”); se calculează mai departe pentru energie
         // și jurnal. SHOW_STRESS = true îl readuce în detaliul energiei.
-        tiles.chunked(3).forEachIndexed { r, row ->
-            col.add(ctx.hbox {
-                row.forEachIndexed { i, x -> add(x.root, 0, weight = 1f).also { (it.layoutParams as LinearLayout.LayoutParams).leftMargin = if (i == 0) 0 else dp(9) } }
-            }, top = if (r == 0) 14 else 9)
-        }
-        col.add(hostGrid)
+        col.add(window, top = 14)
 
         // jurnalul de stare, ultimul pe pagină (cererea lui Valentin, 3.22)
         col.add(ctx.hbox {
