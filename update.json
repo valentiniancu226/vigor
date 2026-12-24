@@ -1,1 +1,6 @@
-{"versionCode":53,"versionName":"3.26","url":"https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.26.apk","notes":"Vigor strânge noaptea datele din care caut oxigenul din sânge. În rest arată la fel."}
+{
+  "versionCode": 54,
+  "versionName": "3.27",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.27.apk",
+  "notes": "Poza ta în mijloc, cu recuperarea, pulsul, energia și efortul în jur. Apăsat pe un pătrățel, simbolul prinde viață și din el iese fereastra; apăsat pe corp, revin pătrățelele."
+}
