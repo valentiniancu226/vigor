@@ -34,6 +34,8 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
     private var icon: GlyphIcon? = null
     private var anim: ValueAnimator? = null
     var isOpen = false; private set
+    /** înălțimea plăcilor, oricât de lungă ar fi fereastra */
+    val tilesHeight get() = grid.measuredHeight
 
     private val from = Rect()
     private val r = RectF()

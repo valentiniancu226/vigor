@@ -48,7 +48,10 @@ class BodyFigure(ctx: Context) : View(ctx) {
     private val r = RectF()
     private val path = android.graphics.Path()
 
-    override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, minOf(width * 1.12f, dp(450).toFloat()).toInt()) }
+    private var room = Int.MAX_VALUE
+    /** Cât loc are pe înălțime; true = trebuie măsurat din nou. */
+    fun fitTo(h: Int): Boolean { val v = h.coerceAtLeast(dp(300)); if (v == room) return false; room = v; forceLayout(); (parent as? View)?.forceLayout(); return true }
+    override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, minOf(width * 1.18f, dp(470).toFloat(), room.toFloat()).toInt()) }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val k = h / img.height.toFloat(); val iw = img.width * k

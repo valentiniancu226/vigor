@@ -23,10 +23,19 @@ fun dateLong(ts: Long): String = SimpleDateFormat("EEEE, d MMMM", RO).format(Dat
 fun clock(ts: Long): String = SimpleDateFormat("HH:mm", RO).format(Date(ts))
 
 /** Un ecran = o coloană care se poate derula + o metodă de reîncărcare a datelor. */
+/** Pagină care derulează doar dacă n-are loc: [fit] primește înălțimea ecranului și poate micșora ceva; true = s-a schimbat. */
+class FitScroll(ctx: Context) : ScrollView(ctx) {
+    var fit: ((Int) -> Boolean)? = null
+    override fun onMeasure(w: Int, h: Int) {
+        super.onMeasure(w, h)
+        if (fit?.invoke(measuredHeight) == true) super.onMeasure(w, h)
+    }
+}
+
 abstract class Screen(val ctx: Context) {
     val app = VigorApp.instance
     val col: LinearLayout = ctx.vbox().apply { setPadding(ctx.dp(16), ctx.dp(8), ctx.dp(16), ctx.dp(40)) }
-    val scroll: ScrollView = ScrollView(ctx).apply { isFillViewport = true; addView(col) }
+    val scroll = FitScroll(ctx).apply { isFillViewport = true; addView(col) }
     open val root: View = scroll
     private val unsub = ArrayList<() -> Unit>()
 
