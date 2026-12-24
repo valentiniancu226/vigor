@@ -159,12 +159,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         return f.format(java.util.Date(p.start)) + " – " + f.format(java.util.Date(p.end))
     }
 
-    // ---- antetul: data, vremea și bateria; în dreapta pulsul de acum și setările ----
+    // ---- antetul: data, vremea și bateria; în dreapta setările ----
     private val dateLbl = ctx.label("", 19f, C.text, BLACK).apply { maxLines = 1 }
     private val batteryIcon = BatteryIcon(ctx)
     private val batteryPct = ctx.label("", 13f, C.sub)
-    private val heart = GlyphIcon(ctx, G.HEART, C.heart, filled = true)
-    private val liveBpm = ctx.label("–", 16f, C.text, BOLD)
 
     // ---- vremea (Open-Meteo): acum, în antet; apăsat = orele următoare și prognoza pe zile ----
     private val wIcon = WeatherIcon(ctx)
@@ -193,29 +191,19 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
     }
 
-    // ---- cadranul zilei, cu recuperarea în mijloc; dedesubt energia și efortul (somnul are placa lui) ----
-    private val dial = DayDial(ctx).apply { onCenter = { toggle("recovery") } }
-    private val headline = ctx.label("", 21f, C.text, BLACK).apply { gravity = Gravity.CENTER }
-    private val advice = ctx.label("", 14f, C.sub).apply { gravity = Gravity.CENTER }
-    private val energyVal = ctx.label("–", 19f, C.green, BLACK)
-    private val effortVal = ctx.label("–", 19f, C.strain, BLACK)
-    private fun heroBg(tint: Int) = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(blend(T.tile, tint, 0.15f), blend(T.tile, tint, 0.05f), T.tile)).apply { cornerRadius = ctx.dp(30).toFloat(); setStroke(ctx.dp(1), C.line) }
-    private val hero = ctx.vbox(Gravity.CENTER_HORIZONTAL) {
-        setPadding(dp(16), dp(12), dp(16), dp(14))
-        add(dial)
-        add(headline, top = 4)
-        add(advice, top = 2)
-        add(View(ctx).apply { setBackgroundColor(C.line) }, h = dp(1), top = 14)
-        add(ctx.hbox {
-            for ((v, n, key) in listOf(Triple(energyVal, "energie", "stress"), Triple(effortVal, "efort", "effort"))) add(ctx.vbox(Gravity.CENTER_HORIZONTAL) {
-                setPadding(0, dp(12), 0, dp(4))
-                add(v.apply { gravity = Gravity.CENTER })
-                add(ctx.label(n, 13f, C.sub).apply { gravity = Gravity.CENTER })
-                setOnClickListener { toggle(key) }
-            }, 0, weight = 1f)
-        })
+    // ---- omul din mijloc, cu recuperarea, pulsul, energia și efortul în jur (somnul are placa lui) ----
+    private val figure = BodyFigure(ctx).apply {
+        onPick = { s -> when (s) {
+            BodyFigure.Spot.RECOVERY -> pickRing("recovery")
+            BodyFigure.Spot.ENERGY -> pickRing("stress")
+            BodyFigure.Spot.EFFORT -> pickRing("effort")
+            // pulsul deschide graficul pulsului
+            BodyFigure.Spot.PULSE -> { openKey = "rhr"; expanded = true; pickedDay = null; picked = null; renderDetail(); reveal(hostGrid) }
+        } }
     }
+    private fun pickRing(key: String) { toggle(key); if (openKey == key) reveal(hostRings) }
+    private val headline = ctx.label("", 19f, C.text, BLACK).apply { gravity = Gravity.CENTER }
+    private val advice = ctx.label("", 13.5f, C.sub).apply { gravity = Gravity.CENTER }
 
     // ---- plăcile, trei pe rând; cea apăsată se deschide în panoul de dedesubt ----
     private inner class Tile(val key: String, glyph: G, val color: Int, name: String) {
@@ -471,14 +459,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                     add(batteryPct.apply { setPadding(dp(4), 0, 0, 0) })
                 }, top = 2)
             }, 0, weight = 1f)
-            add(ctx.hbox {
-                setPadding(dp(8), dp(8), dp(4), dp(8))
-                add(heart, dp(16), dp(16))
-                add(liveBpm.apply { setPadding(dp(6), 0, dp(4), 0) })
-                add(ctx.label("bpm", 13f, C.sub))
-                // pulsul de acum deschide graficul pulsului
-                setOnClickListener { openKey = "rhr"; expanded = true; pickedDay = null; picked = null; renderDetail(); scroll.post { scroll.smoothScrollTo(0, hostGrid.top - ctx.dp(8)) } }
-            })
             add(GlyphIcon(ctx, G.TOOLS, C.sub).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); contentDescription = "Setări"; setOnClickListener { openSettings() } }, dp(42), dp(42))
                 .also { (it.layoutParams as LinearLayout.LayoutParams).rightMargin = -dp(10) }
         })
@@ -486,7 +466,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(status, top = 6)
         col.add(updateBanner)
 
-        col.add(hero, top = 12)
+        col.add(figure, top = 10)
+        col.add(headline, top = 2)
+        col.add(advice, top = 2)
         col.add(hostRings)
 
         // Stresul e ascuns din 3.19, la cererea lui Valentin („nu mă ajută”); se calculează mai departe pentru energie
@@ -535,23 +517,12 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     private fun load() {
         val day = pickedDay
-        app.bg({ val r = Insights.today(app.repo); Triple(r, daySlots(), day?.let { forDay(r, it) }) }) { (r, sl, p) ->
-            t = r; dial.slots = sl
+        app.bg({ val r = Insights.today(app.repo); r to day?.let { forDay(r, it) } }) { (r, p) ->
+            t = r
             // dacă între timp s-a ales altă zi, rămâne aceea
             if (pickedDay == day) { picked = p; if (p == null) pickedDay = null }
             render(r)
         }
-    }
-
-    /** Pulsul mediu pentru fiecare rază a cadranului (ultimele 12 ore) și dacă dormeai. */
-    private fun daySlots(): List<DayDial.Slot> {
-        val q = DayDial.STEP; val now = System.currentTimeMillis()
-        val from = now / q * q - (DayDial.COUNT - 1) * q
-        val hr = app.repo.db.hrBuckets(from, now + 1, q).associate { it.ts to it.avg }
-        val sleeps = app.repo.db.sessionsOverlapping(ro.vigor.app.data.SessionType.SLEEP, from, now).map { it.start to (it.end ?: now) }
-        val today = Repository.startOfDay(now)
-        return (0 until DayDial.COUNT).map { i -> val ts = from + i * q; val mid = ts + q / 2
-            DayDial.Slot(ts, hr[ts], sleeps.any { (a, b) -> mid >= a && mid < b }, ts < today) }
     }
 
     private fun loadWeather() {
@@ -620,9 +591,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         renderStatus()
         val l = app.hr.live.value
         val ok = app.hr.state.value == ConnState.CONNECTED && l.bpm > 0 && System.currentTimeMillis() - l.ts < 15_000
-        liveBpm.text = if (ok) l.bpm.toString() else "–"
-        liveBpm.setTextColor(if (ok) C.text else C.sub)
-        heart.color = if (ok) C.heart else C.sub
+        figure.bpm = if (ok) l.bpm else 0
+        figure.set(BodyFigure.Spot.PULSE, if (ok) l.bpm.toString() else "–", if (ok) "bpm" else "", if (ok) C.red else C.sub)
         batteryIcon.level = l.battery
         batteryPct.text = l.battery?.let { "$it%" } ?: "–"
     }
@@ -673,18 +643,16 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         dateLbl.text = java.text.SimpleDateFormat("EEEE, d MMM", RO).format(java.util.Date()).replaceFirstChar { it.uppercase() }
         loadWeather()
 
-        // cadranul și ce urmează azi
+        // omul cu cifrele și ce urmează azi
         val rec = d.recovery
-        dial.value = rec?.let { "$it%" } ?: "–"; dial.valueColor = C.recovery(rec)
-        hero.background = heroBg(if (rec == null) T.tile else C.recovery(rec))
+        figure.set(BodyFigure.Spot.RECOVERY, rec?.let { "$it%" } ?: "–", "", C.recovery(rec))
         val name = app.repo.prefs.userName.trim().let { if (it.isEmpty()) "" else ", $it" }
         headline.text = when { rec == null -> "Bună$name"; rec >= 67 -> "Ești odihnit$name"; rec >= 34 -> "Ești ca de obicei$name"; else -> "Ia-o ușor azi$name" }
         val tgt = effortTarget13(rec)
         advice.text = if (tgt == null) "Recuperarea apare după o noapte cu brățara." else "Efort potrivit azi: %.0f–%.0f din 13.".format(tgt.first, tgt.second)
         val en = t.energyNow
-        energyVal.text = en?.let { "$it%" } ?: "–"
-        energyVal.setTextColor(when { en == null -> C.sub; en >= 50 -> C.green; en >= 25 -> C.yellow; else -> C.red })
-        effortVal.text = "%.1f".format(effort13(d.strain)).removeSuffix(",0").removeSuffix(".0") + " / 13"
+        figure.set(BodyFigure.Spot.ENERGY, en?.let { "$it%" } ?: "–", "", when { en == null -> C.sub; en >= 50 -> C.green; en >= 25 -> C.yellow; else -> C.red })
+        figure.set(BodyFigure.Spot.EFFORT, "%.1f".format(effort13(d.strain)).removeSuffix(",0").removeSuffix(".0"), "/13", T.blue)
 
         // plăci
         val rhr = d.hrv?.restingHr?.takeIf { it > 0 }

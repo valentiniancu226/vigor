@@ -8,130 +8,113 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
-// Piesele grafice ale paginii „Azi” (din 3.23): cadranul cu ultimele 12 ore, barele pe zile, comutatorul.
+// Piesele grafice ale paginii „Azi” (din 3.23): omul cu cifrele zilei, barele pe zile, comutatorul.
 
 /**
- * Pulsul din ultimele 12 ore pe un cadran de ceas obișnuit: o rază la [STEP] (7,5 minute), cu atât mai lungă cu cât pulsul e mai mare.
- * Violet = somn, albastru = treaz, punctul alb = acum (unde ar fi acul orelor).
- * Apăsat pe raze arată pulsul de la ora aceea; apăsat în mijloc cheamă [onCenter].
+ * Omul din mijlocul paginii „Azi” (poza lui Valentin, assets/img/figura.webp), cu patru cifre în jur, legate de corp.
+ * Inima luminează în ritmul pulsului primit de la brățară. Apăsat pe o cifră cheamă [onPick] cu locul ei.
  */
-class DayDial(ctx: Context) : View(ctx) {
-    class Slot(val ts: Long, val bpm: Float?, val asleep: Boolean, val yesterday: Boolean)
-
-    var slots: List<Slot> = emptyList(); set(v) { field = v; byPos = v.associateBy { pos(it.ts) }; invalidate() }
-    var value = "–"; set(v) { field = v; invalidate() }
-    var valueColor = C.green; set(v) { field = v; invalidate() }
-    var caption = "recuperare"; set(v) { field = v; invalidate() }
-    var onCenter: (() -> Unit)? = null
-
-    private var byPos: Map<Int, Slot> = emptyMap()
-    private var sel = -1
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    private val r = RectF()
-    private val cal = java.util.Calendar.getInstance()
-    private val clear = Runnable { sel = -1; invalidate() }
-
-    /** Locul pe cadran (0–95, 0 = ora 12, sus) al momentului [ts]. */
-    private fun pos(ts: Long): Int { cal.timeInMillis = ts; return cal.get(java.util.Calendar.HOUR) * 8 + (cal.get(java.util.Calendar.MINUTE) * 60 + cal.get(java.util.Calendar.SECOND)) / 450 }
-
-    override fun onMeasure(w: Int, h: Int) {
-        val width = MeasureSpec.getSize(w)
-        setMeasuredDimension(width, (unit(width) * 2 * R_MAX).toInt() + dp(4))
+class BodyFigure(ctx: Context) : View(ctx) {
+    enum class Spot(val title: String, val left: Boolean, val top: Boolean, val ax: Float, val ay: Float) {
+        RECOVERY("Recuperare", true, true, 232f, 545f),
+        PULSE("Puls", false, true, HEART_X, HEART_Y),
+        ENERGY("Energie", true, false, 262f, 890f),
+        EFFORT("Efort", false, false, 548f, 1130f),
     }
-    /** O unitate din desen, în pixeli. */
-    private fun unit(w: Int) = minOf(w / (2 * R_MAX), dp(1.08f).toFloat().coerceAtLeast(1f))
+    private class Val(var text: String, var unit: String, var color: Int)
+
+    private val vals = Spot.values().associateWith { Val("–", "", C.sub) }
+    fun set(s: Spot, text: String, unit: String, color: Int) {
+        val v = vals.getValue(s)
+        if (v.text == text && v.unit == unit && v.color == color) return
+        v.text = text; v.unit = unit; v.color = color
+        contentDescription = vals.entries.joinToString(", ") { (k, x) -> "${k.title} ${x.text}${x.unit}" }
+        invalidate()
+    }
+    /** Pulsul în ritmul căruia bate inima; 0 = stinsă. */
+    var bpm = 0; set(v) { if (field != v) { field = v; invalidate() } }
+    var onPick: ((Spot) -> Unit)? = null
+
+    private val img = ctx.assets.open("img/figura.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+    private val path = android.graphics.Path()
+
+    override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, minOf(width * 1.12f, dp(450).toFloat()).toInt()) }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        val k = h / img.height.toFloat(); val iw = img.width * k
+        r.set((w - iw) / 2, 0f, (w + iw) / 2, h.toFloat())
+        glow.shader = android.graphics.RadialGradient(r.left + HEART_X * k, HEART_Y * k, 105 * k,
+            intArrayOf(C.alpha(C.red, 0.75f), C.alpha(C.red, 0.25f), C.alpha(C.red, 0f)), floatArrayOf(0f, 0.45f, 1f), android.graphics.Shader.TileMode.CLAMP)
+    }
+
+    /** Unde stă rândul cu cifra: sub nivelul umerilor, pe marginea ecranului. */
+    private fun baseY(s: Spot) = height * (if (s.top) 0.27f else 0.63f)
 
     override fun onDraw(c: Canvas) {
-        val u = unit(width); val cx = width / 2f; val cy = height / 2f
-        fun ray(i: Int, a: Float, b: Float) {
-            val t = Math.toRadians(i * 3.75 - 90); val co = cos(t).toFloat(); val si = sin(t).toFloat()
-            c.drawLine(cx + a * u * co, cy + a * u * si, cx + b * u * co, cy + b * u * si, p)
+        val k = r.height() / img.height
+        c.drawBitmap(img, null, r, p)
+        if (bpm > 0) {
+            // o bătaie: aprindere scurtă, apoi stingere
+            val t = (android.os.SystemClock.uptimeMillis() % (60_000L / bpm)) / (60_000f / bpm)
+            glow.alpha = (255 * (0.15f + 0.85f * kotlin.math.exp(-t * 5f) * (t * 12f).coerceAtMost(1f))).toInt()
+            c.drawCircle(r.left + HEART_X * k, HEART_Y * k, 105 * k, glow)
         }
-        val v = slots.mapNotNull { it.bpm }
-        val lo = (v.minOrNull() ?: 50f) - 6f
-        val hi = maxOf(v.maxOrNull() ?: 110f, lo + 65f)
-        p.style = Paint.Style.STROKE
-        for (i in 0 until 96) {
-            val s = byPos[i] ?: continue; val bpm = s.bpm
-            p.strokeWidth = (if (i == sel) 5f else 3.2f) * u
-            if (bpm == null) { p.color = T.track; ray(i, 104f, 105f); continue }
-            p.color = C.alpha(if (s.asleep) C.light else C.strain, when { i == sel -> 1f; sel >= 0 -> 0.35f; else -> 1f })
-            ray(i, 104f, 104f + 4f + 42f * ((bpm - lo) / (hi - lo)).coerceIn(0f, 1f))
+        val sp = resources.displayMetrics.scaledDensity
+        for ((s, v) in vals) {
+            val y = baseY(s)
+            p.textAlign = Paint.Align.LEFT; p.style = Paint.Style.FILL
+            p.typeface = BLACK; p.textSize = 25f * sp; p.letterSpacing = -0.02f
+            val vw = p.measureText(v.text)
+            p.typeface = BOLD; p.textSize = 13f * sp; p.letterSpacing = 0f
+            val uw = if (v.unit.isEmpty()) 0f else p.measureText(v.unit) + dp(3)
+            p.typeface = Fonts.regular
+            val tw = maxOf(vw + uw, p.measureText(s.title))
+            val x = if (s.left) 0f else width - tw
+            p.color = C.text; c.drawText(s.title, x, y - dp(27), p)
+            p.color = v.color
+            if (uw > 0) { p.typeface = BOLD; c.drawText(v.unit, x + vw + dp(3), y, p) }
+            p.typeface = BLACK; p.textSize = 25f * sp; p.letterSpacing = -0.02f
+            c.drawText(v.text, x, y, p); p.letterSpacing = 0f
+            // linia până la corp
+            val ax = r.left + s.ax * k; val ay = s.ay * k; val ly = y - dp(8)
+            val x0 = if (s.left) vw + uw + dp(7) else x - dp(7)
+            val x1 = if (s.left) x0 + dp(10) else x0 - dp(10)
+            p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.color = C.alpha(C.text, 0.75f)
+            c.drawLine(x0, ly, x1, ly, p); c.drawLine(x1, ly, ax, ay, p)
+            p.style = Paint.Style.FILL; p.color = C.text; c.drawCircle(ax, ay, dp(2.6f).toFloat(), p)
+            if (s == Spot.PULSE) {
+                val u = tw / 40f; val my = y + dp(16)
+                path.rewind(); path.moveTo(x, my)
+                for ((px, py) in WAVE) path.lineTo(x + px * u, my + py * dp(1))
+                p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.5f).toFloat(); p.color = v.color; c.drawPath(path, p)
+            }
         }
-        // inelul: porțiunile de somn și cele în care erai treaz
-        p.strokeWidth = 4f * u
-        r.set(cx - 93 * u, cy - 93 * u, cx + 93 * u, cy + 93 * u)
-        var i = 0
-        while (i < slots.size) {
-            val s = slots[i]
-            var j = i
-            while (j + 1 < slots.size && slots[j + 1].asleep == s.asleep) j++
-            p.color = if (s.asleep) C.sleep else C.strain
-            // un mic spațiu între somn și zi, ca să nu se atingă capetele rotunde
-            if (j > i) c.drawArc(r, pos(s.ts) * 3.75f - 90 + 1.5f, (j - i) * 3.75f - 0.5f, false, p)
-            i = j + 1
-        }
-        slots.lastOrNull()?.let {
-            val t = Math.toRadians(pos(it.ts) * 3.75 - 90)
-            val x = cx + 93 * u * cos(t).toFloat(); val y = cy + 93 * u * sin(t).toFloat()
-            p.style = Paint.Style.FILL
-            p.color = T.tile; c.drawCircle(x, y, 8f * u, p)
-            p.color = C.text; c.drawCircle(x, y, 5.5f * u, p)
-        }
-        p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.typeface = Fonts.regular
-        // orele, ca pe un ceas de perete
-        p.textSize = 13f * u
-        for (h in 1..12) {
-            val a = Math.toRadians(h * 30.0 - 90)
-            p.typeface = if (h % 3 == 0) BOLD else Fonts.regular
-            p.color = C.alpha(C.text, if (h % 3 == 0) 0.95f else 0.6f)
-            c.drawText("$h", cx + 77 * u * cos(a).toFloat(), cy + 77 * u * sin(a).toFloat() + 4.7f * u, p)
-        }
-        val s = byPos[sel]
-        p.typeface = BLACK; p.textSize = 42f * u; p.letterSpacing = -0.03f
-        p.color = if (s == null) valueColor else C.text
-        c.drawText(if (s == null) value else s.bpm?.roundToInt()?.toString() ?: "–", cx, cy + 10 * u, p)
-        p.typeface = Fonts.regular; p.textSize = 14f * u; p.letterSpacing = 0f; p.color = C.alpha(C.text, 0.8f)
-        c.drawText(if (s == null) caption else "bpm, " + (if (s.yesterday) "ieri " else "") + clock(s.ts), cx, cy + 32 * u, p)
+        if (bpm > 0 && isShown) postInvalidateDelayed(33)
     }
 
-    // Apăsat sau tras în lateral = alegi ora; tras în sus ori în jos rămâne derularea paginii.
-    private var dx = 0f; private var dy = 0f; private var dragging = false
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { dx = e.x; dy = e.y; dragging = false }
-            MotionEvent.ACTION_MOVE -> {
-                val slop = ViewConfiguration.get(context).scaledTouchSlop
-                if (!dragging && !center(dx, dy) && abs(e.x - dx) > slop && abs(e.x - dx) > abs(e.y - dy)) {
-                    dragging = true; parent?.requestDisallowInterceptTouchEvent(true)
-                }
-                if (dragging) pick(e.x, e.y)
-            }
-            MotionEvent.ACTION_UP -> if (!dragging) { if (center(e.x, e.y)) { sel = -1; invalidate(); performClick() } else pick(e.x, e.y) }
+    private var tx = 0f; private var ty = 0f
+    init { setOnClickListener { spotAt(tx, ty)?.let { s -> onPick?.invoke(s) } } }
+    override fun onTouchEvent(e: MotionEvent): Boolean { tx = e.x; ty = e.y; return super.onTouchEvent(e) }
+    /** Cifra de sub deget; inima de pe piept ține tot de puls. */
+    private fun spotAt(x: Float, y: Float): Spot? {
+        val k = r.height() / img.height
+        if (hypot(x - r.left - HEART_X * k, y - HEART_Y * k) < dp(26)) return Spot.PULSE
+        return Spot.values().firstOrNull { s ->
+            val b = baseY(s)
+            y > b - dp(48) && y < b + dp(30) && if (s.left) x < width * 0.3f else x > width * 0.7f
         }
-        return true
     }
-    override fun performClick(): Boolean { super.performClick(); onCenter?.invoke(); return true }
-    private fun center(x: Float, y: Float) = hypot(x - width / 2f, y - height / 2f) < 64 * unit(width)
-    private fun pick(x: Float, y: Float) {
-        val a = Math.toDegrees(atan2((y - height / 2f).toDouble(), (x - width / 2f).toDouble())) + 90
-        sel = (((a / 3.75).roundToInt() + 96) % 96).takeIf { it in byPos } ?: -1
-        invalidate(); removeCallbacks(clear); postDelayed(clear, 4000)
-    }
-    override fun onDetachedFromWindow() { removeCallbacks(clear); sel = -1; super.onDetachedFromWindow() }
 
     companion object {
-        private const val R_MAX = 152f
-        /** Cât timp acoperă o rază. */
-        const val STEP = 450_000L
-        /** Două raze mai puțin decât un tur întreg: golul de după punctul alb desparte „acum” de „acum 12 ore”. */
-        const val COUNT = 94
+        // locul inimii în poză, în pixelii ei
+        private const val HEART_X = 518f
+        private const val HEART_Y = 606f
+        private val WAVE = listOf(9f to 0f, 11f to -3f, 13f to 0f, 15f to 0f, 17f to -9f, 20f to 7f, 22f to 0f, 26f to 0f, 28f to -3f, 30f to 0f, 40f to 0f)
     }
 }
 
