@@ -51,7 +51,7 @@ class Repository(context: Context) {
         )
     }
 
-    fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear(); respCache.clear(); respNone.clear(); pastHrvCache.clear(); spo2Cache.clear() }
+    fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear(); respCache.clear(); respNone.clear(); pastHrvCache.clear() }
 
     fun sleepNeedFor(prevStrain: Double): Int = prefs.sleepNeedMin + (prevStrain * 3).roundToInt()
 
@@ -181,26 +181,6 @@ class Repository(context: Context) {
         val m = v[v.size / 2].toDouble()
         tempCache[s.id] = m
         return m
-    }
-
-    private val spo2Cache = ConcurrentHashMap<Long, java.util.Optional<Spo2Night>>()
-
-    /** SpO2 estimat pentru o noapte; null dacă brățara n-a trimis semnalul roșu/infraroșu. */
-    fun nightSpo2(s: Session): Spo2Night? {
-        val end = s.end ?: return null
-        return spo2Cache.getOrPut(s.id) {
-            val moving = db.envBetween(s.start, end).filter { it.move > MOVE_SLEEP }.mapTo(HashSet()) { it.minute }
-            java.util.Optional.ofNullable(Spo2.night(db.spo2Between(s.start, end), moving))
-        }.orElse(null)
-    }
-
-    /** SpO2-ul ultimelor [days] nopți: (ziua, noaptea). */
-    fun spo2History(days: Int): List<Pair<Long, Spo2Night?>> {
-        val today = startOfDay(System.currentTimeMillis())
-        return (days - 1 downTo 0).map { k ->
-            val d = startOfDay(today - k * DAY + DAY / 2)
-            d to db.sessionsEndingBetween(SessionType.SLEEP, d, d + DAY).maxByOrNull { (it.end ?: 0) - it.start }?.let { nightSpo2(it) }
-        }
     }
 
     private val strainCache = ConcurrentHashMap<Long, Double>()
@@ -495,16 +475,6 @@ class Repository(context: Context) {
                 db.addSession(SessionType.WORKOUT, workoutStart, workoutStart + workoutLen)
             db.bulkInsert(hr, rr)
             db.importHistory(emptyList(), temps)
-            // SpO2: roșu și infraroșu, o valoare pe secundă, cu R în jur de 0,55 (≈96%)
-            val spo2 = ArrayList<Spo2Sample>()
-            val ratio = 0.52 + rnd.nextDouble() * 0.08
-            for (k in 0 until sleepMin * 60) {
-                val pulse = sin(2 * PI * k * 0.93) + 0.3 * sin(2 * PI * k / 4.2)
-                spo2.add(Spo2Sample(sleepStart / 1000 * 1000 + k * 1000L,
-                    (9000 * (1 + 0.008 * ratio * pulse) + rnd.nextDouble() * 8 - 4).roundToInt(),
-                    (11000 * (1 + 0.008 * pulse) + rnd.nextDouble() * 8 - 4).roundToInt()))
-            }
-            db.importSpo2(spo2)
             // senzori de mediu: mișcare, contact, lumină, la fiecare minut
             val env = ArrayList<EnvMin>()
             var mt = sleepStart / 60_000 * 60_000

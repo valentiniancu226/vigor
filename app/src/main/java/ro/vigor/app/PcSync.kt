@@ -242,7 +242,7 @@ object PcSync {
             .putN("activeMin", t.activeMin)
             .put("activeWeek", JSONArray().apply { t.activeWeek.forEach { put(it ?: JSONObject.NULL) } })
             .putN("resp", num(t.resp)).putN("respBase", num(t.respBase)).putN("restless", t.restless)
-            .put("effortTarget", ro.vigor.app.data.effortTarget13(t.day.recovery)?.let { JSONArray().put(it.first).put(it.second) } ?: JSONObject.NULL)
+            .put("effortTarget", t.readiness?.target?.let { JSONArray().put(it.first).put(it.second) } ?: JSONObject.NULL)
         // diagnostic temperatură: câte valori a trimis brățara azi-noapte și câte nopți au temperatură (baza cere 3)
         try {
             val D = Repository.DAY

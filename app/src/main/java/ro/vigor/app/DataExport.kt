@@ -7,7 +7,7 @@ import java.util.TimeZone
 
 /** Datele de azi ca texte (rezumat, stres cu calculul lui, puls, RR, mișcare): pentru arhiva .zip și pentru legătura cu Claude. */
 object DataExport {
-    val FILES = listOf("rezumat.txt", "stres.csv", "puls.csv", "rr.csv", "miscare.csv", "spo2.csv")
+    val FILES = listOf("rezumat.txt", "stres.csv", "puls.csv", "rr.csv", "miscare.csv", "brut.csv")
 
     /** [only]: doar fișierele cerute (null = toate); [from]/[to]: intervalul pentru puls/rr/mișcare (implicit de la începutul nopții până acum). */
     fun texts(app: VigorApp, only: Set<String>? = null, from: Long? = null, to: Long? = null): LinkedHashMap<String, String> {
@@ -41,7 +41,7 @@ object DataExport {
         entry("puls.csv") { sb -> sb.append("ts,bpm\n"); repo.db.hrBetween(a, b).forEach { sb.append("${it.ts},${it.bpm}\n") } }
         entry("rr.csv") { sb -> sb.append("ts,ms\n"); repo.db.rrBetween(a, b).forEach { sb.append("${it.ts},${it.ms}\n") } }
         entry("miscare.csv") { sb -> sb.append("minut,miscare,contact,n\n"); repo.db.envBetween(a, b).forEach { sb.append("${it.minute},${it.move},${it.contact},${it.n}\n") } }
-        entry("spo2.csv") { sb -> sb.append("ts,rosu,infrarosu\n"); repo.db.spo2Between(a, b).forEach { sb.append("${it.ts},${it.red},${it.ir}\n") } }
+        entry("brut.csv") { sb -> sb.append("ts,octeti\n").append(ro.vigor.app.ble.RawLog.read(app)) }
         return out
     }
 }

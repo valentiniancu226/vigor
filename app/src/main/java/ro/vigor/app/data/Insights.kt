@@ -6,14 +6,6 @@ import kotlin.math.sqrt
 /** Efortul pe scara 1–13 (cerută de utilizator) din scorul intern 0–21. */
 fun effort13(strain21: Double): Double = 1.0 + (strain21 / 21.0).coerceIn(0.0, 1.0) * 12.0
 
-/** Ținta de efort pe scara 1–13, după recuperare. */
-fun effortTarget13(recovery: Int?): Pair<Double, Double>? = when {
-    recovery == null -> null
-    recovery >= 67 -> effort13(14.0) to effort13(18.0)
-    recovery >= 34 -> effort13(10.0) to effort13(14.0)
-    else -> 1.0 to effort13(10.0)
-}
-
 data class BodyAgeFactor(val name: String, val detail: String, val years: Double)
 data class BodyAge(val age: Double, val realAge: Int, val pace: Double, val factors: List<BodyAgeFactor>, val days: Int)
 
@@ -46,8 +38,8 @@ data class Today(
     /** Pentru verificare (exportul „Trimite datele de azi”): referința HRV de zi și ferestrele brute (început, RMSSD strict, %HRR) */
     val stressRef: Double? = null,
     val stressRaw: List<Triple<Long, Double?, Double>> = emptyList(),
-    /** Oxigenul din sânge, azi-noapte (estimare); null = brățara n-a trimis semnalul */
-    val spo2: Spo2Night? = null,
+    /** Cât de pregătit ești azi pentru un antrenament; null = lipsește noaptea */
+    val readiness: Readiness? = null,
 )
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
@@ -269,7 +261,7 @@ object Insights {
 
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
             ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), chronicSeries.takeLast(28), validMonth, stressRef, stressRaw,
-            d.sleep?.session?.let { repo.nightSpo2(it) })
+            Readiness.of(d, hist, sleepScore, acute, chronic))
     }
 
     /**
