@@ -138,16 +138,41 @@ class LiveScreen(ctx: Context) : Screen(ctx) {
 class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private val back: () -> Unit = {}) : Screen(ctx) {
     private val strap = ctx.vbox()
     private val profile = ctx.vbox()
-    private val figureRow = ctx.vbox()
     private val night = ctx.vbox()
     private val updBox = ctx.vbox()
     private val advanced = ctx.vbox()
     private val impBox = ctx.vbox()
     private val pcBox = ctx.vbox()
     private var impStatus: String? = null
+    private val headName = ctx.label("", 23f, C.text, BLACK)
+    private val headSub = ctx.label("", 13f, N.sub)
+    private val goalSleep = MiniRing(ctx, 0xFFA6E22E.toInt(), "Somn")
+    private val goalActive = MiniRing(ctx, 0xFFFF7A1A.toInt(), "Activ")
+    private val goalEffort = MiniRing(ctx, N.cyan, "Efort")
+    private val weekSum = ctx.label("", 12.5f, N.sub)
+    private val weekChart = SmoothChart(ctx).apply { minY = 0f }
+
+    /** Sus: poza, numele, obiectivele de azi și minutele active din ultima săptămână. */
+    private fun renderHead() {
+        val p = app.repo.prefs
+        headName.text = p.userName.ifEmpty { "Profil" }
+        val b = app.hr.live.value.battery
+        headSub.text = (if (app.hr.state.value == ConnState.CONNECTED) "Brățara e conectată" else "Brățara nu e conectată") + (b?.let { " · $it%" } ?: "")
+        app.bg({ ro.vigor.app.data.Insights.today(app.repo) }) { t ->
+            val s = t.day.sleep; val need = s?.needMin ?: p.sleepNeedMin
+            goalSleep.set(s?.let { hm(it.asleepMin) } ?: "–", "din ${hm(need)}", (s?.asleepMin ?: 0) / need.toFloat())
+            goalActive.set("${t.activeMin ?: 0}", "din 30 min", (t.activeMin ?: 0) / 30f)
+            val e = ro.vigor.app.data.effort13(t.day.strain); val tg = ro.vigor.app.data.effortTarget13(t.day.recovery)
+            goalEffort.set("%.0f".format(e), "din " + (tg?.let { "%.0f".format(it.first) } ?: "13"), (e / (tg?.first ?: 13.0)).toFloat())
+            val days = t.history.takeLast(t.activeWeek.size)
+            weekChart.values = t.activeWeek.map { it?.toFloat() }; weekChart.labels = days.map { dayLabel(it.dayStart) }; weekChart.sel = days.size - 1
+            weekChart.scrub.tip = { i -> days.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n${t.activeWeek[i] ?: 0} min active" } }
+            weekSum.text = "${t.activeWeek.filterNotNull().sum()} min active în 7 zile"
+        }
+    }
     private val diagText = ctx.label("", 11f, C.sub).apply { typeface = android.graphics.Typeface.MONOSPACE }
 
-    private fun divider() = android.view.View(ctx).apply { setBackgroundColor(C.line); layoutParams = android.widget.LinearLayout.LayoutParams(-1, 1) }
+    private fun divider() = android.view.View(ctx).apply { setBackgroundColor(C.alpha(C.text, 0.08f)); layoutParams = android.widget.LinearLayout.LayoutParams(-1, 1) }
     /** Rândurile deschise: apăsat pe un rând îi arată sau îi ascunde opțiunile. */
     private val open = HashSet<String>()
     private fun section(g: G, title: String, sub: String? = null, right: android.view.View? = null, key: String? = null, render: () -> Unit = {}) = ctx.hbox {
@@ -169,16 +194,27 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
 
     init {
         col.add(ctx.hbox {
-            add(ctx.label("‹", 24f, C.sub, BOLD).apply { gravity = Gravity.CENTER; contentDescription = "Înapoi"; setPadding(0, 0, dp(6), dp(3)); setOnClickListener { back() } }, dp(36), dp(40))
-            add(ctx.label("Setări", 20f, C.text, BLACK), 0, weight = 1f)
+            add(GlyphIcon(ctx, G.BACK, C.text).apply { contentDescription = "Înapoi"; setPadding(0, dp(9), dp(14), dp(9)); setOnClickListener { back() } }, dp(36), dp(40))
+            add(ctx.label("Profil și setări", 18f, C.text, BLACK).apply { gravity = Gravity.CENTER; setPadding(0, 0, dp(36), 0) }, 0, weight = 1f)
         })
-        gap(6)
+        scroll.background = NightBg(ctx.resources.displayMetrics.density)
+        col.add(ctx.hbox {
+            add(Avatar(ctx), dp(84), dp(84))
+            add(ctx.vbox { setPadding(dp(14), 0, 0, 0); addView(headName); addView(headSub) }, 0, weight = 1f)
+        }, top = 10)
+        fun card(title: String, right: android.view.View?, body: android.view.View, h: Int) = col.add(ctx.vbox {
+            background = ctx.glass(); setPadding(dp(14), dp(14), dp(14), dp(10))
+            add(ctx.hbox { add(ctx.label(title, 15f, C.text, BOLD), 0, weight = 1f); if (right != null) add(right) })
+            add(body, h = h, top = 10)
+        }, top = 14)
+        card("Obiectivele de azi", null, ctx.hbox { for (r in listOf(goalSleep, goalActive, goalEffort)) add(r, 0, weight = 1f) }, ctx.dp(126))
+        card("Istoric", weekSum, weekChart, ctx.dp(140))
+        gap(14)
         col.addView(ctx.vbox {
-            background = rounded(T.tile, dp(R_CARD).toFloat())
+            background = ctx.glass()
             setPadding(dp(16), dp(4), dp(14), dp(4))
             addView(block(strap)); addView(divider())
             addView(profile)
-            addView(block(figureRow)); addView(divider())
             addView(block(night)); addView(divider())
             addView(block(pcBox)); addView(divider())
             addView(block(impBox)); addView(divider())
@@ -197,7 +233,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         watch(ro.vigor.app.Updater.available.observe { renderUpdate() })
         watch(ro.vigor.app.Updater.status.observe { renderUpdate() })
         watch(ro.vigor.app.PcSync.lastClient.observe { renderPc() })
-        renderProfile(); renderFigure(); renderNight(); renderImport(); renderPc(); renderAdvanced()
+        renderProfile(); renderNight(); renderImport(); renderPc(); renderAdvanced()
     }
 
     // ---------------------------------------------------------------- brățara
@@ -249,7 +285,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private fun deviceList() {
         val found = app.hr.devices.value.filter { it.hasHrService }
         for (d in found.take(6)) strap.add(ctx.hbox {
-            background = rounded(C.card2, dp(R_BTN).toFloat())
+            background = rounded(C.alpha(C.text, 0.06f), dp(14).toFloat())
             setPadding(dp(14), dp(12), dp(14), dp(12))
             add(ctx.vbox {
                 addView(ctx.label(d.name, 15f, C.text, BOLD))
@@ -274,7 +310,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         profile.removeAllViews()
         val p = app.repo.prefs
         fun row(v: android.view.View) { profile.addView(block(v)); profile.addView(divider()) }
-        row(section(G.NOTE, "Nume", "cum te salută Vigor", word(p.userName.ifEmpty { "adaugă" }, C.hrv)).apply { setOnClickListener { askName() } })
+        row(section(G.NOTE, "Nume", "cum te salută Vigor", word(p.userName.ifEmpty { "adaugă" }, N.cyan)).apply { setOnClickListener { askName() } })
         row(section(G.USER, "Vârsta", "pentru zonele de puls", stepper("${p.age} ani", { p.age = (p.age - 1).coerceAtLeast(12) }, { p.age = (p.age + 1).coerceAtMost(99) })))
         row(section(G.HEART, "Puls maxim", if (p.maxHrOverride == 0) "calculat din vârstă" else "ales de tine", stepper("${p.maxHr}",
             { p.maxHrOverride = (p.maxHr - 1).coerceAtLeast(120) }, { p.maxHrOverride = (p.maxHr + 1).coerceAtMost(230) })))
@@ -282,19 +318,11 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             { p.sleepNeedMin = (p.sleepNeedMin - 15).coerceAtLeast(300) }, { p.sleepNeedMin = (p.sleepNeedMin + 15).coerceAtMost(660) })))
     }
 
-    private fun renderFigure() {
-        val p = app.repo.prefs
-        figureRow.removeAllViews()
-        figureRow.addView(section(G.USER, "Poza mea pe ecran", "în locul cadranelor", Toggle(ctx, p.homeFigure, "Poza mea pe ecran") {
-            p.homeFigure = !p.homeFigure; renderFigure()
-        }))
-    }
-
     private fun askName() {
         val p = app.repo.prefs
         val input = android.widget.EditText(ctx).apply { setText(p.userName); setSingleLine() }
         AlertDialog.Builder(ctx).setTitle("Cum să te salut?").setView(input)
-            .setPositiveButton("Salvează") { _, _ -> p.userName = input.text.toString().trim().take(20); renderProfile(); app.bump() }
+            .setPositiveButton("Salvează") { _, _ -> p.userName = input.text.toString().trim().take(20); renderProfile(); renderHead(); app.bump() }
             .setNegativeButton("Renunță", null).show()
     }
 
@@ -304,7 +332,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         addView(roundBtn("+") { plus(); renderProfile(); app.bump() })
     }
 
-    private fun roundBtn(t: String, f: () -> Unit) = ctx.label(t, 19f, C.hrv).apply {
+    private fun roundBtn(t: String, f: () -> Unit) = ctx.label(t, 19f, N.cyan).apply {
         gravity = Gravity.CENTER
         layoutParams = android.widget.LinearLayout.LayoutParams(dp(38), dp(40))
         setOnClickListener { f() }
@@ -334,7 +362,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         val U = ro.vigor.app.Updater
         val a = U.available.value
         updBox.addView(section(G.IMPORT, "Actualizări", "versiunea ${U.currentName(ctx)}" + (U.status.value?.let { " · $it" } ?: ""),
-            if (a != null) word("nouă: ${a.versionName}", C.green) else word("Verifică", C.hrv).apply { setPadding(dp(8), dp(9), 0, dp(9)); setOnClickListener { checkUpdate() } }))
+            if (a != null) word("nouă: ${a.versionName}", C.green) else word("Verifică", N.cyan).apply { setPadding(dp(8), dp(9), 0, dp(9)); setOnClickListener { checkUpdate() } }))
         if (a != null) {
             if (a.notes.isNotEmpty()) updBox.add(ctx.label(a.notes, 12f, C.sub), top = 8)
             updBox.add(ctx.button("Instalează ${a.versionName}", C.green) { U.downloadAndInstall(ctx as android.app.Activity, a) }, top = 12)
@@ -375,7 +403,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
                 }, 0, weight = 1f)
                 add(ctx.vbox {
                     addView(ctx.label("COD", 10f, C.sub, BOLD).apply { letterSpacing = 0.08f })
-                    addView(ctx.label(P.code(app).chunked(3).joinToString(" "), 15f, C.hrv, BOLD))
+                    addView(ctx.label(P.code(app).chunked(3).joinToString(" "), 15f, N.cyan, BOLD))
                 })
             }, top = 8)
             val ts = P.tailscaleIp()
@@ -386,7 +414,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             }, top = 8)
             pcBox.add(ctx.label(if (ts != null) "Acasă laptopul folosește Wi-Fi-ul. În altă parte trece singur pe Tailscale (pornit pe ambele). Vigor trebuie să fie deschis sau pornit în fundal."
                 else "Telefonul și laptopul trebuie să fie în aceeași rețea Wi-Fi. Ca să meargă de oriunde, instalează Tailscale pe telefon și pe laptop, cu același cont.", 11f, C.sub), top = 8)
-            pcBox.add(ctx.button("Cod nou", C.hrv, filled = false) { P.newCode(app); renderPc() }, top = 12)
+            pcBox.add(ctx.button("Cod nou", N.cyan, filled = false) { P.newCode(app); renderPc() }, top = 12)
         }
     }
 
@@ -398,7 +426,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             impStatus ?: if (n > 0) "$n zile importate" else "date din Noop sau WHOOP", null, "imp") { renderImport() })
         if ("imp" !in open) return
         impBox.add(ctx.label("În Noop: Setări → Backup & restore → Export CSV. Merge și arhiva de export primită de la WHOOP. Apoi alege aici fișierul .zip.", 12f, C.sub), top = 8)
-        impBox.add(ctx.button("Alege fișierul exportat", C.hrv, filled = n == 0) {
+        impBox.add(ctx.button("Alege fișierul exportat", N.cyan, filled = n == 0) {
             (ctx as? ro.vigor.app.MainActivity)?.pickFile { uri ->
                 impStatus = "citesc fișierul…"; renderImport()
                 app.bg({
@@ -454,7 +482,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             cm?.setPrimaryClip(android.content.ClipData.newPlainText("Vigor", app.hr.diag.value.joinToString("\n")))
             Toast.makeText(ctx, "Copiat", Toast.LENGTH_SHORT).show()
         }, top = 10)
-        advanced.add(ctx.button("Încarcă date demo (14 zile)", C.hrv, filled = false) {
+        advanced.add(ctx.button("Încarcă date demo (14 zile)", N.cyan, filled = false) {
             AlertDialog.Builder(ctx).setTitle("Încarci date demo?")
                 .setMessage("Datele demo ÎNLOCUIESC datele tale reale (se șterg). Folosește doar ca să vezi cum arată aplicația.")
                 .setPositiveButton("Încarcă") { _, _ -> app.bg({ app.repo.generateDemo(); true }) { app.bump() } }
@@ -481,7 +509,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     override fun onShow() {
         errBox.text = ""; errBox.visibility = android.view.View.GONE
         if (errBox.parent == null) col.addView(errBox, 1)
-        safe("brățară") { renderStrap() }; safe("noapte") { renderNight() }; safe("actualizări") { renderUpdate() }
+        safe("profil sus") { renderHead() }; safe("brățară") { renderStrap() }; safe("noapte") { renderNight() }; safe("actualizări") { renderUpdate() }
         safe("profil") { renderProfile() }; safe("import") { renderImport() }; safe("pc") { renderPc() }
         root.scrollTo(0, 0)
         root.post { root.scrollTo(0, 0) }

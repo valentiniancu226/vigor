@@ -15,13 +15,13 @@ import kotlin.math.sin
 
 /** Aceleași culori ca în Vigor de pe laptop (desktop/index.html). */
 object T {
-    const val tile = 0xFF161B20.toInt()
-    const val tileHi = 0xFF20272D.toInt()
-    const val edge = 0xFF161B20.toInt()
-    const val track = 0xFF2A3239.toInt()
+    const val tile = 0xFF11151B.toInt()
+    const val tileHi = 0xFF1A2029.toInt()
+    const val edge = 0xFF1C232D.toInt()
+    const val track = 0xFF1C232D.toInt()
     const val disc = 0xFF0C1015.toInt()
-    const val label = 0xFFD3D9DE.toInt()
-    const val dim = 0xFF8D979F.toInt()
+    const val label = 0xFFCFD6E2.toInt()
+    const val dim = 0xFF8A94A6.toInt()
     const val orange = 0xFFFFB454.toInt()
     const val orange2 = 0xFFFF7A6B.toInt()
     const val teal = 0xFF36D6C3.toInt()
@@ -29,7 +29,7 @@ object T {
 }
 
 /** Fundalul unui card: închis, cu o margine fină, ca pe laptop. */
-fun Context.tileBg(on: Boolean = false, edge: Int = T.edge) = rounded(if (on) T.tileHi else T.tile, dp(R_CARD).toFloat(), dp(1), edge)
+fun Context.tileBg(on: Boolean = false, edge: Int = T.edge) = rounded(if (on) T.tileHi else T.tile, dp(18).toFloat(), dp(1), edge)
 
 /** Amestecul a două culori: [f] = cât din [b]. */
 fun blend(a: Int, b: Int, f: Float): Int {
@@ -51,7 +51,13 @@ fun brighten(c: Int, f: Float = 0.35f): Int {
 class WakePickerView(ctx: Context) : View(ctx) {
     var from = 0L; var to = 0L
     /** pulsul mediu pe fiecare minut, de la [from] */
-    var perMin: List<Float?> = emptyList(); set(v) { field = v; invalidate() }
+    var perMin: List<Float?> = emptyList(); set(v) {
+        field = v
+        smooth = v.indices.map { i -> if (v[i] == null) null else v.subList(maxOf(0, i - 3), minOf(v.size, i + 4)).filterNotNull().average().toFloat() }
+        invalidate()
+    }
+    /** media pe 7 minute, doar pentru desen */
+    private var smooth: List<Float?> = emptyList()
     var selected = 0L; set(v) { field = v.coerceIn(if (twoHandles) onset + 30 * 60_000L else from, to); invalidate(); onChange?.invoke(field) }
     /** al doilea mâner, ora adormirii (doar când [twoHandles]) */
     var twoHandles = false
@@ -88,19 +94,22 @@ class WakePickerView(ctx: Context) : View(ctx) {
         fun y(v: Float) = bottom - (bottom - top) * ((v - lo) / (hi - lo).coerceAtLeast(1f))
         // zona „treaz” după mâner
         val sx = xOf(selected)
-        p.style = Paint.Style.FILL; p.color = C.alpha(C.yellow, 0.12f)
+        p.style = Paint.Style.FILL; p.color = C.alpha(N.violet, 0.13f)
         c.drawRect(sx, top, width - dp(8).toFloat(), bottom, p)
         val ox = xOf(onset)
         if (twoHandles) c.drawRect(dp(8).toFloat(), top, ox, bottom, p)
         // linia pulsului
-        path.reset(); var started = false
-        perMin.forEachIndexed { i, v ->
+        path.reset(); var started = false; var lx = 0f; var ly = 0f
+        smooth.forEachIndexed { i, v ->
             if (v == null) { started = false; return@forEachIndexed }
             val x = xOf(from + i * 60_000L); val yy = y(v)
-            if (!started) { path.moveTo(x, yy); started = true } else path.lineTo(x, yy)
+            // linie fină: curbe prin mijlocul dintre valori
+            if (!started) { path.moveTo(x, yy); started = true } else path.quadTo(lx, ly, (lx + x) / 2, (ly + yy) / 2)
+            lx = x; ly = yy
         }
-        p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.color = C.heart
-        c.drawPath(path, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.color = N.cyan; p.strokeJoin = Paint.Join.ROUND; p.strokeCap = Paint.Cap.ROUND
+        p.shader = android.graphics.LinearGradient(0f, top, 0f, bottom, N.cyan, N.violet, android.graphics.Shader.TileMode.CLAMP)
+        c.drawPath(path, p); p.shader = null
         // ore pe axă
         p.style = Paint.Style.FILL; p.color = C.sub; p.typeface = BOLD; p.textSize = dp(11).toFloat(); p.textAlign = Paint.Align.CENTER
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = from; set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); add(java.util.Calendar.HOUR_OF_DAY, 1) }
@@ -119,11 +128,11 @@ class WakePickerView(ctx: Context) : View(ctx) {
         val bottom = height - dp(20).toFloat()
         p.style = Paint.Style.FILL
         p.color = C.text; c.drawRect(sx - dp(1), top - dp(4), sx + dp(1), bottom, p)
-        p.color = C.sleep; c.drawCircle(sx, top - dp(6), dp(9).toFloat(), p)
+        p.color = C.alpha(N.violet, 0.35f); c.drawCircle(sx, top - dp(6), dp(12).toFloat(), p); p.color = N.violet; c.drawCircle(sx, top - dp(6), dp(8).toFloat(), p)
         p.color = C.text; p.textSize = dp(12).toFloat()
         val cal2 = java.util.Calendar.getInstance().apply { timeInMillis = ts }
         val label = "%02d:%02d".format(cal2.get(java.util.Calendar.HOUR_OF_DAY), cal2.get(java.util.Calendar.MINUTE))
-        p.textAlign = if (sx > width * 0.8f) Paint.Align.RIGHT else if (sx < width * 0.2f) Paint.Align.LEFT else Paint.Align.CENTER
-        c.drawText(label, sx + if (p.textAlign == Paint.Align.LEFT) dp(12) else if (p.textAlign == Paint.Align.RIGHT) -dp(12) else 0, top - dp(2) + dp(14), p)
+        p.textAlign = if (sx > width * 0.8f) Paint.Align.RIGHT else Paint.Align.LEFT
+        c.drawText(label, sx + if (p.textAlign == Paint.Align.LEFT) dp(12) else if (p.textAlign == Paint.Align.RIGHT) -dp(12) else 0, top - dp(2), p)
     }
 }

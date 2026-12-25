@@ -10,11 +10,6 @@ class Prefs(context: Context) {
         get() = sp.getString("userName", "Valentin") ?: ""
         set(v) = sp.edit().putString("userName", v).apply()
 
-    /** Pagina „Azi” arată poza lui în locul celor trei cadrane (din 3.32) */
-    var homeFigure: Boolean
-        get() = sp.getBoolean("homeFigure", false)
-        set(v) = sp.edit().putBoolean("homeFigure", v).apply()
-
     /** Învățat din butonul „M-am trezit”: cu cât îți crește pulsul la trezire față de repausul nopții (bpm), -1 = încă nimic */
     var wakeRise: Float
         get() = sp.getFloat("wakeRise", -1f)

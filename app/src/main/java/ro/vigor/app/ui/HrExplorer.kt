@@ -240,11 +240,19 @@ class HrExplorerView(ctx: Context) : View(ctx) {
             seg.forEachIndexed { k, b -> val xx = x(b.ts + dataBucket / 2); if (k == 0) band.moveTo(xx, y(b.max.toFloat())) else band.lineTo(xx, y(b.max.toFloat())) }
             for (k in seg.indices.reversed()) { val b = seg[k]; band.lineTo(x(b.ts + dataBucket / 2), y(b.min.toFloat())) }
             band.close()
-            if (dataBucket > 1000) { p.style = Paint.Style.FILL; p.shader = null; p.color = C.alpha(C.heart, 0.22f); c.drawPath(band, p) }
-            seg.forEachIndexed { k, b -> val xx = x(b.ts + dataBucket / 2); val yy = y(b.avg); if (k == 0) path.moveTo(xx, yy) else path.lineTo(xx, yy) }
-            if (seg.size == 1) { p.style = Paint.Style.FILL; p.color = C.heart; c.drawCircle(x(seg[0].ts + dataBucket / 2), y(seg[0].avg), dp(2).toFloat(), p) }
-            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.strokeJoin = Paint.Join.ROUND; p.color = C.heart
-            p.shader = LinearGradient(0f, top, 0f, top + h, C.heart, C.alpha(C.heart, 0.75f), Shader.TileMode.CLAMP)
+            if (dataBucket > 1000) { p.style = Paint.Style.FILL; p.shader = null; p.color = C.alpha(N.violet, 0.28f); c.drawPath(band, p) }
+            // linie fină: trece lin pe la mijlocul dintre valori
+            var px = 0f; var py = 0f
+            seg.forEachIndexed { k, b -> val xx = x(b.ts + dataBucket / 2); val yy = y(b.avg)
+                if (k == 0) path.moveTo(xx, yy) else path.quadTo(px, py, (px + xx) / 2, (py + yy) / 2)
+                px = xx; py = yy }
+            path.lineTo(px, py)
+            band.set(path); band.lineTo(px, top + h); band.lineTo(x(seg[0].ts + dataBucket / 2), top + h); band.close()
+            p.style = Paint.Style.FILL; p.shader = LinearGradient(0f, top, 0f, top + h, C.alpha(N.blue, 0.5f), C.alpha(N.violet, 0.14f), Shader.TileMode.CLAMP)
+            c.drawPath(band, p); p.shader = null
+            if (seg.size == 1) { p.style = Paint.Style.FILL; p.color = N.cyan; c.drawCircle(x(seg[0].ts + dataBucket / 2), y(seg[0].avg), dp(2).toFloat(), p) }
+            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.strokeJoin = Paint.Join.ROUND; p.color = N.cyan
+            p.shader = LinearGradient(0f, top, 0f, top + h, intArrayOf(N.cyan, N.blue, N.violet), null, Shader.TileMode.CLAMP)
             c.drawPath(path, p); p.shader = null
             i = j + 1
         }
@@ -261,7 +269,7 @@ class HrExplorerView(ctx: Context) : View(ctx) {
             val xx = x(b.ts + dataBucket / 2)
             p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.color = C.alpha(C.text, 0.5f)
             c.drawLine(xx, top, xx, top + h, p)
-            p.style = Paint.Style.FILL; p.color = C.heart; c.drawCircle(xx, y(b.avg), dp(4).toFloat(), p)
+            p.style = Paint.Style.FILL; p.color = N.cyan; c.drawCircle(xx, y(b.avg), dp(4).toFloat(), p)
             val tf = SimpleDateFormat(if (span > 2 * DAY) "d MMM HH:mm" else "HH:mm", RO)
             val l1 = tf.format(Date(b.ts)) + if (dataBucket >= 60_000) "–" + SimpleDateFormat("HH:mm", RO).format(Date(b.ts + dataBucket)) else ""
             val l2 = if (b.min == b.max) "${b.avg.roundToInt()} bpm" else "${b.avg.roundToInt()} bpm · ${b.min}–${b.max}"
