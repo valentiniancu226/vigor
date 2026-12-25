@@ -70,15 +70,20 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val headline = ctx.label("", 19f, C.text, BLACK).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val advice = ctx.label("", 13.5f, C.sub).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
 
-    // ---- pulsul de azi, sub om ----
-    private val dayPulse = SmoothChart(ctx).apply { maxGap = 6 }
-    private val dayRange = ctx.label("", 12f, N.sub)
-    private val dayCard = ctx.vbox {
-        background = ctx.glass()
-        setPadding(dp(14), dp(11), dp(14), dp(8))
-        add(ctx.hbox { add(ctx.label("Pulsul de azi", 14f, C.text, BOLD), 0, weight = 1f); add(dayRange) })
-        add(dayPulse, h = dp(104), top = 4)
-        setOnClickListener { show("pulse") }
+    // ---- „De ce?”, sub om: pe rând, de unde vin cifrele care ies din comun ----
+    private val hints = HintCard(ctx) { show(it) }
+    private fun renderHints(t: Today) {
+        val d = t.day; val rhr = d.hrv?.restingHr?.takeIf { it > 0 }
+        val asks = listOf(
+            "recovery" to d.recovery?.let { "De ce ai recuperare $it%?" }, "hrv" to d.hrv?.rmssd?.let { "De ce ai HRV ${it.roundToInt()} ms?" },
+            "sleep" to t.sleepScore?.let { "De ce ai scor de somn $it%?" }, "stress" to t.energyNow?.let { "De ce ai energie $it%?" },
+            "rhr" to rhr?.let { "De ce ai puls în repaus $it?" }, "effort" to "De ce ai efort ${effortText(d.strain)}?",
+            "load" to t.loadAcute?.let { "De ce ai cardio %.1f?".format(effort13(it)) }, "age" to t.bodyAge?.let { "De ce ai vârsta corpului %.0f?".format(it.age) },
+            "resp" to t.resp?.let { "De ce ai respirația %.1f?".format(it) }, "spo2" to t.spo2?.pct?.let { "De ce ai oxigen $it%?" })
+        hints.items = asks.mapNotNull { (key, ask) ->
+            val w = ro.vigor.app.data.Why.of(key, t, t.history, app.repo.prefs.maxHr)
+            if (ask == null || w.lines.isEmpty()) null else HintCard.Hint(key, ask, w.lines.take(2), w.maybe)
+        }
     }
 
     // ---- ecranul parametrului apăsat ----
@@ -145,6 +150,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val b = brief(key, t)
         box.add(ctx.label(b.line, 13.5f, when (b.good) { true -> C.green; false -> C.yellow; null -> N.sub }).apply { gravity = Gravity.CENTER }, top = -6)
         page(key, t, box)
+        why(box, ro.vigor.app.data.Why.of(key, t, this.t?.history ?: t.history, app.repo.prefs.maxHr, if (key == "hrv") drivers?.unclear ?: emptyList() else emptyList()))
+    }
+
+    /** Caseta „De ce?” din josul fiecărui ecran. */
+    private fun why(box: LinearLayout, w: ro.vigor.app.data.Why.Out) {
+        if (w.lines.isEmpty()) return
+        val c = section(box, "De ce?", if (w.maybe) ctx.label("cauze posibile", 12.5f, N.sub) else null)
+        w.lines.forEach { c.add(ctx.whyLine(it), LinearLayout.LayoutParams.MATCH_PARENT, top = 9) }
     }
 
     private fun clockDur(min: Int) = "%d:%02d".format(min / 60, min % 60)
@@ -277,7 +290,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         col.add(headline, top = 2)
         col.add(advice, top = 2)
 
-        col.add(dayCard, top = 12)
+        col.add(hints, LinearLayout.LayoutParams.MATCH_PARENT, top = 12)
 
         // omul ia înălțimea rămasă, ca toată pagina să încapă fără derulare
         scroll.fit = { h ->
@@ -424,6 +437,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         figure.set(BodyFigure.Spot.EFFORT, effortText(d.strain), "/13", T.blue)
 
         renderMessage()
+        renderHints(t)
 
         val rhr = d.hrv?.restingHr?.takeIf { it > 0 }
         figure.set(BodyFigure.Spot.SLEEP, d.sleep?.let { clockDur(it.asleepMin) } ?: "–", "h", C.light)
@@ -435,13 +449,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         figure.set(BodyFigure.Spot.TEMP, d.tempDev?.let { "%+.1f".format(it) } ?: "–", "°C", C.yellow)
         figure.set(BodyFigure.Spot.ACTIVE, t.activeMin?.toString() ?: "–", "min", T.orange)
         figure.set(BodyFigure.Spot.AGE, t.bodyAge?.let { "%.0f".format(it.age) } ?: "–", "ani", C.green)
-
-        // pulsul de azi, câte o valoare la 10 minute
-        app.bg({ dayHr(d.dayStart) }) { h ->
-            dayPulse.values = h; dayPulse.labels = hourLabels(d.dayStart, h.size)
-            val v = h.filterNotNull()
-            dayRange.text = if (v.isEmpty()) "" else "${v.min().roundToInt()}–${v.max().roundToInt()} bpm"
-        }
 
         renderDetail()
     }

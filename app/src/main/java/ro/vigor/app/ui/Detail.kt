@@ -399,3 +399,54 @@ class Avatar(ctx: Context) : View(ctx) {
         p.shader = null; p.alpha = 255
     }
 }
+
+/** Un rând din „De ce?”: punct verde = ajută, galben = trage în jos, mov = informație. */
+fun Context.whyLine(l: ro.vigor.app.data.Why.Line, oneLine: Boolean = false) = hbox(android.view.Gravity.CENTER_VERTICAL) {
+    add(View(context).apply { background = rounded(when (l.good) { true -> C.green; false -> C.yellow; null -> N.violet }, dp(4).toFloat()) }, dp(7), dp(7))
+    add(context.label(l.text, 13.5f, C.text).apply { setPadding(dp(10), 0, 0, 0); if (oneLine) { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }, 0, weight = 1f)
+}
+
+/** Caseta „De ce?” de pe pagina principală: câte un hint pe rând, altul la 8 secunde. Apăsat = ecranul parametrului. */
+class HintCard(ctx: Context, private val open: (String) -> Unit) : android.widget.LinearLayout(ctx) {
+    class Hint(val key: String, val title: String, val lines: List<ro.vigor.app.data.Why.Line>, val maybe: Boolean)
+    private val title = ctx.label("", 14f, C.text, BOLD).apply { maxLines = 1 }
+    private val side = ctx.label("", 12f, N.sub)
+    private val rows = ctx.vbox()
+    private val body = ctx.vbox { add(ctx.hbox { add(title, 0, weight = 1f); add(side) }); add(rows, LayoutParams.MATCH_PARENT) }
+    private var shownKey: String? = null
+    private val next = Runnable { step() }
+
+    var items: List<Hint> = emptyList(); set(v) {
+        // întâi ce trage în jos, apoi ce ajută, la urmă informațiile
+        field = v.sortedBy { h -> if (h.lines.any { it.good == false }) 0 else if (h.lines.any { it.good == true }) 1 else 2 }
+        visibility = if (v.isEmpty()) GONE else VISIBLE
+        // la date noi rămâne hintul care se citește acum
+        field.firstOrNull { it.key == shownKey }?.let(::put) ?: field.firstOrNull()?.let(::put)
+        schedule()
+    }
+
+    init {
+        orientation = VERTICAL
+        background = ctx.glass(); setPadding(dp(14), dp(11), dp(14), dp(12))
+        // loc fix pentru două rânduri, ca omul să nu își schimbe mărimea de la un hint la altul
+        minimumHeight = dp(92)
+        add(body, LayoutParams.MATCH_PARENT)
+        setOnClickListener { shownKey?.let(open) }
+    }
+
+    private fun put(h: Hint) {
+        shownKey = h.key; title.text = h.title; side.text = if (h.maybe) "cauze posibile" else ""
+        rows.removeAllViews()
+        h.lines.forEach { rows.add(context.whyLine(it, true), LayoutParams.MATCH_PARENT, top = 5) }
+    }
+    private fun step() {
+        if (items.size > 1) body.animate().alpha(0f).setDuration(220).withEndAction {
+            items.getOrNull((items.indexOfFirst { it.key == shownKey } + 1) % items.size.coerceAtLeast(1))?.let(::put)
+            body.animate().alpha(1f).setDuration(280).start()
+        }.start()
+        schedule()
+    }
+    private fun schedule() { removeCallbacks(next); if (isAttachedToWindow && windowVisibility == VISIBLE && items.size > 1) postDelayed(next, 8_000L) }
+    override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); body.animate().cancel(); body.alpha = 1f; if (v == VISIBLE) schedule() else removeCallbacks(next) }
+    override fun onDetachedFromWindow() { removeCallbacks(next); super.onDetachedFromWindow() }
+}

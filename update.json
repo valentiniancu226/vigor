@@ -1,6 +1,6 @@
 {
-  "versionCode": 58,
-  "versionName": "3.31",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.31.apk",
-  "notes": "SpO₂ merge: oxigenul măsurat de brățară în somn, cu graficul nopții."
+  "versionCode": 59,
+  "versionName": "3.32",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.32.apk",
+  "notes": "Aspect nou: liniuță la fiecare parametru, ecran nou cu grafic la apăsare și „De ce?” cu hinturi."
 }
