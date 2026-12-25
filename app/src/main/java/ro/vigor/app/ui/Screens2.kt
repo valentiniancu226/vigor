@@ -138,6 +138,7 @@ class LiveScreen(ctx: Context) : Screen(ctx) {
 class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private val back: () -> Unit = {}) : Screen(ctx) {
     private val strap = ctx.vbox()
     private val profile = ctx.vbox()
+    private val figureRow = ctx.vbox()
     private val night = ctx.vbox()
     private val updBox = ctx.vbox()
     private val advanced = ctx.vbox()
@@ -173,10 +174,11 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         })
         gap(6)
         col.addView(ctx.vbox {
-            background = rounded(T.tile, dp(24).toFloat(), dp(1), C.line)
+            background = rounded(T.tile, dp(R_CARD).toFloat())
             setPadding(dp(16), dp(4), dp(14), dp(4))
             addView(block(strap)); addView(divider())
             addView(profile)
+            addView(block(figureRow)); addView(divider())
             addView(block(night)); addView(divider())
             addView(block(pcBox)); addView(divider())
             addView(block(impBox)); addView(divider())
@@ -195,7 +197,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         watch(ro.vigor.app.Updater.available.observe { renderUpdate() })
         watch(ro.vigor.app.Updater.status.observe { renderUpdate() })
         watch(ro.vigor.app.PcSync.lastClient.observe { renderPc() })
-        renderProfile(); renderNight(); renderImport(); renderPc(); renderAdvanced()
+        renderProfile(); renderFigure(); renderNight(); renderImport(); renderPc(); renderAdvanced()
     }
 
     // ---------------------------------------------------------------- brățara
@@ -247,7 +249,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private fun deviceList() {
         val found = app.hr.devices.value.filter { it.hasHrService }
         for (d in found.take(6)) strap.add(ctx.hbox {
-            background = rounded(C.card2, dp(14).toFloat())
+            background = rounded(C.card2, dp(R_BTN).toFloat())
             setPadding(dp(14), dp(12), dp(14), dp(12))
             add(ctx.vbox {
                 addView(ctx.label(d.name, 15f, C.text, BOLD))
@@ -278,6 +280,14 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             { p.maxHrOverride = (p.maxHr - 1).coerceAtLeast(120) }, { p.maxHrOverride = (p.maxHr + 1).coerceAtMost(230) })))
         row(section(G.MOON, "Somn necesar", "pe noapte", stepper("%d:%02d".format(p.sleepNeedMin / 60, p.sleepNeedMin % 60),
             { p.sleepNeedMin = (p.sleepNeedMin - 15).coerceAtLeast(300) }, { p.sleepNeedMin = (p.sleepNeedMin + 15).coerceAtMost(660) })))
+    }
+
+    private fun renderFigure() {
+        val p = app.repo.prefs
+        figureRow.removeAllViews()
+        figureRow.addView(section(G.USER, "Poza mea pe ecran", "în locul cadranelor", Toggle(ctx, p.homeFigure, "Poza mea pe ecran") {
+            p.homeFigure = !p.homeFigure; renderFigure()
+        }))
     }
 
     private fun askName() {

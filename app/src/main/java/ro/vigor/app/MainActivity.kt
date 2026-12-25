@@ -27,6 +27,9 @@ import ro.vigor.app.ui.dp
 import ro.vigor.app.ui.label
 import ro.vigor.app.ui.vbox
 
+/** Fundalul: gri-albastru sus, aproape negru de la jumătate în jos. */
+private const val BG_TOP = 0xFF1C2329.toInt()
+
 class MainActivity : Activity() {
     private lateinit var screens: List<Screen>
     private lateinit var content: FrameLayout
@@ -35,12 +38,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = C.bg
+        window.statusBarColor = BG_TOP
         window.navigationBarColor = C.card
 
         screens = listOf(ro.vigor.app.ui.TodayScreen(this) { show(1) }, SettingsScreen(this, { requestPerms() }, { show(0) }))
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BG_TOP, C.bg, C.bg)) }
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         window.navigationBarColor = C.bg

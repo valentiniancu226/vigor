@@ -15,13 +15,13 @@ import kotlin.math.sin
 
 /** Aceleași culori ca în Vigor de pe laptop (desktop/index.html). */
 object T {
-    const val tile = 0xFF11151B.toInt()
-    const val tileHi = 0xFF1A2029.toInt()
-    const val edge = 0xFF1C232D.toInt()
-    const val track = 0xFF1C232D.toInt()
+    const val tile = 0xFF161B20.toInt()
+    const val tileHi = 0xFF20272D.toInt()
+    const val edge = 0xFF161B20.toInt()
+    const val track = 0xFF2A3239.toInt()
     const val disc = 0xFF0C1015.toInt()
-    const val label = 0xFFCFD6E2.toInt()
-    const val dim = 0xFF8A94A6.toInt()
+    const val label = 0xFFD3D9DE.toInt()
+    const val dim = 0xFF8D979F.toInt()
     const val orange = 0xFFFFB454.toInt()
     const val orange2 = 0xFFFF7A6B.toInt()
     const val teal = 0xFF36D6C3.toInt()
@@ -29,7 +29,7 @@ object T {
 }
 
 /** Fundalul unui card: închis, cu o margine fină, ca pe laptop. */
-fun Context.tileBg(on: Boolean = false, edge: Int = T.edge) = rounded(if (on) T.tileHi else T.tile, dp(18).toFloat(), dp(1), edge)
+fun Context.tileBg(on: Boolean = false, edge: Int = T.edge) = rounded(if (on) T.tileHi else T.tile, dp(R_CARD).toFloat(), dp(1), edge)
 
 /** Amestecul a două culori: [f] = cât din [b]. */
 fun blend(a: Int, b: Int, f: Float): Int {

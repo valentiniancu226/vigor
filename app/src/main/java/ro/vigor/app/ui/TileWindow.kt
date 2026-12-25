@@ -77,12 +77,19 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
     fun fill(build: (LinearLayout) -> Unit) { content.removeAllViews(); build(content) }
     fun toTop() = panel.scrollTo(0, 0)
 
+    private fun inGrid(v: View): Boolean {
+        var x = v.parent
+        while (x is View) { if (x === grid) return true; x = x.parent }
+        return false
+    }
+
     /** Deschide fereastra din simbolul [from] sau, dacă e null, din marginea de sus. */
     fun open(from: GlyphIcon?) {
         icon?.alpha = 1f
-        icon = from; isOpen = true; panel.visibility = View.VISIBLE
+        val start = from?.takeIf(::inGrid)
+        icon = start; isOpen = true; panel.visibility = View.VISIBLE
         val f0 = f
-        if (from == null) run(420L) { t -> set(0f, f0 + (1 - f0) * ease.getInterpolation(t)) }
+        if (start == null) run(420L) { t -> set(0f, f0 + (1 - f0) * ease.getInterpolation(t)) }
         else run(1000L) { t -> set((t / 0.55f).coerceAtMost(1f), f0 + (1 - f0) * ease.getInterpolation(((t - 0.5f) / 0.5f).coerceIn(0f, 1f))) }
     }
 
@@ -137,7 +144,8 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
 
     override fun drawChild(c: Canvas, child: View, time: Long): Boolean {
         if (child !== panel) return super.drawChild(c, child, time)
-        val ic = icon
+        // simbolul poate lipsi din listă (somnul are cadran) sau poate dispărea când se schimbă aspectul din Setări
+        val ic = icon?.takeIf(::inGrid)
         if (ic == null) from.set(width / 4, 0, width * 3 / 4, dp(24))
         else { from.set(0, 0, ic.width, ic.height); offsetDescendantRectToMyCoords(ic, from) }
         if (f > 0f) {
@@ -145,7 +153,7 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
             // pornește ca un cerc în jurul simbolului
             val g = if (ic == null) 0f else dp(8).toFloat()
             r.set(mix(from.left - g, s, f), mix(from.top - g, s, f), mix(from.right + g, width - s, f), mix(from.bottom + g, height - s, f))
-            val rad = minOf(mix(r.width() / 2, dp(22).toFloat(), f), minOf(r.width(), r.height()) / 2)
+            val rad = minOf(mix(r.width() / 2, dp(R_CARD).toFloat(), f), minOf(r.width(), r.height()) / 2)
             p.style = Paint.Style.FILL; p.color = T.tile; c.drawRoundRect(r, rad, rad, p)
             // conținutul apare după ce fereastra a prins formă și crește odată cu ea
             val a = ((f - 0.45f) / 0.55f).coerceIn(0f, 1f)
@@ -159,7 +167,7 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
                 c.restoreToCount(n)
             }
             p.style = Paint.Style.STROKE; p.strokeWidth = dp(mix(1.6f, 1f, f)).toFloat()
-            p.color = blend(ic?.color ?: C.line, C.line, f); c.drawRoundRect(r, rad, rad, p)
+            p.color = blend(ic?.color ?: T.tile, T.tile, f); c.drawRoundRect(r, rad, rad, p)
         }
         if (ic != null && f < 0.6f) glyph(c, ic)
         return false

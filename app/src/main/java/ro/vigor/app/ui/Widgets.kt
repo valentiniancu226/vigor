@@ -19,12 +19,12 @@ import android.widget.TextView
 import ro.vigor.app.data.Stage
 
 object C {
-    const val bg = 0xFF07090C.toInt()
-    const val card = 0xFF11151B.toInt()
-    const val card2 = 0xFF1A2029.toInt()
-    const val line = 0xFF262D38.toInt()
+    const val bg = 0xFF0B0E11.toInt()
+    const val card = 0xFF161B20.toInt()
+    const val card2 = 0xFF20272D.toInt()
+    const val line = 0xFF2A3239.toInt()
     const val text = 0xFFFFFFFF.toInt()
-    const val sub = 0xFF8A94A6.toInt()
+    const val sub = 0xFF8D979F.toInt()
     const val green = 0xFF2FD07A.toInt()
     const val yellow = 0xFFF2C94C.toInt()
     const val red = 0xFFFF5A5F.toInt()
@@ -60,13 +60,15 @@ fun Context.dp(v: Number): Int = (v.toFloat() * resources.displayMetrics.density
 fun View.dp(v: Number): Int = context.dp(v)
 
 /**
- * Fontul aplicației: Onest (licență OFL, inclus în assets/fonts).
+ * Fonturile aplicației (licență OFL, incluse în assets/fonts): Onest pentru text, Barlow pentru cifre, titluri și etichete.
  * Se încarcă în VigorApp.onCreate; până atunci (sau dacă lipsește) rămâne fontul sistemului.
  */
 object Fonts {
     var regular: Typeface = Typeface.DEFAULT
     var bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
     var black: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+    /** etichetele cu majuscule și cifrele de pe grafice */
+    var num: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     /** Mărimile din cod sunt cele reale din 3.22 (1.12 era prea mare); sub [MIN] nu coboară niciun text. */
     const val SCALE = 1f
     const val MIN = 11.5f
@@ -74,7 +76,9 @@ object Fonts {
     fun init(ctx: Context) {
         try {
             fun w(weight: Int) = Typeface.createFromAsset(ctx.assets, "fonts/Onest-$weight.ttf")
-            regular = w(400); bold = w(600); black = w(700)
+            regular = w(400); bold = w(600)
+            black = Typeface.createFromAsset(ctx.assets, "fonts/Barlow-SemiBold.ttf")
+            num = Typeface.createFromAsset(ctx.assets, "fonts/Barlow-Medium.ttf")
         } catch (_: Throwable) {}
     }
 }
@@ -93,6 +97,9 @@ fun Context.label(s: String, size: Float = 14f, color: Int = C.text, face: Typef
         setLineSpacing(0f, 1.15f)
     }
 
+/** Numele unei cifre: majuscule mici, rărite, ca pe un aparat de măsură. */
+fun Context.caption(s: String, size: Float = 12.5f, color: Int = T.label) = label(s, size, color, BLACK, caps = true).apply { letterSpacing = 0.07f; maxLines = 1 }
+
 fun Context.vbox(gravity: Int = Gravity.START, block: LinearLayout.() -> Unit = {}) =
     LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; this.gravity = gravity; block() }
 
@@ -105,7 +112,7 @@ fun rounded(color: Int, radius: Float, stroke: Int = 0, strokeColor: Int = 0) = 
 }
 
 fun Context.card(title: String? = null, block: LinearLayout.() -> Unit = {}): LinearLayout = vbox {
-    background = rounded(C.card, dp(18).toFloat())
+    background = rounded(C.card, dp(R_CARD).toFloat())
     setPadding(dp(16), dp(16), dp(16), dp(16))
     if (title != null) {
         addView(label(title, 12f, C.sub, BOLD, caps = true))
@@ -118,6 +125,10 @@ fun Context.space(h: Int) = View(this).apply { layoutParams = LinearLayout.Layou
 
 fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, weight: Float = 0f, top: Int = 0) =
     LinearLayout.LayoutParams(w, h, weight).apply { topMargin = top }
+
+/** Colțurile cardurilor și ale butoanelor (dp). */
+const val R_CARD = 8
+const val R_BTN = 6
 
 /** Lățimea implicită: tot rândul într-o coloană, cât conținutul într-un rând orizontal. */
 const val AUTO = -100
@@ -139,7 +150,7 @@ fun Context.button(text: String, color: Int = C.green, filled: Boolean = true, o
     typeface = BOLD
     gravity = Gravity.CENTER
     setTextColor(if (filled) brighten(color, 0.25f) else if (color == C.sub) T.label else color)
-    background = if (filled) rounded(C.alpha(color, 0.2f), dp(10).toFloat(), dp(1), C.alpha(color, 0.35f)) else rounded(C.card2, dp(10).toFloat(), dp(1), C.line)
+    background = if (filled) rounded(C.alpha(color, 0.18f), dp(R_BTN).toFloat()) else rounded(C.card2, dp(R_BTN).toFloat())
     minHeight = dp(36)
     setPadding(dp(14), dp(8), dp(14), dp(8))
     isClickable = true
@@ -346,7 +357,7 @@ class LineChartView(ctx: Context) : View(ctx) {
     private var ys = arrayOfNulls<Float>(0)
     private var chartH = 0f
 
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.num }
     private val path = Path()
 
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean =
@@ -394,7 +405,7 @@ class LineChartView(ctx: Context) : View(ctx) {
         var prevI = -100
         for (pt in pts) { if (pt.index - prevI > 3 || segs.isEmpty()) segs.add(ArrayList()); segs.last().add(pt); prevI = pt.index }
         p.style = Paint.Style.FILL
-        p.shader = LinearGradient(0f, 0f, 0f, h, C.alpha(color, 0.35f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, 0f, 0f, h, C.alpha(color, 0.16f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         for (sg in segs) {
             val sp = Path()
             sg.forEachIndexed { n, pt -> if (n == 0) sp.moveTo(x(pt.index), y(pt.value!!)) else sp.lineTo(x(pt.index), y(pt.value!!)) }
@@ -403,11 +414,10 @@ class LineChartView(ctx: Context) : View(ctx) {
             sg.forEachIndexed { n, pt -> if (n == 0) path.moveTo(x(pt.index), y(pt.value!!)) else path.lineTo(x(pt.index), y(pt.value!!)) }
         }
         p.shader = null
-        p.style = Paint.Style.STROKE; p.strokeWidth = dp(2.2f).toFloat(); p.color = color; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+        p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.6f).toFloat(); p.color = color; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
         c.drawPath(path, p)
         if (dots) for (pt in pts) {
-            p.style = Paint.Style.FILL; p.color = color; c.drawCircle(x(pt.index), y(pt.value!!), dp(3.5f).toFloat(), p)
-            p.color = C.card; c.drawCircle(x(pt.index), y(pt.value!!), dp(1.6f).toFloat(), p)
+            p.style = Paint.Style.FILL; p.color = color; c.drawCircle(x(pt.index), y(pt.value!!), dp(2.2f).toFloat(), p)
         }
         if (yAxis) {
             p.style = Paint.Style.FILL; p.textSize = 10f * resources.displayMetrics.scaledDensity; p.textAlign = Paint.Align.LEFT
@@ -419,13 +429,12 @@ class LineChartView(ctx: Context) : View(ctx) {
             val mn = pts.minByOrNull { it.value!! }!!; val mx = pts.maxByOrNull { it.value!! }!!
             for ((pt, up) in listOf(mx to true, mn to false)) {
                 val px = x(pt.index); val py = y(pt.value!!)
-                p.color = color; c.drawCircle(px, py, dp(4).toFloat(), p)
-                p.color = C.card; c.drawCircle(px, py, dp(1.8f).toFloat(), p)
+                p.color = C.text; c.drawCircle(px, py, dp(2.8f).toFloat(), p)
                 p.color = C.text; p.typeface = BOLD
                 p.textAlign = if (px > w * 0.8f) Paint.Align.RIGHT else if (px < w * 0.2f) Paint.Align.LEFT else Paint.Align.CENTER
                 val txt = "%.0f".format(pt.value!!) + if (unit.isNotEmpty()) " $unit" else ""
                 c.drawText((if (up) "max " else "min ") + txt, px, if (up) (py - dp(8)).coerceAtLeast(dp(11).toFloat()) else (py + dp(16)).coerceAtMost(h - dp(2)), p)
-                p.typeface = null
+                p.typeface = Fonts.num
             }
         }
         if (scrub.sel in xs.indices) scrub.draw(c, xs[scrub.sel], ys[scrub.sel], color, chartH)
@@ -440,7 +449,7 @@ class BarChartView(ctx: Context) : View(ctx) {
     var target: Float? = null; set(v) { field = v; invalidate() }
     var labels: List<String> = emptyList(); set(v) { field = v; invalidate() }
     val scrub = Scrub(this)
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.num }
     private val r = RectF()
 
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean =
@@ -453,8 +462,8 @@ class BarChartView(ctx: Context) : View(ctx) {
         val h = height - bottomPad
         val hi = maxY ?: ((values.filterNotNull().maxOrNull() ?: 1f) * 1.1f).coerceAtLeast(0.001f)
         val slot = width.toFloat() / n
-        val bw = minOf(slot * 0.6f, dp(22).toFloat())
-        val rad = minOf(bw / 2, dp(6).toFloat())
+        val bw = minOf(slot * 0.5f, dp(16).toFloat())
+        val rad = minOf(bw / 2, dp(2).toFloat())
         p.style = Paint.Style.FILL
         values.forEachIndexed { i, v ->
             val left = i * slot + (slot - bw) / 2
@@ -491,7 +500,7 @@ class HypnogramView(ctx: Context) : View(ctx) {
     var startTs = 0L
     var endTs = 0L
     private val order = listOf(Stage.AWAKE, Stage.REM, Stage.LIGHT, Stage.DEEP)
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.num }
     private val r = RectF()
 
     override fun onDraw(c: Canvas) {
@@ -503,7 +512,7 @@ class HypnogramView(ctx: Context) : View(ctx) {
         order.forEachIndexed { k, s ->
             p.style = Paint.Style.FILL; p.color = stageColor(s); p.typeface = BOLD
             c.drawCircle(dp(4).toFloat(), rowH * k + rowH / 2, dp(3).toFloat(), p)
-            p.color = C.sub; p.typeface = null
+            p.color = C.sub; p.typeface = Fonts.num
             c.drawText(stageName(s), dp(12).toFloat(), rowH * k + rowH / 2 + p.textSize / 3, p)
             p.color = C.alpha(C.line, 0.6f); p.strokeWidth = 1f
             c.drawLine(labelW, rowH * k + rowH / 2, width.toFloat(), rowH * k + rowH / 2, p)
@@ -527,11 +536,9 @@ class HypnogramView(ctx: Context) : View(ctx) {
                 c.drawLine(x0, py + rowH * 0.32f, x0, y + rowH * 0.32f, p); p.shader = null
             }
             p.style = Paint.Style.FILL
-            p.color = C.alpha(col, 0.22f)
-            r.set(x0, y - dp(2), x1, y + rowH * 0.64f + dp(2)); c.drawRoundRect(r, dp(5).toFloat(), dp(5).toFloat(), p)
             p.color = col   // plin: altfel transparența de mai sus stinge și degradeul
             p.shader = LinearGradient(0f, y, 0f, y + rowH * 0.64f, col, C.alpha(col, 0.85f), Shader.TileMode.CLAMP)
-            r.set(x0, y, x1 + 0.5f, y + rowH * 0.64f); c.drawRoundRect(r, dp(4).toFloat(), dp(4).toFloat(), p); p.shader = null
+            r.set(x0, y, x1 + 0.5f, y + rowH * 0.64f); c.drawRoundRect(r, dp(1.5f).toFloat(), dp(1.5f).toFloat(), p); p.shader = null
             prev = y to col
             i = j + 1
         }
