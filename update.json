@@ -1,6 +1,6 @@
 {
-  "versionCode": 55,
-  "versionName": "3.28",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.28.apk",
-  "notes": "Mesajul de sub poză se schimbă peste zi, după cifrele tale. Tot ecranul încape fără scroll. Fără jurnal și microfon."
+  "versionCode": 56,
+  "versionName": "3.29",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.29.apk",
+  "notes": "Nu se mai închide când tragi cu degetul pe bare. Textul de sub om spune despre caseta apăsată. Fereastra rămâne la aceeași înălțime și derulează înăuntru, iar graficul nu se mai micșorează. Mai puțin text."
 }
