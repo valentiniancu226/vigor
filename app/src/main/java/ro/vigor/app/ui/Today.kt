@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import ro.vigor.app.ble.ConnState
+import ro.vigor.app.data.HrvDrivers
 import ro.vigor.app.data.Insights
 import ro.vigor.app.data.Repository
 import ro.vigor.app.data.Stage
@@ -714,6 +715,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     private fun hrvDetail(box: LinearLayout) {
         val t = shown ?: return
+        if (isToday()) { box.add(ctx.vbox().also(::hrvDrivers), LinearLayout.LayoutParams.MATCH_PARENT); box.add(ctx.space(1), h = ctx.dp(18)) }
         box.add(ctx.segmented(RANGES.map { it.first }, RANGES.indexOfFirst { it.second == hrvDays }, C.hrv) { i -> hrvDays = RANGES[i].second; reopen() })
         val chart = LineChartView(ctx).apply { color = C.hrv; dots = hrvDays in 1..30; yAxis = true; unit = "ms" }
         box.add(chart, h = ctx.dp(150), top = 10)
@@ -738,6 +740,45 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             else android.widget.Toast.makeText(ctx, "Conectează mai întâi brățara", android.widget.Toast.LENGTH_SHORT).show()
             reopen()
         }, top = 10)
+    }
+
+    /** Ultimul calcul, ca fereastra să nu clipească la fiecare reconstruire; se reface când apare altă noapte. */
+    private var drivers: HrvDrivers.Result? = null
+    private var driversFor: Any? = null
+
+    /** Ce îți ridică HRV-ul, din toate nopțile tale. */
+    private fun hrvDrivers(box: LinearLayout) {
+        val key = listOf(t?.day?.dayStart, t?.day?.hrv?.rmssd, app.repo.importedCount)
+        drivers?.let { fillDrivers(box, it) }
+        if (key == driversFor) return
+        app.bg({ HrvDrivers.analyze(HrvDrivers.nights(app.repo)) }) { r ->
+            driversFor = key; drivers = r
+            // prin renderDetail, ca fereastra să nu se schimbe sub deget
+            if (openKey == "hrv") renderDetail()
+        }
+    }
+
+    private fun fillDrivers(box: LinearLayout, r: HrvDrivers.Result) {
+        title(box, "Ce îți ridică HRV-ul")
+        if (r.nights < HrvDrivers.MIN_NIGHTS) { note(box, "Strâng nopți: ${r.nights} din ${HrvDrivers.MIN_NIGHTS}.", 4); return }
+        note(box, r.onsetGoal?.let { "Azi încearcă să adormi până la %d:%02d.".format(it / 60, it % 60) }
+            ?: if (r.effects.isEmpty()) "Încă nu văd o legătură clară." else "Din ${r.nights} de nopți ale tale.", 4)
+        val full = r.effects.maxOfOrNull { maxOf(kotlin.math.abs(it.better), kotlin.math.abs(it.worse)) } ?: 1.0
+        for (e in r.effects) {
+            val (name, low, high) = when (e.factor) {
+                HrvDrivers.Factor.ONSET -> Triple("Când adormi", "devreme", "târziu")
+                HrvDrivers.Factor.DURATION -> Triple("Cât dormi", "puțin", "mult")
+                HrvDrivers.Factor.AWAKE -> Triple("Cât stai treaz noaptea", "puțin", "mult")
+                HrvDrivers.Factor.WEEKEND -> Triple("Ziua", "în săptămână", "vineri, sâmbătă")
+                HrvDrivers.Factor.EFFORT -> Triple("Efortul de ieri", "mic", "mare")
+            }
+            box.add(DriverBar(ctx, name, if (e.highIsGood) low else high, e.worse, if (e.highIsGood) high else low, e.better, full), LinearLayout.LayoutParams.MATCH_PARENT, top = 12)
+        }
+        val rest = ArrayList<String>()
+        if (HrvDrivers.Factor.DURATION in r.unclear) rest += "Cât dormi: fără efect clar în plus."
+        if (HrvDrivers.Factor.EFFORT in r.unclear) rest += "Efortul: fără efect clar."
+        else if (r.effects.none { it.factor == HrvDrivers.Factor.EFFORT }) rest += "Efortul: strâng nopți, ${r.effortNights.coerceAtMost(HrvDrivers.MIN_NIGHTS - 1)} din ${HrvDrivers.MIN_NIGHTS}."
+        if (rest.isNotEmpty()) note(box, rest.joinToString("\n"), 12)
     }
 
     private fun sleepDetail(box: LinearLayout) {
