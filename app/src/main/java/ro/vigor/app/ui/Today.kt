@@ -754,7 +754,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     /** Ce îți ridică HRV-ul, din toate nopțile tale. */
     private fun hrvDrivers(box: LinearLayout) {
-        val key = listOf(t?.day?.dayStart, t?.day?.hrv?.rmssd, app.repo.importedCount)
+        val key = listOf(t?.day?.dayStart, t?.day?.hrv?.rmssd, app.repo.importedCount, app.repo.imported().values.count { it.hrv != null })
         drivers?.let { if (it.nights > 0) fillDrivers(box, it) }
         if (key == driversFor) return
         app.bg({ HrvDrivers.analyze(HrvDrivers.nights(app.repo)) }) { r ->
