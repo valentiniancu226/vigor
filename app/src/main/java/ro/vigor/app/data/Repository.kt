@@ -61,7 +61,7 @@ class Repository(context: Context) {
             else it.copy(needMin = needMin, performance = if (needMin > 0) (it.asleepMin * 100 / needMin).coerceIn(0, 100) else 0)
         }
         val end = s.end ?: System.currentTimeMillis()
-        val r = Metrics.analyzeSleep(s, db.hrBetween(s.start, end), db.rrBetween(s.start, end), needMin)
+        val r = Metrics.analyzeSleep(s, db.hrBetween(s.start, end), db.rrBetween(s.start, end), needMin, db.envBetween(s.start, end))
         if (s.end != null) sleepCache[s.id] = r
         return r
     }

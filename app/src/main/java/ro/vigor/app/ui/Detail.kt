@@ -430,6 +430,7 @@ class HintCard(ctx: Context, private val open: (String) -> Unit) : android.widge
         background = ctx.glass(); setPadding(dp(14), dp(11), dp(14), dp(12))
         // loc fix pentru două rânduri, ca omul să nu își schimbe mărimea de la un hint la altul
         minimumHeight = dp(92)
+        visibility = INVISIBLE   // până vin datele
         add(body, LayoutParams.MATCH_PARENT)
         setOnClickListener { shownKey?.let(open) }
     }

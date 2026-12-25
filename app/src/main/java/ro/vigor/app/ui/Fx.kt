@@ -205,9 +205,9 @@ fun sparseLabelsLong(starts: List<Long>): List<String> {
 fun sparseLabels(days: List<Long>): List<String> {
     val n = days.size
     if (n <= 8) return days.map { dayLabel(it) }
-    val every = (n / 6).coerceAtLeast(1)
+    val every = (n + 5) / 6
     val f = java.text.SimpleDateFormat("d.MM", RO)
-    return days.mapIndexed { i, d -> if ((i % every == 0 && n - 1 - i >= every / 2 + 1) || i == n - 1) f.format(java.util.Date(d)) else "" }
+    return days.mapIndexed { i, d -> if ((i % every == 0 && n - 1 - i >= every * 0.8f) || i == n - 1) f.format(java.util.Date(d)) else "" }
 }
 
 fun tipDate(ts: Long): String = java.text.SimpleDateFormat("EEE d MMM", RO).format(java.util.Date(ts)).replaceFirstChar { it.uppercase() }

@@ -113,7 +113,7 @@ object Metrics {
         return s[((s.size - 1) * p).toInt().coerceIn(0, s.size - 1)]
     }
 
-    fun analyzeSleep(session: Session, hr: List<HrSample>, rr: List<RrSample>, needMin: Int): SleepResult {
+    fun analyzeSleep(session: Session, hr: List<HrSample>, rr: List<RrSample>, needMin: Int, env: List<EnvMin> = emptyList()): SleepResult {
         val end = session.end ?: System.currentTimeMillis()
         val durationMin = ((end - session.start) / 60000).toInt().coerceAtLeast(0)
         val epochs = (durationMin / 5).coerceAtLeast(1)
@@ -150,7 +150,10 @@ object Metrics {
         else percentile(allHr, 0.1)
 
         // HRV de noapte: media RMSSD pe intervalele de 5 minute (ca la majoritatea trackerelor), fără intervale de veghe
-        val hypnogram = stageEpochs(epochHr, epochHrSd, epochHrv)
+        // în câte minute din fiecare interval s-a mișcat mâna; −1 = brățara n-a trimis mișcarea
+        val moved = IntArray(epochs) { -1 }
+        for (e in env) { val i = ((e.minute - session.start) / epochMs).toInt(); if (e.minute >= session.start && i in 0 until epochs) moved[i] = moved[i].coerceAtLeast(0) + if (e.move > Repository.MOVE_SLEEP) 1 else 0 }
+        val hypnogram = stageEpochs(epochHr, epochHrSd, epochHrv, moved)
         val sleepEpochHrv = epochHrv.indices.filter { hypnogram[it] != Stage.AWAKE && epochHrv[it] > 0 }.map { epochHrv[it] }
         val nightRmssd = if (sleepEpochHrv.isNotEmpty()) sleepEpochHrv.average() else rmssd(cleanAll)
 
@@ -174,9 +177,10 @@ object Metrics {
 
     /**
      * Estimare simplificată a etapelor somnului din puls și HRV (nu e un EEG!).
-     * Profund: puls scăzut, stabil, HRV ridicat. REM: puls mai mare și variabil, HRV scăzut. Veghe: puls mult peste nivelul nopții.
+     * Profund: puls scăzut, stabil, HRV ridicat. REM: puls mai mare și variabil, HRV scăzut. Veghe: puls mult peste nivelul nopții
+     * ȘI mișcare. Doar pulsul nu ajunge: în prima oră de somn el încă scade, iar până în 3.32 ora aceea ieșea „treaz” deși mâna stătea nemișcată.
      */
-    private fun stageEpochs(hr: DoubleArray, hrSd: DoubleArray, hrv: DoubleArray): List<Stage> {
+    private fun stageEpochs(hr: DoubleArray, hrSd: DoubleArray, hrv: DoubleArray, moved: IntArray): List<Stage> {
         val n = hr.size
         val valid = hr.filter { !it.isNaN() }
         if (valid.size < 3) return List(n) { Stage.LIGHT }
@@ -189,6 +193,8 @@ object Metrics {
         val hvMean = if (lnHrv.isNotEmpty()) lnHrv.average() else 0.0
         val hvStd = if (lnHrv.size > 2) sqrt(lnHrv.sumOf { (it - hvMean) * (it - hvMean) } / lnHrv.size).coerceAtLeast(0.05) else 1.0
 
+        // nemișcat, dar cu pulsul atât de sus: treaz oricum
+        val surelyAwake = valid.sorted()[(valid.size * 0.1).toInt()] * 1.4
         val zHrA = DoubleArray(n); val zSdA = DoubleArray(n); val zHvA = DoubleArray(n); val hasHv = BooleanArray(n)
         val raw = MutableList(n) { i ->
             if (hr[i].isNaN()) return@MutableList Stage.LIGHT
@@ -198,7 +204,7 @@ object Metrics {
             zHrA[i] = zHr; zSdA[i] = zSd; zHvA[i] = zHv; hasHv[i] = hrv[i] > 0
             val minutesIn = i * 5
             when {
-                zHr > 1.6 || (zHr > 1.0 && zSd > 1.2) -> Stage.AWAKE
+                (zHr > 1.6 || (zHr > 1.0 && zSd > 1.2)) && (moved[i] < 0 || moved[i] >= 2 || hr[i] >= surelyAwake) -> Stage.AWAKE
                 zHr < -0.4 && zSd < 0.2 && zHv > 0.2 -> Stage.DEEP
                 minutesIn >= 60 && zHr > 0.3 && zHv < -0.2 && zSd > -0.2 -> Stage.REM
                 else -> Stage.LIGHT
