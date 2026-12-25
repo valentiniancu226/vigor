@@ -48,6 +48,24 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
 
     init { addView(grid, LayoutParams(-1, -2)); addView(panel, LayoutParams(-1, -2)) }
 
+    private var touching = false
+    private var pending: (() -> Unit)? = null
+    /**
+     * Rulează [change] acum sau, dacă degetul e pe fereastră, imediat după ce se ridică. Conținutul nu are voie să se schimbe
+     * în mijlocul unei atingeri: Android anunță graficul atins, iar acesta ar cere altă schimbare peste cea începută.
+     */
+    fun whenIdle(change: () -> Unit) { if (touching) pending = change else change() }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) touching = true
+        val done = super.dispatchTouchEvent(e)
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+            touching = false
+            pending?.let { pending = null; it() }
+        }
+        return done
+    }
+
     /** Pune conținutul în fereastră, fără animație. */
     fun fill(build: (LinearLayout) -> Unit) { panel.removeAllViews(); build(panel) }
 

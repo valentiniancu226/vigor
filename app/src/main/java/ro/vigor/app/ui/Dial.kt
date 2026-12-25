@@ -163,8 +163,9 @@ class TrendBars(ctx: Context) : View(ctx) {
                 }
                 if (dragging) pick(e.x)
             }
-            MotionEvent.ACTION_UP -> { pick(e.x); onPick?.invoke(sel) }
-            MotionEvent.ACTION_CANCEL -> if (dragging) onPick?.invoke(sel)
+            MotionEvent.ACTION_UP -> { dragging = false; pick(e.x); onPick?.invoke(sel) }
+            // vine și când graficul e scos din fereastră cu degetul pe el: nu mai alege nimic (în 3.28 aici se închidea aplicația)
+            MotionEvent.ACTION_CANCEL -> dragging = false
         }
         return true
     }

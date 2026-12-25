@@ -299,7 +299,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     override fun onBack() = closeWindow()
     /** Reconstruiește detaliul deschis (la date noi sau la schimbarea intervalului). */
     private fun reopen() = renderDetail()
-    private fun renderDetail() {
+    private fun renderDetail() = window.whenIdle(::buildDetail)
+    private fun buildDetail() {
         // la închidere, fereastra se strânge cu tot cu ce arăta
         val build = builders[openKey ?: return] ?: return
         if (t == null) return
