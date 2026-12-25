@@ -16,6 +16,7 @@ import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -23,10 +24,16 @@ import kotlin.math.sin
 /**
  * Plăcile și fereastra care iese din simbolul celei apăsate: simbolul se redesenează singur, bate de două ori, apoi din el
  * crește fereastra până acoperă toate plăcile. La închidere se strânge înapoi în simbol.
- * Fereastra e cel puțin cât plăcile; dacă are mai mult de arătat, se lungește în jos.
+ * Fereastra are mereu înălțimea plăcilor; dacă are mai mult de arătat, conținutul se derulează înăuntrul ei.
  */
 class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
-    private val panel = ctx.vbox { setPadding(dp(16), dp(15), dp(16), dp(16)); visibility = View.GONE; isClickable = true }
+    private val content = ctx.vbox { setPadding(dp(16), dp(14), dp(16), dp(16)) }
+    private val panel = ScrollView(ctx).apply {
+        isFillViewport = true; overScrollMode = OVER_SCROLL_NEVER; visibility = View.GONE
+        // marginile estompate arată că mai e ceva de văzut
+        isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); isVerticalScrollBarEnabled = false
+        addView(content)
+    }
     /** cât a prins viață simbolul: 0 = liniștit, 1 = redesenat tot */
     private var wake = 0f
     /** cât a crescut fereastra: 0 = doar plăcile, 1 = întreagă */
@@ -34,8 +41,6 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
     private var icon: GlyphIcon? = null
     private var anim: ValueAnimator? = null
     var isOpen = false; private set
-    /** înălțimea plăcilor, oricât de lungă ar fi fereastra */
-    val tilesHeight get() = grid.measuredHeight
 
     private val from = Rect()
     private val r = RectF()
@@ -59,6 +64,8 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) touching = true
         val done = super.dispatchTouchEvent(e)
+        // degetul pe fereastră derulează fereastra, nu pagina din spate
+        if (touching && isOpen) parent?.requestDisallowInterceptTouchEvent(true)
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
             touching = false
             pending?.let { pending = null; it() }
@@ -67,7 +74,8 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
     }
 
     /** Pune conținutul în fereastră, fără animație. */
-    fun fill(build: (LinearLayout) -> Unit) { panel.removeAllViews(); build(panel) }
+    fun fill(build: (LinearLayout) -> Unit) { content.removeAllViews(); build(content) }
+    fun toTop() = panel.scrollTo(0, 0)
 
     /** Deschide fereastra din simbolul [from] sau, dacă e null, din marginea de sus. */
     fun open(from: GlyphIcon?) {
@@ -96,7 +104,7 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
                 override fun onAnimationEnd(a: Animator) {
                     if (stopped) return
                     anim = null; step(1f)
-                    if (!isOpen) { wake = 0f; icon?.alpha = 1f; icon = null; panel.visibility = View.GONE; panel.removeAllViews() }
+                    if (!isOpen) { wake = 0f; icon?.alpha = 1f; icon = null; panel.visibility = View.GONE; content.removeAllViews() }
                 }
             })
             start()
@@ -110,21 +118,14 @@ class TileWindow(ctx: Context, private val grid: View) : FrameLayout(ctx) {
         grid.alpha = (1f - v * 1.4f).coerceIn(0f, 1f)
         grid.scaleX = 1f - 0.05f * v; grid.scaleY = grid.scaleX
         grid.visibility = if (v == 1f) View.INVISIBLE else View.VISIBLE
-        // înălțimea se schimbă doar dacă fereastra e mai lungă decât plăcile
-        if (panel.measuredHeight > grid.measuredHeight) requestLayout()
         invalidate()
     }
 
     override fun onMeasure(w: Int, h: Int) {
         val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         measureChild(grid, w, any)
-        var height = grid.measuredHeight
-        if (panel.visibility != View.GONE) {
-            if (panel.minimumHeight != height) panel.minimumHeight = height
-            measureChild(panel, w, any)
-            height += ((panel.measuredHeight - height) * f).roundToInt()
-        }
-        setMeasuredDimension(MeasureSpec.getSize(w), height)
+        if (panel.visibility != View.GONE) panel.measure(w, MeasureSpec.makeMeasureSpec(grid.measuredHeight, MeasureSpec.EXACTLY))
+        setMeasuredDimension(MeasureSpec.getSize(w), grid.measuredHeight)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, rr: Int, b: Int) {

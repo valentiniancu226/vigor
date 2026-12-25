@@ -198,12 +198,12 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             BodyFigure.Spot.ENERGY -> toggle("stress")
             BodyFigure.Spot.EFFORT -> toggle("effort")
             // pulsul deschide graficul pulsului
-            BodyFigure.Spot.PULSE -> toggle("rhr", long = true)
+            BodyFigure.Spot.PULSE -> toggle("pulse")
             // apăsat pe corp: fereastra se strânge și revin plăcile
             null -> closeWindow()
         } }
     }
-    private val headline = ctx.label("", 19f, C.text, BLACK).apply { gravity = Gravity.CENTER; maxLines = 1 }
+    private val headline = ctx.label("", 19f, C.text, BLACK).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val advice = ctx.label("", 13.5f, C.sub).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
 
     // ---- plăcile, trei pe rând; cea apăsată se deschide într-o fereastră care iese din simbolul ei ----
@@ -243,8 +243,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
     })
     private var openKey: String? = null
-    /** panoul plăcii arată și detaliile lungi, nu doar ultimele zile */
-    private var expanded = false
     /** Ziua aleasă pe barele din panou (începutul ei); null = azi. */
     private var pickedDay: Long? = null
     /** Datele zilei alese, în aceeași formă ca pentru azi, ca panoul și detaliile să le arate la fel. */
@@ -252,9 +250,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     /** Ce arată panoul deschis: ziua aleasă sau azi. */
     private val shown: Today? get() = picked ?: t
     private fun isToday() = pickedDay == null
-    /** „azi-noapte” pentru azi, altfel „noaptea spre vin. 18 dec” */
-    private fun nightWord() = pickedDay?.let { "noaptea spre " + tipDate(it).lowercase(RO).trimEnd('.') } ?: "azi-noapte"
-
     /** [t], cu tot ce ține de o singură zi înlocuit cu datele zilei [day]. Citește din baza de date, deci nu pe firul ecranului. */
     private fun forDay(t: Today, day: Long): Today? {
         val i = t.history.indexOfFirst { it.dayStart == day }
@@ -277,18 +272,20 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private val builders: Map<String, (LinearLayout) -> Unit> by lazy {
         mapOf<String, (LinearLayout) -> Unit>(
             "effort" to ::effortDetail,
+            "pulse" to ::liveDetail,
             "recovery" to ::recoveryDetail,
             "stress" to { b -> if (SHOW_STRESS) { stressDetail(b); b.add(ctx.space(14), h = ctx.dp(18)) }; energyDetail(b) },
         ) + tiles.associate { it.key to { b: LinearLayout -> tilePanel(it, b) } }
     }
-    /** Deschide sau închide detaliul [key]; [long] = direct cu detaliile lungi. */
-    private fun toggle(key: String, long: Boolean = false) {
-        openKey = if (openKey == key) null else key
-        expanded = long; pickedDay = null; picked = null
+    /** Deschide sau închide detaliul [key]. */
+    private fun toggle(key: String) {
+        openKey = if (openKey == key || t == null) null else key
+        pickedDay = null; picked = null
         val k = openKey
-        if (k == null || t == null) { window.close(); return }
+        if (k == null) { window.close(); renderMessage(); return }
+        window.toTop()
         renderDetail()
-        if (!window.isOpen) window.open(tiles.find { it.key == k }?.icon?.takeIf { !long })
+        if (!window.isOpen) window.open(tiles.find { it.key == k }?.icon)
         reveal(window)
     }
     private fun closeWindow(): Boolean {
@@ -308,45 +305,37 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         (explorerTitle.parent as? LinearLayout)?.removeView(explorerTitle)
         (explorerStats.parent as? LinearLayout)?.removeView(explorerStats)
         window.fill(build)
+        renderMessage()
     }
-    /** Derulează doar cât să se vadă toată fereastra (sau începutul ei, dacă e mai lungă decât ecranul). */
+    /** Derulează pagina doar cât să se vadă toată fereastra. */
     private fun reveal(host: View) = scroll.post {
         val over = host.bottom + ctx.dp(16) - (scroll.scrollY + scroll.height)
         if (over > 0) scroll.smoothScrollBy(0, minOf(over, host.top - ctx.dp(8) - scroll.scrollY).coerceAtLeast(0))
         else if (host.top < scroll.scrollY) scroll.smoothScrollTo(0, host.top - ctx.dp(8))
     }
 
-    // ---- panoul unei plăci: ultimele zile, o propoziție, apoi detaliile lungi la cerere ----
-    private class Info(val title: String, val status: String, val good: Boolean?, val line: String)
-
+    // ---- panoul unei plăci: ultimele zile, apoi detaliile, mai jos la derulare. Ce înseamnă cifra scrie sub om, nu aici. ----
     private fun tilePanel(tile: Tile, box: LinearLayout) {
         val t = t ?: return
-        val inf = info(tile.key, shown ?: t)
-        box.add(ctx.hbox {
-            add(ctx.label(inf.title, 15f, C.text, BOLD))
-            add(ctx.label(pickedDay?.let { tipDate(it).lowercase(RO) } ?: "", 13f, C.sub).apply { setPadding(dp(8), 0, dp(8), 0); maxLines = 1 }, 0, weight = 1f)
-            add(ctx.label(inf.status, 13f, when (inf.good) { true -> C.green; false -> C.yellow; null -> C.sub }, BOLD))
-        })
-        val long: (LinearLayout) -> Unit = when (tile.key) {
-            "sleep" -> ::sleepDetail; "hrv" -> ::hrvDetail; "rhr" -> ::pulseDetail; "resp" -> ::respDetail; "spo2" -> ::spo2Detail
-            "load" -> ::effortDetail; "temp" -> ::tempDetail; "active" -> ::activeDetail; else -> ::ageDetail
+        val more: ((LinearLayout) -> Unit)? = when (tile.key) {
+            "sleep" -> ::sleepDetail; "hrv" -> ::hrvDetail; "rhr" -> ::rhrDetail; "spo2" -> if (t.spo2 == null) null else ::spo2Detail
+            "load" -> ::effortDetail; "temp" -> ::tempDetail; "age" -> ::ageDetail
+            else -> null
         }
-        if (tile.key == "age") { ageSummary(box); if (t.bodyAge != null) more(box, long); return }
-        // respirația nu are valori pe zile, deci arată direct detaliul, care e scurt
-        if (tile.key == "resp") { box.add(ctx.space(1), h = ctx.dp(8)); long(box); return }
+        if (tile.key == "age") { ageSummary(box); more?.invoke(box); return }
         val days = t.history.takeLast(if (tile.key == "active") 7 else 14)
         val bars = TrendBars(ctx).apply {
             color = tile.color; fromZero = tile.key == "sleep" || tile.key == "active"
             firstLabel = days.firstOrNull()?.let { tipDate(it.dayStart) } ?: ""
             format = when (tile.key) {
                 "sleep" -> { v -> clockDur(v.roundToInt()) }
-                "load" -> { v -> "%.1f".format(v) }
+                "load", "resp" -> { v -> "%.1f".format(v) }
                 "temp" -> { v -> "%+.1f".format(v) }
                 else -> { v -> "%.0f".format(v) }
             }
         }
-        // barele cresc cât să umple fereastra
-        box.add(bars, h = ctx.dp(118), weight = if (expanded) 0f else 1f, top = 6)
+        // singure, barele umplu fereastra; altfel lasă să se vadă că mai urmează ceva dedesubt
+        box.add(bars, h = ctx.dp(if (more == null) 118 else 160), weight = if (more == null) 1f else 0f)
         when (tile.key) {
             "sleep" -> bars.values = days.map { it.sleep?.asleepMin?.toFloat() }
             "hrv" -> bars.values = days.map { it.hrv?.rmssd?.toFloat() }
@@ -354,66 +343,91 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "load" -> bars.values = t.loadSeries.takeLast(14).map { p -> p.second?.let { effort13(it).toFloat() } }
             "temp" -> bars.values = days.map { it.tempDev?.toFloat() }
             "active" -> bars.values = t.activeWeek.map { it?.toFloat() }
-            "spo2" -> app.bg({ app.repo.spo2History(14) }) { h -> bars.values = h.map { it.second?.pct?.toFloat() } }
+            "resp" -> app.bg({ days.map { d -> d.sleep?.session?.let { app.repo.respFor(it) } } }) { h -> bars.values = h.map { it?.toFloat() }; selectPicked(bars, days) }
+            "spo2" -> app.bg({ app.repo.spo2History(14) }) { h -> bars.values = h.map { it.second?.pct?.toFloat() }; selectPicked(bars, days) }
         }
-        bars.sel = days.indexOfFirst { it.dayStart == pickedDay }.takeIf { it >= 0 } ?: (days.size - 1)
+        selectPicked(bars, days)
         bars.onPick = { i -> days.getOrNull(i)?.let { pickDay(it.dayStart) } }
-        box.add(ctx.label(inf.line, 13.5f, C.sub), top = 8)
-        more(box, long)
+        if (more != null) { box.add(ctx.space(1), h = ctx.dp(14)); more(box) }
     }
-
-    /** Butonul „Mai multe detalii” și, după apăsare, detaliul lung. */
-    private fun more(box: LinearLayout, long: (LinearLayout) -> Unit) {
-        box.add(ctx.label(if (expanded) "Mai puțin" else "Mai multe detalii", 13.5f, C.hrv, BOLD).apply {
-            setPadding(0, dp(10), dp(20), dp(if (expanded) 12 else 2))
-            setOnClickListener { expanded = !expanded; reopen() }
-        })
-        if (expanded) long(box)
+    private fun selectPicked(bars: TrendBars, days: List<ro.vigor.app.data.DaySummary>) {
+        bars.sel = days.indexOfFirst { it.dayStart == pickedDay }.takeIf { it >= 0 } ?: (days.size - 1)
     }
 
     private fun clockDur(min: Int) = "%d:%02d".format(min / 60, min % 60)
 
-    private fun info(key: String, t: Today): Info {
+    /** Ce scrie sub om cât timp e deschisă o fereastră: cifra apăsată și, pe scurt, ce înseamnă pentru tine. */
+    private class Brief(val title: String, val line: String, val good: Boolean? = null)
+
+    private fun brief(key: String, t: Today): Brief {
         val d = t.day; val s = d.sleep; val hrv = d.hrv
         return when (key) {
-            "sleep" -> if (s == null) Info("Somn", "lipsește", null, "Niciun somn înregistrat ${nightWord()}.") else {
+            "sleep" -> if (s == null) Brief("Somn", "Niciun somn înregistrat.") else {
                 val miss = s.needMin - s.asleepMin
-                Info("Somn", if (miss <= 0) "cât ai nevoie" else "${hm(miss)} sub necesar", miss <= 30,
-                    "Profund ${clockDur(s.stageMin(Stage.DEEP))}, REM ${clockDur(s.stageMin(Stage.REM))}, eficiență ${s.efficiency}%.")
+                Brief("Somn: ${clockDur(s.asleepMin)} ore", if (miss <= 0) "Ai dormit cât ai nevoie." else "Cu ${clockDur(miss)} sub cât ai nevoie.", miss <= 30)
             }
             "hrv" -> {
                 val base = d.baselineHrv
-                val h = t.history.mapNotNull { it.hrv?.rmssd }.sorted()
-                val zone = if (h.size >= 3) "zona obișnuită ${h[h.size / 5].roundToInt()}–${h[h.size * 4 / 5].roundToInt()} ms" else null
                 val diff = if (hrv != null && base != null) hrv.rmssd / base - 1 else null
-                Info("HRV", when { hrv == null -> "lipsește"; diff == null -> "se formează media"; diff > 0.05 -> "peste medie"; diff < -0.05 -> "sub medie"; else -> "ca de obicei" },
-                    diff?.let { it >= -0.05 }, if (base == null) "Media ta apare după 3 nopți." else "Media ta e ${base.roundToInt()} ms" + (zone?.let { ", iar $it." } ?: "."))
+                Brief(hrv?.let { "HRV: ${it.rmssd.roundToInt()} ms" } ?: "HRV", when {
+                    hrv == null -> "Apare după o noapte cu brățara."
+                    diff == null || base == null -> "Media ta apare după 3 nopți."
+                    else -> (if (diff > 0.05) "Peste media ta de " else if (diff < -0.05) "Sub media ta de " else "Ca de obicei, media ta e ") + "${base.roundToInt()} ms."
+                }, diff?.let { it >= -0.05 })
             }
             "rhr" -> {
-                val v = hrv?.restingHr?.takeIf { it > 0 }; val df = if (v != null && d.baselineRhr != null) (v - d.baselineRhr).roundToInt() else null
-                Info("Puls în repaus", when { v == null -> "lipsește"; df == null -> "se formează media"; df >= 2 -> "$df peste medie"; df <= -2 -> "${-df} sub medie"; else -> "ca de obicei" },
-                    df?.let { it < 3 }, d.baselineRhr?.let { "Media ta e ${it.roundToInt()} bpm. Mai mic înseamnă de obicei mai odihnit." } ?: "Media ta apare după câteva nopți.")
+                val v = hrv?.restingHr?.takeIf { it > 0 }; val b = d.baselineRhr?.roundToInt()
+                val df = if (v != null && d.baselineRhr != null) (v - d.baselineRhr).roundToInt() else null
+                Brief(v?.let { "Puls în repaus: $it bpm" } ?: "Puls în repaus", when {
+                    v == null -> "Apare după o noapte cu brățara."
+                    df == null -> "Media ta apare după câteva nopți."
+                    df >= 2 -> "Cu $df peste media ta de $b."
+                    df <= -2 -> "Cu ${-df} sub media ta de $b, semn bun."
+                    else -> "Ca de obicei, media ta e $b."
+                }, df?.let { it < 3 })
             }
-            "resp" -> Info("Respirație", t.resp?.let { r -> t.respBase?.let { b -> if (r > b + 1.5) "peste medie" else "normală" } ?: "se formează media" } ?: "lipsește",
-                t.resp?.let { r -> t.respBase?.let { b -> r <= b + 1.5 } }, "")
-            "spo2" -> Info("Oxigen din sânge", if (t.spo2?.pct != null) "estimare" else spo2Status(t), null, spo2Why(t))
+            "pulse" -> Brief(figure.bpm.takeIf { it > 0 }?.let { "Puls acum: $it bpm" } ?: "Puls", if (figure.bpm > 0) d.hrv?.restingHr?.takeIf { it > 0 }?.let { "În repaus ai $it." } ?: "" else "Brățara nu trimite acum.")
+            "resp" -> {
+                val rr = t.resp; val b = t.respBase
+                Brief(rr?.let { "Respirație: %.1f pe minut".format(it) } ?: "Respirație", when {
+                    rr == null -> "Apare după o noapte cu brățara."
+                    b == null -> "Media ta apare după 3 nopți."
+                    rr > b + 1.5 -> "Peste media ta de %.1f.".format(b)
+                    else -> "Normală, media ta e %.1f.".format(b)
+                }, if (rr != null && b != null) rr <= b + 1.5 else null)
+            }
+            "spo2" -> Brief(t.spo2?.pct?.let { "Oxigen din sânge: ~$it%" } ?: "Oxigen din sânge", if (t.spo2?.pct != null) "Estimare, nu măsurătoare medicală." else if (s == null) "Apare după o noapte cu brățara." else "Încă nu îl pot citi de la brățară.")
             "load" -> {
                 val a = t.loadAcute; val c = t.loadChronic
-                val r = if (a != null && c != null && c >= 0.5) a / c else null
-                Info("Încărcare cardio", when { r == null -> if (isToday()) "se strâng date" else ""; r < 0.8 -> "în scădere"; r <= 1.3 -> "echilibrată"; r <= 1.5 -> "în creștere"; else -> "prea mult" },
-                    r?.takeIf { it >= 0.8 }?.let { it <= 1.3 },
-                    if (r == null && !isToday()) "Nu am destule zile cu brățara până atunci." else if (r == null) "Am ${t.loadDays} din ${Insights.LOAD_MIN_MONTH} zile de care am nevoie." else "Ultimele 7 zile sunt la %.1f× din ultimele 28.".format(r))
+                val q = if (a != null && c != null && c >= 0.5) a / c else null
+                Brief(a?.let { "Cardio: %.1f din 13".format(effort13(it)) } ?: "Încărcare cardio", when {
+                    q == null -> if (isToday()) "Strâng date: ${t.loadDays} din ${Insights.LOAD_MIN_MONTH} zile." else "Prea puține zile până atunci."
+                    q < 0.8 -> "În scădere față de ultima lună."
+                    q <= 1.3 -> "Echilibrată față de ultima lună."
+                    q <= 1.5 -> "Crește repede față de ultima lună."
+                    else -> "Prea mult față de ultima lună."
+                }, q?.takeIf { it >= 0.8 }?.let { it <= 1.3 })
             }
-            "temp" -> Info("Temperatura pielii", d.tempDev?.let { tempWord(it) } ?: tempStatus(t), d.tempDev?.let { kotlin.math.abs(it) < 0.5 }, "Diferența față de temperatura ta obișnuită din somn.")
+            "temp" -> Brief(d.tempDev?.let { "Piele: %+.1f °C".format(it) } ?: "Temperatura pielii",
+                d.tempDev?.let { tempWord(it).replaceFirstChar { c -> c.uppercase() } + " față de nopțile tale." } ?: tempStatus(t).replaceFirstChar { c -> c.uppercase() } + ".",
+                d.tempDev?.let { kotlin.math.abs(it) < 0.5 })
             "active" -> {
                 val wk = t.activeWeek.filterNotNull().sum(); val am = t.activeMin ?: 0
-                Info("Minute active", if (am >= 30) "obiectiv atins" else "$am din 30", if (am >= 30) true else null, "$wk minute în ultimele 7 zile. Recomandat: cel puțin 150.")
+                Brief("Minute active: $am din 30", if (isToday()) "$wk minute în ultimele 7 zile." else if (am >= 30) "Obiectiv atins." else "Sub obiectivul zilei.", if (am >= 30) true else null)
             }
-            else -> Info("Vârsta corpului", t.bodyAge?.let { val x = it.age - it.realAge; if (x <= 0) "%.1f ani mai tânăr".format(-x) else "cu %.1f ani peste".format(x) } ?: "se strâng date", t.bodyAge?.let { it.age <= it.realAge }, "")
+            "age" -> Brief(t.bodyAge?.let { "Vârsta corpului: %.0f ani".format(it.age) } ?: "Vârsta corpului", t.bodyAge?.let {
+                val x = it.age - it.realAge; if (x <= 0) "Cu %.1f ani mai tânăr decât în acte.".format(-x) else "Cu %.1f ani peste vârsta din acte.".format(x)
+            } ?: "Apare după 7 nopți cu brățara.", t.bodyAge?.let { it.age <= it.realAge })
+            "recovery" -> Brief(d.recovery?.let { "Recuperare: $it%" } ?: "Recuperare", d.recovery?.let {
+                if (it >= 67) "Ești odihnit, poți trage tare." else if (it >= 34) "O zi obișnuită pentru tine." else "Corpul cere o zi ușoară."
+            } ?: "Apare după o noapte cu brățara.", d.recovery?.let { if (it >= 67) true else if (it < 34) false else null })
+            "effort" -> Brief("Efort: ${effortText(d.strain)} din 13", effortTarget13(d.recovery)?.let { "Potrivit azi: %.0f–%.0f.".format(it.first, it.second) } ?: "Se adună peste 110 bpm.")
+            else -> Brief(t.energyNow?.let { "Energie: $it%" } ?: "Energie", t.energyStart?.let { "La trezire aveai $it%." } ?: "Apare după somnul nopții.")
         }
     }
+    private fun effortText(strain: Double) = "%.1f".format(effort13(strain)).removeSuffix(",0").removeSuffix(".0")
 
-    // ---- exploratorul de puls (în detaliul „Puls repaus”) ----
+    // ---- exploratorul de puls (în fereastra pulsului) ----
     private val explorerTitle = ctx.label("Ultimele 10 minute", 12f, C.sub, BOLD)
     private val explorerStats = ctx.label("", 12f, C.text, BOLD)
     private val explorer = HrExplorerView(ctx).apply {
@@ -473,14 +487,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             var used = col.paddingTop + col.paddingBottom
             for (i in 0 until col.childCount) { val v = col.getChildAt(i); if (v.visibility != View.GONE) {
                 val lp = v.layoutParams as LinearLayout.LayoutParams
-                used += lp.topMargin + lp.bottomMargin + if (v === figure) 0 else if (v === window) window.tilesHeight else v.measuredHeight
+                used += lp.topMargin + lp.bottomMargin + if (v === figure) 0 else v.measuredHeight
             } }
             figure.fitTo(h - used)
         }
 
         watch(app.hr.live.observe { renderLive() })
         watch(app.hr.state.observe { renderLive() })
-        watch(app.hr.recent.observe { if (openKey == "rhr") explorer.tick() })
+        watch(app.hr.recent.observe { if (openKey == "pulse") explorer.tick() })
         watch(app.hr.lastSync.observe { renderStatus() })
         watch(app.hr.syncStatus.observe { renderStatus() })
         watch(app.dataVersion.observe { load() })
@@ -582,17 +596,19 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         batteryPct.text = l.battery?.let { "$it%" } ?: "–"
     }
 
-    private fun pulseDetail(box: LinearLayout) {
+    private fun liveDetail(box: LinearLayout) {
         box.add(ctx.hbox {
             add(explorerTitle, 0, weight = 1f)
             add(explorerStats)
         })
         box.add(explorer, h = ctx.dp(170), top = 6)
-        box.add(ctx.label("Trage stânga-dreapta ca să mergi în trecut, strânge sau depărtează cu două degete pentru zoom. După 5 secunde revine singur la acum.", 11f, C.sub), top = 4)
         explorer.tick()
+        zones(box)
+    }
+
+    private fun rhrDetail(box: LinearLayout) {
         val rhr = LineChartView(ctx).apply { color = C.heart; dots = rhrDays in 1..30; yAxis = true; unit = "bpm" }
-        box.add(ctx.label("Puls în repaus", 12f, C.sub, BOLD), top = 12)
-        box.add(ctx.segmented(RANGES.map { it.first }, RANGES.indexOfFirst { it.second == rhrDays }, C.heart) { i -> rhrDays = RANGES[i].second; reopen() }, top = 6)
+        box.add(ctx.segmented(RANGES.map { it.first }, RANGES.indexOfFirst { it.second == rhrDays }, C.heart) { i -> rhrDays = RANGES[i].second; reopen() })
         box.add(rhr, h = ctx.dp(120), top = 8)
         if (rhrDays == 0 || rhrDays > 90) app.bg({ app.repo.longHistory(rhrDays) }) { h ->
             rhr.values = h.map { it.rhr?.toFloat() }
@@ -603,6 +619,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             rhr.labels = sparseLabels(h.map { it.dayStart })
             rhr.scrub.tip = { i -> h.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.hrv?.let { "Repaus ${it.restingHr} bpm" } ?: "fără măsurare") } }
         }
+    }
+
+    private fun zones(box: LinearLayout) {
         val max = app.repo.prefs.maxHr
         box.add(ctx.label("Zonele tale de puls (maxim $max bpm)", 12f, C.sub, BOLD), top = 12)
         val z = listOf("Z1 Ușor" to 0.5, "Z2 Aerob" to 0.6, "Z3 Tempo" to 0.7, "Z4 Prag" to 0.8, "Z5 Maxim" to 0.9)
@@ -622,17 +641,25 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     private var msgActive = false
     private var loadedAt = 0L
-    /** Mesajul de sub om, după cifrele și ora din clipa asta. */
+    /** Textul de sub om: despre fereastra deschisă sau, fără ea, mesajul după cifrele și ora din clipa asta. */
     private fun renderMessage() {
         val t = t ?: return
+        openKey?.let { k ->
+            val b = brief(k, shown ?: t)
+            show(b.title + (pickedDay?.let { " · " + tipDate(it).lowercase(RO).trimEnd('.') } ?: ""), b.line, when (b.good) { true -> C.green; false -> C.yellow; null -> C.sub })
+            return
+        }
         val m = ro.vigor.app.data.DayMessage.of(ro.vigor.app.data.DayMessage.In(
             java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), t.day.recovery, t.energyNow,
             effort13(t.day.strain), effortTarget13(t.day.recovery), figure.bpm.takeIf { it > 0 }, msgActive))
         msgActive = m.active
         val name = app.repo.prefs.userName.trim().let { if (it.isEmpty()) "" else ", $it" }
-        val title = m.title + name
+        show(m.title + name, m.line, C.sub)
+    }
+    private fun show(title: String, line: String, color: Int) {
         if (headline.text.toString() != title) headline.text = title
-        if (advice.text.toString() != m.line) advice.text = m.line
+        if (advice.text.toString() != line) advice.text = line
+        advice.setTextColor(color)
     }
 
     // ------------------------------------------------------------- randare
@@ -648,7 +675,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         figure.set(BodyFigure.Spot.RECOVERY, rec?.let { "$it%" } ?: "–", "", C.recovery(rec))
         val en = t.energyNow
         figure.set(BodyFigure.Spot.ENERGY, en?.let { "$it%" } ?: "–", "", when { en == null -> C.sub; en >= 50 -> C.green; en >= 25 -> C.yellow; else -> C.red })
-        figure.set(BodyFigure.Spot.EFFORT, "%.1f".format(effort13(d.strain)).removeSuffix(",0").removeSuffix(".0"), "/13", T.blue)
+        figure.set(BodyFigure.Spot.EFFORT, effortText(d.strain), "/13", T.blue)
 
         renderMessage()
 
@@ -703,13 +730,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             chart.labels = sparseLabels(h.map { it.dayStart })
             chart.scrub.tip = { i -> h.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.hrv?.let { "HRV ${it.rmssd.roundToInt()} ms" } ?: "fără măsurare") } }
         }
-        val hrv = t.day.hrv
-        note(box, listOfNotNull(
-            t.day.baselineHrv?.let { "Baza ta (14 zile): ${it.roundToInt()} ms (linia punctată)" },
-            hrv?.let { "SDNN: ${it.sdnn.roundToInt()} ms" },
-            hrv?.let { if (it.source == ro.vigor.app.data.SessionType.SLEEP) "Măsurat: media nopții" else "Măsurat: dimineața" },
-        ).joinToString("\n").ifEmpty { "Baza se formează după 3 nopți." })
-        note(box, "HRV mai mare decât baza = corp odihnit. O scădere bruscă poate însemna oboseală, stres, alcool sau o răceală.")
         if (!isToday()) return
         val m = app.openMeasurement.value
         box.add(ctx.button(if (m == null) "Măsurare HRV de dimineață (3 min)" else "Anulează măsurarea", C.hrv, filled = m == null) {
@@ -724,7 +744,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val t = shown ?: return
         val s = t.day.sleep
         val need = s?.needMin ?: app.repo.prefs.sleepNeedMin
-        if (s == null) note(box, "Niciun somn înregistrat ${nightWord()}. Somnul se detectează automat din puls când porți brățara noaptea. Mai jos vezi nopțile anterioare.", 0) else {
+        if (s != null) {
         title(box, (if (isToday()) "Noaptea trecută · " else "Somnul: ") + "${clock(s.session.start)} – ${clock(s.session.end ?: 0)}")
         val hyp = HypnogramView(ctx).apply { startTs = s.session.start; endTs = s.session.end ?: 0; stages = s.hypnogram }
         box.add(hyp, h = ctx.dp(130), top = 8)
@@ -740,11 +760,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
         box.add(grid, top = 8)
         note(box, listOfNotNull(
-            "Eficiență: ${s.efficiency}% · puls minim ${s.restingHr} bpm",
+            "Eficiență: ${s.efficiency}%",
             t.restless?.let { "Agitație: $it mișcări" + if (it <= 12) " (liniștit)" else if (it <= 25) " (mediu)" else " (agitat)" },
-            t.resp?.let { r -> "Respirație: %.1f /min".format(r) + (t.respBase?.let { b -> if (r > b + 1.5) " · peste media ta (%.1f)".format(b) else " · normal" } ?: "") },
-            "HRV noapte: ${s.rmssd.roundToInt()} ms",
-        ).joinToString("\n"))
+        ).joinToString(" · "))
         }
         box.add(ctx.segmented(RANGES.map { it.first }, RANGES.indexOfFirst { it.second == sleepDays }, C.sleep) { i -> sleepDays = RANGES[i].second; reopen() }, top = 12)
         val bars = BarChartView(ctx)
@@ -865,8 +883,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         box.add(wkBox)
         app.bg({ app.repo.detectedWorkouts(t.day.dayStart) to app.repo.dayTrimp(t.day.dayStart) }) { (list, load) ->
             wkBox.removeAllViews()
-            wkBox.add(ctx.label((pickedDay?.let { tipDate(it) } ?: "Azi") + ": ${hm(load.second)} peste 110 bpm · încărcare cardio " + "%.0f (TRIMP)".format(load.first), 13f, C.text, BOLD))
-            wkBox.add(ctx.label("Scara e logaritmică, ca la WHOOP: încărcare 60 ≈ efort 6, 150 ≈ 9, 500 (concurs de ciclism de 3–4 ore) = 13.", 11f, C.sub), top = 3)
+            wkBox.add(ctx.label((pickedDay?.let { tipDate(it) } ?: "Azi") + ": ${hm(load.second)} peste 110 bpm", 13f, C.text, BOLD))
             wkBox.add(ctx.space(12), h = ctx.dp(12))
             if (list.isEmpty()) return@bg
             wkBox.add(ctx.label(if (isToday()) "Antrenamente detectate azi" else "Antrenamente detectate", 13f, C.text, BOLD))
@@ -879,10 +896,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                     addView(ctx.label("%.1f".format(effort13(w.strain)), 16f, C.strain, BLACK))
                 }, top = 8)
             }
-            wkBox.add(ctx.label("Le găsesc singur: urcări peste 110 bpm apropiate între ele (sub 8 minute pauză) se unesc într-un antrenament, iar la antrenamentele adevărate (puls median peste 130) intră și pauzele dintre seturi.", 11f, C.sub), top = 6)
             wkBox.add(ctx.space(12), h = ctx.dp(14))
         }
-        title(box, "Efortul pe ultimele 7 zile (1–13)")
+        title(box, "Efortul pe 7 zile")
         val w = t.history.takeLast(7)
         val chart = BarChartView(ctx).apply {
             values = w.map { effort13(it.strain).toFloat() }
@@ -892,20 +908,15 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             scrub.tip = { i -> w.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\nEfort %.1f".format(effort13(d.strain)) } }
         }
         box.add(chart, h = ctx.dp(120), top = 8)
-        note(box, (tgt?.let { (if (isToday()) "Ținta de azi" else "Ținta zilei") + ", după recuperarea ta (${t.day.recovery}%%): %.0f–%.0f.\n".format(it.first, it.second) } ?: "") +
-            "Efortul crește cu timpul petrecut peste 110 bpm, mai repede cu cât pulsul e mai mare. 1–5 ușor, 6–9 moderat, 10–13 intens.")
         val a = t.loadAcute; val c = t.loadChronic
-        title(box, "Încărcarea cardio", 12)
-        if ((a == null || c == null || c < 0.5) && !isToday()) note(box, "Nu am destule zile cu brățara până atunci ca să compar.", 4)
-        else if (a == null || c == null || c < 0.5) note(box, "Compar efortul din ultimele 7 zile cu ultimele 4 săptămâni. Am nevoie de ${Insights.LOAD_MIN_MONTH} zile în care ai purtat brățara cel puțin 6 ore cât erai treaz; acum am ${t.loadDays}. Zilele fără date nu le număr ca zile de odihnă.", 4)
-        else {
+        if (a != null && c != null && c >= 0.5) {
             val ratio = a / c
-            val (word, col) = when { ratio < 0.8 -> "în scădere (te odihnești sau ai luat o pauză)" to C.sub; ratio <= 1.3 -> "echilibrată (zona bună pentru progres)" to C.green; ratio <= 1.5 -> "în creștere rapidă" to C.yellow; else -> "prea mult prea repede (risc de suprasolicitare)" to C.red }
+            val (word, col) = when { ratio < 0.8 -> "în scădere" to C.sub; ratio <= 1.3 -> "echilibrată" to C.green; ratio <= 1.5 -> "în creștere rapidă" to C.yellow; else -> "prea mult, prea repede" to C.red }
+            title(box, "Cardio: 7 zile față de 28", 12)
             box.add(ctx.hbox {
                 add(ctx.label("%.1f×".format(ratio), 22f, col, BLACK))
                 add(ctx.label(word, 13f, C.text).apply { setPadding(dp(10), 0, 0, 0) }, 0, weight = 1f)
             }, top = 4)
-            note(box, "Media ultimelor 7 zile (efort %.1f) față de media ultimelor 4 săptămâni (%.1f), doar din zilele în care ai purtat brățara${if (isToday()) " (${t.loadDays} din 28)" else ""}. Între 0.8× și 1.3× e zona în care corpul se adaptează fără să se suprasolicite.".format(effort13(a), effort13(c)), 4)
         }
         if (!isToday()) return
         val open = app.openWorkout.value
@@ -916,7 +927,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     private fun energyDetail(box: LinearLayout) {
         val t = t ?: return
-        title(box, "Energia de azi")
         if (t.energySeries.size < 2) { note(box, "Energia pornește dimineața de la recuperarea ta, după ce am somnul nopții."); return }
         val chart = LineChartView(ctx).apply {
             color = C.green; minY = 0f; maxY = 100f
@@ -924,8 +934,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             labels = t.energySeries.mapIndexed { i, p -> if (i == 0 || i == t.energySeries.size - 1 || i % 4 == 0) clock(p.first) else "" }
             scrub.tip = { i -> t.energySeries.getOrNull(i)?.let { "${clock(it.first)}\nEnergie ${it.second}" } }
         }
-        box.add(chart, h = ctx.dp(130), top = 8)
-        note(box, "Ca „Body Battery” de la Garmin: pornește dimineața de la cât te-a încărcat somnul (${t.energyStart}), se reîncarcă puțin când stai liniștit și se consumă cu stresul și cu efortul. Un somn bun o umple la loc.")
+        box.add(chart, h = ctx.dp(118), weight = 1f)
     }
 
     private fun tempDetail(box: LinearLayout) {
@@ -939,31 +948,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             chart.labels = sparseLabels(h.map { it.dayStart })
             chart.scrub.tip = { i -> h.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (d.tempDev?.let { "%+.1f °C · %s".format(it, tempWord(it)) } ?: "fără date") } }
         }
-        val td = t.day.tempDev
-        note(box, if (td != null) nightWord().replaceFirstChar { it.uppercase() } + ": %+.1f °C față de media ta din nopțile anterioare (linia punctată = media).".format(td)
-            else "Încă nu am abaterea (" + tempStatus(t) + "). Am nevoie de temperatura din cel puțin 3 nopți anterioare, din memoria brățării.")
-        note(box, "Senzorul măsoară pielea, nu temperatura corpului, așa că arăt doar diferența față de tine. Peste +0.5 °C poate însemna început de răceală, alcool sau o cameră prea caldă.")
-    }
-
-    private fun activeDetail(box: LinearLayout) {
-        val t = t ?: return
-        title(box, "Minute active · 7 zile")
-        val w = t.history.takeLast(7)
-        val chart = BarChartView(ctx).apply {
-            values = t.activeWeek.map { it?.toFloat() }
-            colors = listOf(T.blue); target = 30f
-            labels = w.map { dayLabel(it.dayStart) }
-            scrub.tip = { i -> w.getOrNull(i)?.let { d -> tipDate(d.dayStart) + "\n" + (t.activeWeek.getOrNull(i)?.let { "$it minute active" } ?: "fără date") } }
-        }
-        box.add(chart, h = ctx.dp(120), top = 8)
-        val wk = t.activeWeek.filterNotNull().sum()
-        note(box, "Săptămâna asta: $wk minute (recomandat: cel puțin 150). Ca la Garmin: socotesc doar minutele de efort cel puțin moderat (puls peste 40% din rezerva ta, de ex. mers alert), în reprize de minimum 3 minute; cele intense (peste 60%) contează dublu. Mersul prin casă nu intră.")
     }
 
     private fun recoveryDetail(box: LinearLayout) {
         val t = t ?: return
         val d = t.day
-        title(box, d.recovery?.let { "Recuperarea de azi: $it%" } ?: "Recuperarea apare după prima noapte cu brățara")
         if (d.recoveryParts.isNotEmpty()) {
             val wSum = d.recoveryParts.sumOf { it.weight }
             d.recoveryParts.forEach { p ->
@@ -985,29 +974,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             labels = w.map { dayLabel(it.dayStart) }
             scrub.tip = { i -> w.getOrNull(i)?.let { x -> tipDate(x.dayStart) + "\n" + (x.recovery?.let { "Recuperare $it%" } ?: "fără date") } }
         }, h = ctx.dp(110), top = 6)
-        note(box, "Fiecare valoare e comparată cu media TA din ultimele 4 săptămâni, nu cu media altor oameni. O zi obișnuită pentru tine iese în jur de 55–65%; peste 67% ești odihnit, sub 34% corpul cere o zi ușoară. " +
-            "Ingredientele sunt cele pe care WHOOP și Bevel le descriu public (HRV, puls în repaus, somn, respirație, temperatura pielii); ponderile sunt ale Vigor.")
-    }
-
-    private fun respDetail(box: LinearLayout) {
-        val t = t ?: return
-        val r = t.resp
-        title(box, r?.let { "Respirația în somn: %.1f pe minut".format(it) } ?: "Respirația apare după o noapte cu brățara")
-        note(box, listOfNotNull(
-            t.respBase?.let { "Media ta din nopțile anterioare: %.1f pe minut.".format(it) },
-            "O calculez din cum variază pulsul cu fiecare respirație, în timpul somnului. La adulți, 12–20 pe minut e obișnuit, dar contează mai ales diferența față de tine: peste +1.5 față de medie poate anunța o răceală sau oboseală, și scade puțin recuperarea.",
-        ).joinToString("\n\n"))
-    }
-
-    private fun spo2Status(t: Today): String {
-        val o = t.spo2
-        return when {
-            o?.pct != null -> "estimare din somn"
-            o?.raw != null -> "calcul nesigur"
-            o != null -> "semnal prea slab"
-            t.day.sleep == null -> "fără somn"
-            else -> "caut semnalul"
-        }
     }
 
     /** De ce există sau nu un procent pentru noaptea arătată. */
@@ -1025,7 +991,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun spo2Detail(box: LinearLayout) {
         val t = shown ?: return
         val o = t.spo2
-        title(box, "Oxigenul din sânge, ${nightWord()}")
         if (o?.pct != null) {
             val chart = LineChartView(ctx).apply {
                 color = T.teal; yAxis = true; unit = "%"
@@ -1045,7 +1010,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             hist.labels = sparseLabels(h.map { it.first })
             hist.scrub.tip = { i -> h.getOrNull(i)?.let { (d, n) -> tipDate(d) + "\n" + (n?.pct?.let { "~$it%" } ?: "fără estimare") } }
         }
-        note(box, "WHOOP nu trimite procentul, ci doar lumina roșie și infraroșie. Procentul e estimat cu o formulă generală, necalibrată pe brățara ta, și poate greși cu câteva procente. Nu îl folosi pentru decizii medicale; pentru asta ai nevoie de un pulsoximetru.")
     }
 
     /** Pe scurt: sfera mică în stânga, cifrele în dreapta. */
@@ -1069,6 +1033,6 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 addView(ctx.label((if (f.years <= 0) "−" else "+") + "%.1f ani".format(kotlin.math.abs(f.years)), 13f, if (f.years <= 0) C.green else C.yellow, BOLD))
             }, top = if (i == 0) 0 else 9)
         }
-        note(box, "Ritm sub 1× = îmbătrânești mai lent decât calendarul. Estimare din ${b.days} nopți, nu diagnostic medical.", 11)
+        note(box, "Estimare din ${b.days} nopți, nu diagnostic medical.", 11)
     }
 }
