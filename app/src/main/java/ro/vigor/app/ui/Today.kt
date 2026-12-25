@@ -319,14 +319,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun tilePanel(tile: Tile, box: LinearLayout) {
         val t = t ?: return
         val more: ((LinearLayout) -> Unit)? = when (tile.key) {
-            "sleep" -> ::sleepDetail; "hrv" -> ::hrvDetail; "rhr" -> ::rhrDetail; "spo2" -> if (t.spo2 == null) null else ::spo2Detail
+            "sleep" -> ::sleepDetail; "hrv" -> ::hrvDetail; "rhr" -> ::rhrDetail; "spo2" -> if (shown?.spo2?.pct == null) null else ::spo2Detail
             "load" -> ::effortDetail; "temp" -> ::tempDetail; "age" -> ::ageDetail
             else -> null
         }
         if (tile.key == "age") { ageSummary(box); more?.invoke(box); return }
         val days = t.history.takeLast(if (tile.key == "active") 7 else 14)
         val bars = TrendBars(ctx).apply {
-            color = tile.color; fromZero = tile.key == "sleep" || tile.key == "active"
+            color = tile.color; fromZero = tile.key == "sleep" || tile.key == "active"; if (tile.key == "spo2") scale = 90f..100f
             firstLabel = days.firstOrNull()?.let { tipDate(it.dayStart) } ?: ""
             format = when (tile.key) {
                 "sleep" -> { v -> clockDur(v.roundToInt()) }
@@ -397,7 +397,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                     else -> "Normală, media ta e %.1f.".format(b)
                 }, if (rr != null && b != null) rr <= b + 1.5 else null)
             }
-            "spo2" -> Brief(t.spo2?.pct?.let { "Oxigen din sânge: ~$it%" } ?: "Oxigen din sânge", if (t.spo2?.pct != null) "Estimare, nu măsurătoare medicală." else if (s == null) "Apare după o noapte cu brățara." else "Încă nu îl pot citi de la brățară.")
+            "spo2" -> {
+                val o = t.spo2
+                Brief(o?.pct?.let { "Oxigen din sânge: $it%" } ?: "Oxigen din sânge", when {
+                    o?.pct != null -> if (o.min == o.max) "La fel toată noaptea." else "În timpul nopții, între ${o.min} și ${o.max}%."
+                    s == null -> "Apare după o noapte cu brățara."
+                    else -> "Brățara n-a reușit să îl măsoare."
+                }, if ((o?.pct ?: 0) >= 95) true else null)
+            }
             "load" -> {
                 val a = t.loadAcute; val c = t.loadChronic
                 val q = if (a != null && c != null && c >= 0.5) a / c else null
@@ -686,7 +693,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         tHrv.set(d.hrv?.rmssd?.roundToInt()?.toString() ?: "–", "ms")
         tRhr.set(rhr?.toString() ?: "–", "bpm")
         tResp.set(t.resp?.let { "%.1f".format(it) } ?: "–", "/min")
-        tSpo2.set(t.spo2?.pct?.let { "~$it" } ?: "–", "%")
+        tSpo2.set(t.spo2?.pct?.toString() ?: "–", "%")
         tLoad.set(t.loadAcute?.let { "%.1f".format(effort13(it)) } ?: "–", "/ 13")
         tTemp.set(d.tempDev?.let { "%+.1f".format(it) } ?: "–", "°C")
         tActive.set(t.activeMin?.toString() ?: "–", "min")
@@ -1017,40 +1024,18 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }, h = ctx.dp(110), top = 6)
     }
 
-    /** De ce există sau nu un procent pentru noaptea arătată. */
-    private fun spo2Why(t: Today): String {
-        val o = t.spo2
-        return when {
-            o?.pct != null -> "Mediana nopții: ~${o.pct}%, din ${o.windows} minute cu semnal bun."
-            o?.raw != null -> "Calculul a dat ${o.raw.roundToInt()}%, în afara intervalului 90–100% în care pot avea încredere în el. Nu îl arăt ca rezultat."
-            o != null -> "Brățara a trimis semnalul, dar numai ${o.windows} din ${o.total} minute sunt destul de clare (am nevoie de ${ro.vigor.app.data.Spo2.MIN_WINDOWS})."
-            t.day.sleep == null -> "Apare după o noapte cu brățara pe mână."
-            else -> "Încă nu citesc oxigenul de la brățară. Vigor strânge noaptea datele din care îl caut."
-        }
-    }
-
+    /** Oxigenul pe parcursul nopții, câte un punct la fiecare măsurare. */
     private fun spo2Detail(box: LinearLayout) {
-        val t = shown ?: return
-        val o = t.spo2
-        if (o?.pct != null) {
-            val chart = LineChartView(ctx).apply {
-                color = T.teal; yAxis = true; unit = "%"
-                values = o.points.map { it.second.toFloat() }
-                minY = minOf(90f, values.minOf { it!! }); maxY = maxOf(100f, values.maxOf { it!! })
-                labels = o.points.mapIndexed { i, p -> if (i == 0 || i == o.points.size / 2 || i == o.points.size - 1) clock(p.first) else "" }
-                scrub.tip = { i -> o.points.getOrNull(i)?.let { (ts, v) -> clock(ts) + "\n~${v.roundToInt()}%" } }
-            }
-            box.add(chart, h = ctx.dp(150), top = 8)
-        }
-        note(box, spo2Why(t))
-        title(box, "Ultimele 30 de nopți", 14)
-        val hist = LineChartView(ctx).apply { color = T.teal; dots = true; yAxis = true; unit = "%"; minY = 90f; maxY = 100f }
-        box.add(hist, h = ctx.dp(130), top = 8)
-        app.bg({ app.repo.spo2History(30) }) { h ->
-            hist.values = h.map { it.second?.pct?.toFloat() }
-            hist.labels = sparseLabels(h.map { it.first })
-            hist.scrub.tip = { i -> h.getOrNull(i)?.let { (d, n) -> tipDate(d) + "\n" + (n?.pct?.let { "~$it%" } ?: "fără estimare") } }
-        }
+        val o = shown?.spo2 ?: return
+        title(box, "Pe parcursul nopții")
+        val lo = minOf(90f, o.points.minOf { it.second }.toFloat())
+        box.add(LineChartView(ctx).apply {
+            color = C.heart; dots = true; yAxis = true; unit = "%"; minY = lo; maxY = 102f   // loc deasupra pentru cifra maximă
+            values = o.points.map { it.second.toFloat() }
+            labels = o.points.mapIndexed { i, p -> if (i == 0 || i == o.points.size / 2 || i == o.points.size - 1) clock(p.first) else "" }
+            scrub.tip = { i -> o.points.getOrNull(i)?.let { (ts, v) -> clock(ts) + "\n${v.roundToInt()}%" } }
+        }, h = ctx.dp(150), top = 8)
+        note(box, "Măsurat de brățară, orientativ, nu medical.")
     }
 
     /** Pe scurt: sfera mică în stânga, cifrele în dreapta. */

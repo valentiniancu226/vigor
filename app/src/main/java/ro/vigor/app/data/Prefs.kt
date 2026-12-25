@@ -14,6 +14,10 @@ class Prefs(context: Context) {
     var wakeRise: Float
         get() = sp.getFloat("wakeRise", -1f)
         set(v) = sp.edit().putFloat("wakeRise", v).apply()
+    /** Oxigenul din jurnalul brut a fost adus în baza de date (o singură dată, la trecerea pe 3.31). */
+    var spo2FromRaw: Boolean
+        get() = sp.getBoolean("spo2FromRaw", false)
+        set(v) = sp.edit().putBoolean("spo2FromRaw", v).apply()
     var wakeSamples: Int
         get() = sp.getInt("wakeSamples", 0)
         set(v) = sp.edit().putInt("wakeSamples", v).apply()

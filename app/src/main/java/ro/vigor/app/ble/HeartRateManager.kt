@@ -686,6 +686,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private val tempBuf = ArrayList<Pair<Long, Int>>()
     private val envBuf = ArrayList<ro.vigor.app.data.EnvSample>()
     private val rawBuf = ArrayList<String>()
+    private val spo2Buf = ArrayList<ro.vigor.app.data.Spo2Sample>()
     private var histTotal = 0
     private var histSkippedVersion = -1
 
@@ -696,7 +697,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         lastOffloadStart = System.currentTimeMillis()
         lastHistoryFrame = lastOffloadStart
         histTotal = 0
-        synchronized(histBuf) { histBuf.clear(); tempBuf.clear(); envBuf.clear(); rawBuf.clear() }
+        synchronized(histBuf) { histBuf.clear(); tempBuf.clear(); envBuf.clear(); rawBuf.clear(); spo2Buf.clear() }
         syncStatus.value = "Descarc datele din brățară…"
         log("pornesc descărcarea istoricului (sincronizare rapidă)")
         // memoria biometrică (puls, RR, temperatură, mișcare) cere ceasul setat și modul de sincronizare rapidă
@@ -734,8 +735,12 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         synchronized(histBuf) {
             if (p.hr in 25..230) histBuf.add(Triple(ts, p.hr, p.rr))
             p.tempRaw?.let { if (it > 0) tempBuf.add(ts to it) }
-            // octeții de la 72 încolo, în fiecare secundă: la 86 pare să fie chiar procentul SpO2, în ferestre scurte din somn
-            if (p.raw != null) rawBuf.add("${p.unix}," + p.raw.drop(72).joinToString("") { "%02x".format(it) })
+            if (p.raw != null) {
+                // octeții de la 72 încolo, pentru export: oxigenul e la 86, iar la 76 pare să fie temperatura pielii în °C
+                val tail = p.raw.copyOfRange(72, p.raw.size)
+                rawBuf.add("${p.unix}," + tail.joinToString("") { "%02x".format(it) })
+                ro.vigor.app.data.Spo2.fromTail(tail)?.let { spo2Buf.add(ro.vigor.app.data.Spo2Sample(ts, it)) }
+            }
         }
     }
 
@@ -748,11 +753,12 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 val temps: List<Pair<Long, Int>>
                 val envs: List<ro.vigor.app.data.EnvSample>
                 val raws: List<String>
-                synchronized(histBuf) { raws = ArrayList(rawBuf); rawBuf.clear(); recs = ArrayList(histBuf); temps = ArrayList(tempBuf); envs = ArrayList(envBuf); histBuf.clear(); tempBuf.clear(); envBuf.clear() }
+                val spo2: List<ro.vigor.app.data.Spo2Sample>
+                synchronized(histBuf) { raws = ArrayList(rawBuf); rawBuf.clear(); spo2 = ArrayList(spo2Buf); spo2Buf.clear(); recs = ArrayList(histBuf); temps = ArrayList(tempBuf); envs = ArrayList(envBuf); histBuf.clear(); tempBuf.clear(); envBuf.clear() }
                 val ack = m.ack
                 // salvăm întâi local, abia apoi confirmăm brățării (ca să nu piardă date)
                 io.execute {
-                    val ok = try { repo.db.importHistory(recs, temps); repo.db.importEnv(envs); RawLog.add(ctx, raws); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
+                    val ok = try { repo.db.importHistory(recs, temps); repo.db.importEnv(envs); repo.db.importSpo2(spo2); RawLog.add(ctx, raws); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
                     if (ok) {
                         histTotal += recs.size
                         syncStatus.value = "Descarc datele din brățară… ${histTotal / 60} min de date"

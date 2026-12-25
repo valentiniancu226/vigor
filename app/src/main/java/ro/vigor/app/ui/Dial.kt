@@ -125,6 +125,8 @@ class TrendBars(ctx: Context) : View(ctx) {
     var firstLabel = ""
     /** barele pornesc de la zero, nu de la cea mai mică valoare */
     var fromZero = false
+    /** scara minimă, ca diferențele mici să nu pară mari (ex. 90–100 la oxigen) */
+    var scale: ClosedFloatingPointRange<Float>? = null
     var sel = -1; set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -133,7 +135,8 @@ class TrendBars(ctx: Context) : View(ctx) {
         val g = width / n.toFloat(); val bw = minOf(dp(14).toFloat(), g * 0.56f)
         val base = height - dp(22).toFloat(); val topY = dp(24).toFloat()
         val v = values.filterNotNull()
-        val lo = if (fromZero) 0f else v.minOrNull() ?: 0f; val hi = v.maxOrNull() ?: 1f
+        val sc = scale
+        val lo = if (fromZero) 0f else minOf(v.minOrNull() ?: 0f, sc?.start ?: Float.MAX_VALUE); val hi = maxOf(v.maxOrNull() ?: 1f, sc?.endInclusive ?: -Float.MAX_VALUE)
         val minH = if (fromZero) bw / 2 else dp(14).toFloat()
         for ((i, x) in values.withIndex()) {
             val cx = g * i + g / 2

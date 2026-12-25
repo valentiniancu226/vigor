@@ -183,18 +183,12 @@ class Repository(context: Context) {
         return m
     }
 
-    private val SPO2_REAL = false
     private val spo2Cache = ConcurrentHashMap<Long, java.util.Optional<Spo2Night>>()
 
-    /** SpO2 estimat pentru o noapte; null dacă brățara n-a trimis semnalul roșu/infraroșu. */
+    /** Oxigenul unei nopți; null dacă brățara n-a măsurat. */
     fun nightSpo2(s: Session): Spo2Night? {
-        // Oprit din 3.26: ce s-a salvat ca roșu și infraroșu nu e semnal optic, deci formula ar da un procent fals.
-        if (!SPO2_REAL) return null
         val end = s.end ?: return null
-        return spo2Cache.getOrPut(s.id) {
-            val moving = db.envBetween(s.start, end).filter { it.move > MOVE_SLEEP }.mapTo(HashSet()) { it.minute }
-            java.util.Optional.ofNullable(Spo2.night(db.spo2Between(s.start, end), moving))
-        }.orElse(null)
+        return spo2Cache.getOrPut(s.id) { java.util.Optional.ofNullable(Spo2.night(db.spo2Between(s.start, end))) }.orElse(null)
     }
 
     /** SpO2-ul ultimelor [days] nopți: (ziua, noaptea). */
@@ -498,14 +492,11 @@ class Repository(context: Context) {
                 db.addSession(SessionType.WORKOUT, workoutStart, workoutStart + workoutLen)
             db.bulkInsert(hr, rr)
             db.importHistory(emptyList(), temps)
-            // SpO2: roșu și infraroșu, o valoare pe secundă, cu R în jur de 0,55 (≈96%)
+            // oxigenul: la 19 minute, o fereastră de 29 de secunde, cu 5 secunde de pornire
             val spo2 = ArrayList<Spo2Sample>()
-            val ratio = 0.52 + rnd.nextDouble() * 0.08
-            for (k in 0 until sleepMin * 60) {
-                val pulse = sin(2 * PI * k * 0.93) + 0.3 * sin(2 * PI * k / 4.2)
-                spo2.add(Spo2Sample(sleepStart / 1000 * 1000 + k * 1000L,
-                    (9000 * (1 + 0.008 * ratio * pulse) + rnd.nextDouble() * 8 - 4).roundToInt(),
-                    (11000 * (1 + 0.008 * pulse) + rnd.nextDouble() * 8 - 4).roundToInt()))
+            for (w in 15 until sleepMin step 19) {
+                val pct = 94 + rnd.nextInt(5)
+                for (k in 0 until 29) spo2.add(Spo2Sample(sleepStart / 1000 * 1000 + (w * 60 + k) * 1000L, if (k < 5) 16 else pct))
             }
             db.importSpo2(spo2)
             // senzori de mediu: mișcare, contact, lumină, la fiecare minut

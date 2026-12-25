@@ -41,6 +41,10 @@ class VigorApp : Application() {
         var first = true
         hr.imported.observe { if (first) first = false else { io.execute { repo.autoDetectSleep() }; main.postDelayed({ bump() }, 500) } }
         io.execute {
+            if (!repo.prefs.spo2FromRaw) try {
+                repo.db.importSpo2(ro.vigor.app.ble.RawLog.spo2(this)); repo.prefs.spo2FromRaw = true
+                repo.invalidate(); main.post { bump() }
+            } catch (e: Exception) { e.printStackTrace() }
             repo.db.openSession(SessionType.SLEEP)?.let { openSleep.value = it.id to it.start }
             repo.db.openSession(SessionType.WORKOUT)?.let { openWorkout.value = it.id to it.start }
             // o măsurare HRV întreruptă (aplicația închisă) se închide acum
