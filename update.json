@@ -1,6 +1,6 @@
 {
-  "versionCode": 56,
-  "versionName": "3.29",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.29.apk",
-  "notes": "Nu se mai închide când tragi cu degetul pe bare. Textul de sub om spune despre caseta apăsată. Fereastra rămâne la aceeași înălțime și derulează înăuntru, iar graficul nu se mai micșorează. Mai puțin text."
+  "versionCode": 57,
+  "versionName": "3.30",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.30.apk",
+  "notes": "Nou în fereastra HRV: „Ce îți ridică HRV-ul”, calculat din toate nopțile tale, plus ora până la care merită să adormi azi."
 }
