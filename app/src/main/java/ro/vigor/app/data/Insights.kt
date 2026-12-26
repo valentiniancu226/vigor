@@ -218,7 +218,8 @@ object Insights {
             val reserve = repo.prefs.maxHr - rest
             val thr = rest + 0.4 * reserve
             val vig = rest + 0.6 * reserve
-            val perMin = hr.filter { sl == null || it.ts !in sl.start..(sl.end ?: now) }
+            val breaks = repo.db.awakeBetween(ds.dayStart, end)
+            val perMin = hr.filter { h -> sl == null || h.ts !in sl.start..(sl.end ?: now) || breaks.any { h.ts in it } }
                 .groupBy { it.ts / 60_000 }.mapValues { (_, v) -> v.map { it.bpm }.average() }
             var total = 0; var run = 0; var prev = Long.MIN_VALUE; var pending = 0
             for (m in perMin.keys.sorted()) {

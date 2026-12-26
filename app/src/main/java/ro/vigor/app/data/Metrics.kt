@@ -113,7 +113,7 @@ object Metrics {
         return s[((s.size - 1) * p).toInt().coerceIn(0, s.size - 1)]
     }
 
-    fun analyzeSleep(session: Session, hr: List<HrSample>, rr: List<RrSample>, needMin: Int, env: List<EnvMin> = emptyList()): SleepResult {
+    fun analyzeSleep(session: Session, hr: List<HrSample>, rr: List<RrSample>, needMin: Int, env: List<EnvMin> = emptyList(), awake: List<LongRange> = emptyList()): SleepResult {
         val end = session.end ?: System.currentTimeMillis()
         val durationMin = ((end - session.start) / 60000).toInt().coerceAtLeast(0)
         val epochs = (durationMin / 5).coerceAtLeast(1)
@@ -143,17 +143,23 @@ object Metrics {
             epochHrv[i] = rmssd(cleanRr(byEpochRr[i]))
         }
 
-        val allHr = hr.map { it.bpm }
-        val cleanAll = cleanRr(rr.map { it.ms })
-        val restingHr = if (epochHr.any { !it.isNaN() })
-            epochHr.filter { !it.isNaN() }.sorted().let { it[(it.size * 0.1).toInt().coerceAtMost(it.size - 1)] }.toInt()
+        // pauzele de veghe spuse de om nu intră în nimic din ce descrie somnul: nici în puls, nici în HRV, nici în mediile după care se aleg etapele
+        fun out(ts: Long) = awake.any { ts in it }
+        val inBreak = BooleanArray(epochs) { out(session.start + it * epochMs + epochMs / 2) }
+        val sleepIdx = (0 until epochs).filter { !inBreak[it] }
+        val allHr = hr.filter { !out(it.ts) }.map { it.bpm }
+        val cleanAll = cleanRr(rr.filter { !out(it.ts) }.map { it.ms })
+        val restingHr = if (sleepIdx.any { !epochHr[it].isNaN() })
+            sleepIdx.map { epochHr[it] }.filter { !it.isNaN() }.sorted().let { it[(it.size * 0.1).toInt().coerceAtMost(it.size - 1)] }.toInt()
         else percentile(allHr, 0.1)
 
         // HRV de noapte: media RMSSD pe intervalele de 5 minute (ca la majoritatea trackerelor), fără intervale de veghe
         // în câte minute din fiecare interval s-a mișcat mâna; −1 = brățara n-a trimis mișcarea
         val moved = IntArray(epochs) { -1 }
         for (e in env) { val i = ((e.minute - session.start) / epochMs).toInt(); if (e.minute >= session.start && i in 0 until epochs) moved[i] = moved[i].coerceAtLeast(0) + if (e.move > Repository.MOVE_SLEEP) 1 else 0 }
-        val hypnogram = stageEpochs(epochHr, epochHrSd, epochHrv, moved)
+        fun part(a: DoubleArray) = DoubleArray(sleepIdx.size) { a[sleepIdx[it]] }
+        val staged = stageEpochs(part(epochHr), part(epochHrSd), part(epochHrv), IntArray(sleepIdx.size) { moved[sleepIdx[it]] })
+        val hypnogram = MutableList(epochs) { Stage.AWAKE }.also { h -> sleepIdx.forEachIndexed { k, i -> h[i] = staged[k] } }
         val sleepEpochHrv = epochHrv.indices.filter { hypnogram[it] != Stage.AWAKE && epochHrv[it] > 0 }.map { epochHrv[it] }
         val nightRmssd = if (sleepEpochHrv.isNotEmpty()) sleepEpochHrv.average() else rmssd(cleanAll)
 

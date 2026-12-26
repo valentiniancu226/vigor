@@ -61,7 +61,7 @@ class Repository(context: Context) {
             else it.copy(needMin = needMin, performance = if (needMin > 0) (it.asleepMin * 100 / needMin).coerceIn(0, 100) else 0)
         }
         val end = s.end ?: System.currentTimeMillis()
-        val r = Metrics.analyzeSleep(s, db.hrBetween(s.start, end), db.rrBetween(s.start, end), needMin, db.envBetween(s.start, end))
+        val r = Metrics.analyzeSleep(s, db.hrBetween(s.start, end), db.rrBetween(s.start, end), needMin, db.envBetween(s.start, end), db.awakeBetween(s.start, end))
         if (s.end != null) sleepCache[s.id] = r
         return r
     }
@@ -176,7 +176,7 @@ class Repository(context: Context) {
     fun nightTemp(s: Session): Double? {
         val end = s.end ?: return null
         tempCache[s.id]?.let { return it }
-        val v = db.tempBetween(s.start, end).filter { it in 550..2040 }.sorted()
+        val v = asleepParts(s.start, end).flatMap { db.tempBetween(it.first, it.last + 1) }.filter { it in 550..2040 }.sorted()
         if (v.size < 30) return null
         val m = v[v.size / 2].toDouble()
         tempCache[s.id] = m
@@ -188,7 +188,7 @@ class Repository(context: Context) {
     /** Oxigenul unei nopți; null dacă brățara n-a măsurat. */
     fun nightSpo2(s: Session): Spo2Night? {
         val end = s.end ?: return null
-        return spo2Cache.getOrPut(s.id) { java.util.Optional.ofNullable(Spo2.night(db.spo2Between(s.start, end))) }.orElse(null)
+        return spo2Cache.getOrPut(s.id) { java.util.Optional.ofNullable(Spo2.night(asleepParts(s.start, end).flatMap { db.spo2Between(it.first, it.last + 1) })) }.orElse(null)
     }
 
     /** SpO2-ul ultimelor [days] nopți: (ziua, noaptea). */
@@ -224,9 +224,18 @@ class Repository(context: Context) {
         }
     }
 
+    /** Bucățile de somn dintre [from] și [to], fără pauzele de veghe spuse de om. */
+    private fun asleepParts(from: Long, to: Long): List<LongRange> {
+        val out = ArrayList<LongRange>(); var a = from
+        for (w in db.awakeBetween(from, to)) { if (w.first > a) out += a until w.first; a = maxOf(a, w.last + 1) }
+        if (a < to) out += a until to
+        return out
+    }
+
     fun awakeHr(from: Long, to: Long): List<HrSample> {
         val sleeps = db.sessionsOverlapping(SessionType.SLEEP, from, to)
-        return db.hrBetween(from, to).filter { s -> sleeps.none { s.ts >= it.start && s.ts < (it.end ?: Long.MAX_VALUE) } }
+        val breaks = db.awakeBetween(from, to)
+        return db.hrBetween(from, to).filter { s -> sleeps.none { s.ts >= it.start && s.ts < (it.end ?: Long.MAX_VALUE) } || breaks.any { s.ts in it } }
     }
 
     fun restHr(): Int {
@@ -243,7 +252,7 @@ class Repository(context: Context) {
         val end = s.end ?: return null
         respCache[s.id]?.let { return it }
         if (s.id in respNone) return null
-        val r = Metrics.respRate(db.rrBetween(s.start, end))
+        val r = Metrics.respRate(asleepParts(s.start, end).flatMap { db.rrBetween(it.first, it.last + 1) })
         if (r == null) respNone += s.id else respCache[s.id] = r
         return r
     }
@@ -267,7 +276,7 @@ class Repository(context: Context) {
         val dayEnv = db.envBetween(d.dayStart, minOf(now, d.dayStart + DAY))
         var restless: Int? = null; var perH: Double? = null; var lightPct: Double? = null
         if (s?.end != null) {
-            val night = db.envBetween(s.start, s.end)
+            val night = asleepParts(s.start, s.end).flatMap { db.envBetween(it.first, it.last + 1) }
             if (night.size >= 60) {
                 // episoade de mișcare: minute consecutive peste prag = un episod
                 var ep = 0; var prevMoving = false
@@ -361,6 +370,17 @@ class Repository(context: Context) {
         prefs.lastOnsetPicked = start
         invalidate()
         learnWake(start, end)
+    }
+
+    /**
+     * Orele nopții scrise de mână, cu pauzele de veghe din mijloc. Nu învață din trezire (learnWake): ora vine din
+     * spusele omului, iar pulsul de la acel minut poate fi încă de somn.
+     */
+    fun saveNight(id: Long, start: Long, end: Long, awake: List<LongRange>) {
+        db.saveNight(id, start, end, awake)
+        prefs.lastWakePicked = end
+        prefs.lastOnsetPicked = start
+        invalidate()
     }
 
     /**

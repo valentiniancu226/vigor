@@ -7,7 +7,9 @@ import android.widget.LinearLayout
 import ro.vigor.app.ble.ConnState
 import ro.vigor.app.data.HrvDrivers
 import ro.vigor.app.data.Insights
+import ro.vigor.app.data.NightHours
 import ro.vigor.app.data.Repository
+import ro.vigor.app.data.Session
 import ro.vigor.app.data.Stage
 import ro.vigor.app.data.Today
 import ro.vigor.app.data.effort13
@@ -839,10 +841,37 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             if (on != null && sess != null) { picker.onset = on
                 if (on < sess.start - 10 * 60_000L) { onsetNote.visibility = View.VISIBLE
                     onsetNote.text = "Din puls pare că ai adormit pe la ${clock(on)}, mai devreme decât am salvat (${clock(sess.start)}). Dacă e corect, apasă Salvează." } } }
+        if (s != null && s.session.id > 0) {
+            val breaks = app.repo.db.awakeBetween(s.session.start, s.session.end ?: now)
+            box.add(ctx.button(if (breaks.isEmpty()) "Am fost treaz noaptea" else "Treaz " + breaks.joinToString { "${clock(it.first)}–${clock(it.last + 1)}" }, N.violet, filled = false) { nightHours(s.session, breaks) }, top = 10)
+        }
         if (s != null && s.session.id > 0) box.add(ctx.button("Șterge somnul ăsta (greșit)", C.red, filled = false) {
             app.bg({ app.repo.db.deleteSession(s.session.id); app.repo.invalidate(); true }) { app.bump() }
         }, top = 10)
         else if (s != null) note(box, "Noapte adusă din importul Noop/WHOOP. Fazele sunt așezate aproximativ, din totalurile pe faze.", 8)
+    }
+
+    /** Orele nopții scrise de mână: adormit, trezit și cât ai fost treaz la mijloc. */
+    private fun nightHours(sess: Session, breaks: List<LongRange>) {
+        val end = sess.end ?: return
+        fun field(hint: String, v: String) = android.widget.EditText(ctx).apply { this.hint = hint; setText(v); setSingleLine() }
+        val on = field("22:30", clock(sess.start)); val off = field("7:00", clock(end))
+        val br = field("2:30-4:00", breaks.joinToString(", ") { "${clock(it.first)}-${clock(it.last + 1)}" })
+        val form = ctx.vbox {
+            setPadding(dp(22), dp(8), dp(22), 0)
+            listOf("Adormit" to on, "Trezit" to off, "Treaz între" to br).forEach { (t, f) -> add(ctx.label(t, 12.5f, C.sub), top = 8); add(f, LinearLayout.LayoutParams.MATCH_PARENT) }
+        }
+        val dlg = android.app.AlertDialog.Builder(ctx).setTitle("Orele nopții").setView(form)
+            .setPositiveButton("Salvează", null).setNegativeButton("Renunță", null).create()
+        dlg.setOnShowListener {
+            // la o oră greșită fereastra rămâne deschisă
+            dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val h = NightHours.parse(sess.start, end, on.text.toString(), off.text.toString(), br.text.toString())
+                if (h == null) android.widget.Toast.makeText(ctx, "Verifică orele, de exemplu 2:30-4:00", android.widget.Toast.LENGTH_LONG).show()
+                else { dlg.dismiss(); app.bg({ app.repo.saveNight(sess.id, h.start, h.end, h.awake); true }) { app.bump() } }
+            }
+        }
+        dlg.show()
     }
 
     /** De ce nu există grafic: brățara n-a trimis puls. Spune de când și ce e de făcut. */

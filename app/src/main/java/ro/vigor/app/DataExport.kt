@@ -25,6 +25,7 @@ object DataExport {
             sb.append("Vigor ${Updater.currentName(app)}\nexport ${ts(now)} fus ${TimeZone.getDefault().id}\n")
             sb.append("ziua ${ts(d.dayStart)}\nsomn ${d.sleep?.session?.let { ts(it.start) + " - " + (it.end?.let(::ts) ?: "?") } ?: "-"}\n")
             repo.db.sessionsOverlapping(ro.vigor.app.data.SessionType.SLEEP, now - 36 * 3600_000L, now).forEach { sb.append("sesiune somn ${ts(it.start)} - ${it.end?.let(::ts) ?: "deschisa"}\n") }
+            repo.db.awakeBetween(now - 36 * 3600_000L, now).forEach { sb.append("treaz ${ts(it.first)} - ${ts(it.last + 1)}\n") }
             sb.append("puls repaus ${d.hrv?.restingHr ?: repo.restHr()} · puls maxim ${repo.prefs.maxHr} · varsta ${repo.prefs.age}\n")
             sb.append("HRV noapte ${d.hrv?.rmssd} · baza HRV ${d.baselineHrv} · recuperare ${d.recovery}\n")
             sb.append("stres mediu ${t.stress} · referinta HRV zi ${t.stressRef} · zile ref ${repo.prefs.dayCalmHrv()} · puls calm ${repo.prefs.dayCalmHrr()}\n")

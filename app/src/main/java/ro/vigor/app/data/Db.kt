@@ -18,7 +18,7 @@ enum class SessionType { SLEEP, MORNING, WORKOUT }
 data class Session(val id: Long, val type: SessionType, val start: Long, val end: Long?)
 
 /** Stocare locală simplă în SQLite: puls, intervale RR și sesiuni (somn / măsurare dimineață / antrenament). */
-class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 7) {
+class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 8) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE hr(ts INTEGER NOT NULL, bpm INTEGER NOT NULL)")
@@ -31,6 +31,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 7) {
         createImported(db)
         Journal.createTable(db)
         createSpo2(db)
+        createAwake(db)
     }
 
     private val impCols = listOf("rhr", "hrv", "recovery", "strain", "temp", "resp", "onset", "wake", "asleep", "inbed", "light", "deep", "rem", "awake", "eff")
@@ -86,6 +87,32 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 7) {
         if (oldVersion < 4) createImported(db)
         if (oldVersion < 5) Journal.createTable(db)
         if (oldVersion < 7) createSpo2(db)
+        if (oldVersion < 8) createAwake(db)
+    }
+
+    /** Pauzele de veghe spuse de om (ex. un drum la aeroport în toiul nopții). Ținute după oră, nu după sesiune: rămân bune și dacă noaptea se mută. */
+    private fun createAwake(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS awake(start INTEGER PRIMARY KEY, end_ts INTEGER NOT NULL)")
+    }
+
+    fun awakeBetween(from: Long, to: Long): List<LongRange> {
+        val out = ArrayList<LongRange>()
+        readableDatabase.rawQuery("SELECT start,end_ts FROM awake WHERE start<? AND end_ts>? ORDER BY start", arrayOf(to.toString(), from.toString()))
+            .use { c -> while (c.moveToNext()) out.add(c.getLong(0) until c.getLong(1)) }
+        return out
+    }
+
+    /** Salvează orele unei nopți: capetele, pauzele de veghe din ea și nicio altă sesiune de somn peste ea. */
+    fun saveNight(id: Long, start: Long, end: Long, awake: List<LongRange>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("session", "type=? AND id<>? AND start<? AND end_ts>?", arrayOf(SessionType.SLEEP.name, id.toString(), end.toString(), start.toString()))
+            setSession(id, start, end)
+            db.delete("awake", "start<? AND end_ts>?", arrayOf(end.toString(), start.toString()))
+            for (w in awake) db.insert("awake", null, ContentValues().apply { put("start", w.first); put("end_ts", w.last + 1) })
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     /** Procentul de oxigen dat de brățară, doar în secundele în care măsoară. (Tabelul vechi „spo2” ținea alte valori, luate din greșeală drept lumină.) */
@@ -315,6 +342,6 @@ class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 7) {
 
     fun clearAll() {
         val db = writableDatabase
-        db.execSQL("DELETE FROM hr"); db.execSQL("DELETE FROM rr"); db.execSQL("DELETE FROM session"); db.execSQL("DELETE FROM temp"); db.execSQL("DELETE FROM env"); db.execSQL("DELETE FROM spo2pct"); db.execSQL("DELETE FROM imported")
+        db.execSQL("DELETE FROM hr"); db.execSQL("DELETE FROM rr"); db.execSQL("DELETE FROM session"); db.execSQL("DELETE FROM temp"); db.execSQL("DELETE FROM env"); db.execSQL("DELETE FROM spo2pct"); db.execSQL("DELETE FROM imported"); db.execSQL("DELETE FROM awake")
     }
 }
