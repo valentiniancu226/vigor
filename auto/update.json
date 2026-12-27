@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "2.3",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.3.apk",
-  "sha256": "db18b956a2588e919e53f2385e198cbf86b3b91fd2d133a3404b35e5e8a29929",
-  "notes": "Alege singură pozele în ALLio. Acceptă doar poze din ultima jumătate de oră. Buton „Caută actualizare”."
+  "versionCode": 5,
+  "versionName": "2.4",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.4.apk",
+  "sha256": "92924a0bca49413e2879197a2ae4345b1715675375ba55203ac208c9a5af6b76",
+  "notes": "Bara verde e mai mică și dispare singură la final."
 }
