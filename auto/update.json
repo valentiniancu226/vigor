@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "2.9",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.9.apk",
-  "sha256": "1be8808dc9a35ff53581f1c60747a0df00e9be0a57de0ab57cc9ab36de26c7ad",
-  "notes": "Auto citește doar ecranul ALLio și se oprește singură dacă ieși din ALLio. Actualizările continuă singure când pică internetul. La predare, dacă ești de acord, se trimit locul mașinii, ora și poza din față; le poate vedea oricine de pe internet care știe numărul mașinii."
+  "versionCode": 11,
+  "versionName": "2.10",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.10.apk",
+  "sha256": "e32ca7b2a7c2d563b2ba534ea72c509bdafedf5bc289f7abaed7892b843d7697",
+  "notes": "Auto nu mai rămâne pornită după ce ieși din ea: GPS-ul se oprește singur. Buton nou „Închide”, sus."
 }
