@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "2.4",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.4.apk",
-  "sha256": "92924a0bca49413e2879197a2ae4345b1715675375ba55203ac208c9a5af6b76",
-  "notes": "Bara verde e mai mică și dispare singură la final."
+  "versionCode": 6,
+  "versionName": "2.5",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.5.apk",
+  "sha256": "e72baa35f218b75c30307ad990984813b6ee7108ce4f8a90a3496683b59ced81",
+  "notes": "Auto pornește gol la fiecare deschidere și șterge singură checklistul vechi salvat în ALLio."
 }
