@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "2.10",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.10.apk",
-  "sha256": "e32ca7b2a7c2d563b2ba534ea72c509bdafedf5bc289f7abaed7892b843d7697",
-  "notes": "Auto nu mai rămâne pornită după ce ieși din ea: GPS-ul se oprește singur. Buton nou „Închide”, sus."
+  "versionCode": 12,
+  "versionName": "2.11",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.11.apk",
+  "sha256": "79950552417a6824c08912db5f28ae26cbe7040bd90a6d81016f1ef75fdff477",
+  "notes": "„Probleme și retururi” e închis la pornire și se deschide când apeși pe el. GPS-ul se oprește după ce ieși din Auto."
 }
