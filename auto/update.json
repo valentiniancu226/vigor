@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "2.2",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.2.apk",
-  "sha256": "b6832ecde2a375c9b2d110d14d6fd0b8647fffbd5198cda79c6ebec3dcae73b1",
-  "notes": "Alege singură pozele în ALLio. Acceptă doar poze din ultima jumătate de oră."
+  "versionCode": 4,
+  "versionName": "2.3",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.3.apk",
+  "sha256": "db18b956a2588e919e53f2385e198cbf86b3b91fd2d133a3404b35e5e8a29929",
+  "notes": "Alege singură pozele în ALLio. Acceptă doar poze din ultima jumătate de oră. Buton „Caută actualizare”."
 }
