@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "2.7",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.7.apk",
-  "sha256": "ba0ff3ebb3966dc13cda797d1f56148e5d59eb023c9c5bb3d1a818616dffbb7c",
-  "notes": "Găsește mașina după număr, cu săgeată și metri. La predare, dacă ești de acord, se trimit locul mașinii, ora și poza din față; le vede oricine scrie numărul mașinii în Auto. Poză la martori, defecțiuni și SGR."
+  "versionCode": 9,
+  "versionName": "2.8",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.8.apk",
+  "sha256": "fb8da736b1a34c1aaeaabe0835544ce6dcdedbf7deef3ba5c45565820a9e49f9",
+  "notes": "Daunele, martorii, defecțiunile și SGR sunt la vedere. Când alegi „Da”, adaugi poza chiar sub întrebare. La predare, dacă ești de acord, se trimit locul mașinii, ora și poza din față; le vede oricine scrie numărul mașinii în Auto."
 }
