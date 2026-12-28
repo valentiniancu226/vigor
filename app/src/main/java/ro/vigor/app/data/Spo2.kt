@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 data class Spo2Sample(val ts: Long, val pct: Int)
 
 /** Oxigenul unei nopți: [points] = câte o valoare de fiecare măsurare a brățării, [windows] din [total] măsurări reușite. */
-data class Spo2Night(val points: List<Pair<Long, Double>>, val total: Int) {
+data class Spo2Night(val points: List<Pair<Long, Double>>, val total: Int) : java.io.Serializable {
     val windows get() = points.size
     val pct: Int? get() = if (windows >= Spo2.MIN_WINDOWS) Spo2.median(points.map { it.second }).roundToInt() else null
     val min: Int? get() = points.minOfOrNull { it.second }?.roundToInt()

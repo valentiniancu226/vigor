@@ -14,8 +14,8 @@ fun effortTarget13(recovery: Int?): Pair<Double, Double>? = when {
     else -> 1.0 to effort13(10.0)
 }
 
-data class BodyAgeFactor(val name: String, val detail: String, val years: Double)
-data class BodyAge(val age: Double, val realAge: Int, val pace: Double, val factors: List<BodyAgeFactor>, val days: Int)
+data class BodyAgeFactor(val name: String, val detail: String, val years: Double) : java.io.Serializable
+data class BodyAge(val age: Double, val realAge: Int, val pace: Double, val factors: List<BodyAgeFactor>, val days: Int) : java.io.Serializable
 
 data class Today(
     val day: DaySummary,
@@ -48,7 +48,7 @@ data class Today(
     val stressRaw: List<Triple<Long, Double?, Double>> = emptyList(),
     /** Oxigenul din sânge, azi-noapte (estimare); null = brățara n-a trimis semnalul */
     val spo2: Spo2Night? = null,
-)
+) : java.io.Serializable
 
 /** Calcule pentru pagina „Azi”: stres, energie, minute active, vârsta corpului. Toate estimate, orientative. */
 object Insights {
@@ -204,7 +204,7 @@ object Insights {
         }
 
         // ---- minute active ----
-        fun activeFor(ds: DaySummary): Int? {
+        fun activeFor(ds: DaySummary, rest: Int): Int? {
             // Ca „minutele de intensitate” de la Garmin: contează doar minutele de efort cel puțin moderat, adică puls
             // peste 40% din rezerva cardiacă, în reprize de cel puțin 3 minute la rând; cele intense (peste 60%) contează
             // dublu. Simpla mișcare (te dai jos din pat, mergi prin casă) nu mai e socotită. Dacă brățara are și
@@ -214,7 +214,6 @@ object Insights {
             val hr = repo.db.hrBetween(ds.dayStart, end)
             if (hr.isEmpty()) return null
             val moveAt = repo.db.envBetween(ds.dayStart, end).associate { it.minute / 60_000 to it.move }
-            val rest = (ds.hrv?.restingHr ?: repo.restHr()).takeIf { it in 30..100 } ?: 60
             val reserve = repo.prefs.maxHr - rest
             val thr = rest + 0.4 * reserve
             val vig = rest + 0.6 * reserve
@@ -233,7 +232,10 @@ object Insights {
             }
             return total
         }
-        val week = hist.takeLast(7).map { activeFor(it) }
+        val week = hist.takeLast(7).map { ds ->
+            val rest = (ds.hrv?.restingHr ?: repo.restHr()).takeIf { it in 30..100 } ?: 60
+            repo.activeMinutes(ds.dayStart, rest) { activeFor(ds, rest) }
+        }
 
         // ---- respirație și agitație (din extrasele existente) ----
         val ex = repo.extras(d)

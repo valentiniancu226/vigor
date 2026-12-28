@@ -758,7 +758,10 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 val ack = m.ack
                 // salvăm întâi local, abia apoi confirmăm brățării (ca să nu piardă date)
                 io.execute {
-                    val ok = try { repo.db.importHistory(recs, temps); repo.db.importEnv(envs); repo.db.importSpo2(spo2); RawLog.add(ctx, raws); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
+                    val stamps = recs.map { it.first } + temps.map { it.first } + envs.map { it.ts } + spo2.map { it.ts }
+                    // înainte, ca o închidere la mijloc să nu lase rezultate vechi pe disc; după, dacă s-a calculat ceva între timp
+                    fun forget() { if (stamps.isNotEmpty()) repo.invalidateRange(stamps.min(), stamps.max()) }
+                    val ok = try { forget(); repo.db.importHistory(recs, temps); repo.db.importEnv(envs); repo.db.importSpo2(spo2); RawLog.add(ctx, raws); forget(); true } catch (e: Exception) { log("eroare la salvare: ${e.message}"); false }
                     if (ok) {
                         histTotal += recs.size
                         syncStatus.value = "Descarc datele din brățară… ${histTotal / 60} min de date"
@@ -782,7 +785,6 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                         main.postDelayed({ whoopCmd(WhoopProtocol.CMD_REBOOT, byteArrayOf(0)) }, 1500)
                     }
                     syncStatus.value = if (histTotal > 0) "Sincronizat: ${histTotal / 60} minute noi din brățară" else "Sincronizat, nimic nou"
-                    repo.invalidate()
                     imported.value = imported.value + 1
                 }
             }

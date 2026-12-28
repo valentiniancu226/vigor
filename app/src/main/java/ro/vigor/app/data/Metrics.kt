@@ -22,13 +22,13 @@ data class SleepResult(
     val hrPerMinute: List<Int>,
     /** RMSSD pe fiecare interval de 5 minute */
     val hrvPerEpoch: List<Double>,
-) {
+) : java.io.Serializable {
     fun stageMin(s: Stage) = hypnogram.count { it == s } * 5
     val asleepMin get() = durationMin - stageMin(Stage.AWAKE)
     val efficiency get() = if (durationMin > 0) asleepMin * 100 / durationMin else 0
 }
 
-data class HrvReading(val rmssd: Double, val restingHr: Int, val sdnn: Double, val source: SessionType)
+data class HrvReading(val rmssd: Double, val restingHr: Int, val sdnn: Double, val source: SessionType) : java.io.Serializable
 
 data class DaySummary(
     val dayStart: Long,
@@ -50,10 +50,10 @@ data class DaySummary(
     val wornMin: Int = 0,
     /** Ziua are efort importat (Noop/WHOOP), deci se poate folosi la încărcare chiar fără puls propriu */
     val importedStrain: Boolean = false,
-)
+) : java.io.Serializable
 
 /** O componentă a recuperării: scorul ei 0–100 și cât cântărește. */
-data class RecoveryPart(val name: String, val detail: String, val score: Int, val weight: Double)
+data class RecoveryPart(val name: String, val detail: String, val score: Int, val weight: Double) : java.io.Serializable
 
 /** Media și împrăștierea ta din ultimele nopți: HRV pe scară logaritmică, pulsul în repaus în bpm. */
 data class Baseline(val lnHrv: Double, val lnHrvSd: Double, val rhr: Double, val rhrSd: Double, val nights: Int)
@@ -287,7 +287,23 @@ object Metrics {
      * Întoarce (TRIMP, minute peste 110 socotite).
      */
     fun trimp(hr: List<HrSample>, restHr: Int, maxHr: Int): Pair<Double, Int> {
-        if (hr.size < 2 || maxHr <= restHr) return 0.0 to 0
+        if (maxHr <= restHr) return 0.0 to 0
+        val (load, sec) = loadSeconds(hr)
+        return trimpOf(load, restHr, maxHr) to (sec / 60).toInt()
+    }
+
+    /** TRIMP din secundele pe fiecare valoare a pulsului ([loadSeconds]). */
+    fun trimpOf(load: Map<Int, Double>, restHr: Int, maxHr: Int): Double {
+        if (maxHr <= restHr) return 0.0
+        return load.entries.sumOf { (bpm, sec) ->
+            val x = ((bpm - restHr).toDouble() / (maxHr - restHr)).coerceIn(0.0, 1.0)
+            sec / 60.0 * x * 0.64 * exp(1.92 * x)
+        }
+    }
+
+    /** Partea care nu depinde de pulsul în repaus: (secundele socotite pe fiecare bpm, secundele din reprizele peste 110). */
+    fun loadSeconds(hr: List<HrSample>): Pair<Map<Int, Double>, Double> {
+        if (hr.size < 2) return emptyMap<Int, Double>() to 0.0
         val workouts = detectWorkouts(hr).filter { (a, b) ->
             val hi = hr.filter { it.ts in a..b && it.bpm >= STRAIN_MIN_BPM }.map { it.bpm }.sorted()
             hi.isNotEmpty() && hi[hi.size / 2] >= 130
@@ -302,16 +318,15 @@ object Metrics {
             if (hr[j].ts - hr[i].ts >= 60_000L) for (k in i..j) sustained[k] = true
             i = j + 1
         }
-        var t = 0.0; var sec = 0.0
+        val load = java.util.TreeMap<Int, Double>(); var sec = 0.0
         for (k in 1 until hr.size) {
             val inWorkout = workouts.any { hr[k].ts in it.first..it.second }
             if (!sustained[k] && !inWorkout) continue
             val dt = ((hr[k].ts - hr[k - 1].ts) / 1000.0).coerceAtMost(10.0)
-            val x = ((hr[k].bpm - restHr).toDouble() / (maxHr - restHr)).coerceIn(0.0, 1.0)
-            t += dt / 60.0 * x * 0.64 * exp(1.92 * x)
+            load[hr[k].bpm] = (load[hr[k].bpm] ?: 0.0) + dt
             if (sustained[k]) sec += dt
         }
-        return t to (sec / 60).toInt()
+        return load to sec
     }
 
     /**
@@ -327,7 +342,10 @@ object Metrics {
 
     /** Efortul pe scara internă 0–21 (restul aplicației afișează 1 + s/21·12, adică exact effort13FromTrimp). */
     fun strain(hr: List<HrSample>, restHr: Int, maxHr: Int): Double =
-        (effort13FromTrimp(trimp(hr, restHr, maxHr).first) - 1) / 12 * 21
+        strainOf(loadSeconds(hr).first, restHr, maxHr)
+
+    fun strainOf(load: Map<Int, Double>, restHr: Int, maxHr: Int): Double =
+        (effort13FromTrimp(trimpOf(load, restHr, maxHr)) - 1) / 12 * 21
 
     /** Varianta veche (fără bază personală): o păstrăm pentru zilele de dinainte de prima săptămână de date. */
     fun recovery(hrv: HrvReading, sleep: SleepResult?, baseHrv: Double?, baseRhr: Double?): Int =

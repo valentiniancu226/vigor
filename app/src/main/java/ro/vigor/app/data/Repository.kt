@@ -12,10 +12,42 @@ import kotlin.random.Random
 class Repository(context: Context) {
     val db = Db(context)
     val prefs = Prefs(context)
+    private val disk = DiskCache(context)
 
     /** Sesiunile încheiate nu se mai schimbă, deci le putem păstra analizate în memorie. */
     private val sleepCache = ConcurrentHashMap<Long, SleepResult>()
-    private val hrvCache = ConcurrentHashMap<Long, HrvReading?>()
+    private val hrvCache = ConcurrentHashMap<Long, java.util.Optional<HrvReading>>()
+    private val tempCache = ConcurrentHashMap<Long, Double>()
+    /** NaN = noaptea nu are destule date pentru respirație */
+    private val respCache = ConcurrentHashMap<Long, Double>()
+    private val dayCache = ConcurrentHashMap<Long, DayStats>()
+    private val activeCache = ConcurrentHashMap<Long, ActiveDay>()
+    /** S-a calculat ceva ce nu e încă pe disc. */
+    @Volatile private var unsaved = false
+
+    /** Aduce de pe disc ce era deja calculat. Se cheamă o dată la pornire, pe firul de fundal. */
+    fun loadCalc() {
+        (disk.read(CALC) as? SavedCalc)?.let {
+            sleepCache.putAll(it.sleeps); tempCache.putAll(it.temps); respCache.putAll(it.resps)
+            dayCache.putAll(it.days); activeCache.putAll(it.active)
+        }
+    }
+
+    /** Pagina „Azi” calculată acum și pusă pe disc, ca următoarea pornire s-o arate imediat. */
+    fun today(): Today = Insights.today(this).also { saveCalc(); disk.write(TODAY, it) }
+
+    /** Ultima pagină „Azi” salvată, doar dacă e chiar din ziua asta. */
+    fun savedToday(): Today? = (disk.read(TODAY) as? Today)?.takeIf { it.day.dayStart == startOfDay(System.currentTimeMillis()) }
+
+    /** Păstrează pe disc ultimele [KEEP_DAYS] zile (pagina principală folosește 30 de zile, fiecare cu baza ei de 28). */
+    private fun saveCalc() {
+        if (!unsaved) return
+        unsaved = false
+        val from = System.currentTimeMillis() - KEEP_DAYS * DAY
+        val sleeps = sleepCache.filterValues { it.session.start >= from }
+        disk.write(CALC, SavedCalc(HashMap(sleeps), HashMap(tempCache.filterKeys { it in sleeps }), HashMap(respCache.filterKeys { it in sleeps }),
+            HashMap(dayCache.filterKeys { it >= from }), HashMap(activeCache.filterKeys { it >= from })))
+    }
 
     @Volatile private var importedCache: Map<Long, ImportedDay>? = null
     fun imported(): Map<Long, ImportedDay> = importedCache ?: db.allImported().also { importedCache = it }
@@ -51,7 +83,27 @@ class Repository(context: Context) {
         )
     }
 
-    fun invalidate() { sleepCache.clear(); hrvCache.clear(); tempCache.clear(); strainCache.clear(); respCache.clear(); respNone.clear(); pastHrvCache.clear(); spo2Cache.clear() }
+    /** Uită tot ce s-a calculat. */
+    fun invalidate() {
+        sleepCache.clear(); hrvCache.clear(); tempCache.clear(); respCache.clear(); pastHrvCache.clear(); spo2Cache.clear(); dayCache.clear(); activeCache.clear()
+        unsaved = false
+        disk.delete(CALC); disk.delete(TODAY)
+    }
+
+    /**
+     * Uită doar nopțile și zilele atinse de date noi (sau de o noapte schimbată) dintre [from] și [to]; restul rămân calculate.
+     * Fișierul de pe disc se rescrie pe loc, ca o închidere imediat după să nu lase rezultate vechi.
+     */
+    fun invalidateRange(from: Long, to: Long) {
+        pastHrvCache.clear()
+        var changed = false
+        for (type in listOf(SessionType.SLEEP, SessionType.MORNING)) for (s in db.sessionsOverlapping(type, from, to + 1)) {
+            hrvCache.remove(s.id); spo2Cache.remove(s.id)
+            for (c in listOf(sleepCache, tempCache, respCache)) if (c.remove(s.id) != null) changed = true
+        }
+        for (c in listOf(dayCache, activeCache)) for (d in c.keys.toList()) if (d <= to && d + 25 * 3600_000L > from) { c.remove(d); changed = true }
+        if (changed) { unsaved = true; saveCalc() }
+    }
 
     fun sleepNeedFor(prevStrain: Double): Int = prefs.sleepNeedMin + (prevStrain * 3).roundToInt()
 
@@ -62,15 +114,15 @@ class Repository(context: Context) {
         }
         val end = s.end ?: System.currentTimeMillis()
         val r = Metrics.analyzeSleep(s, db.hrBetween(s.start, end), db.rrBetween(s.start, end), needMin, db.envBetween(s.start, end), db.awakeBetween(s.start, end))
-        if (s.end != null) sleepCache[s.id] = r
+        if (s.end != null) { sleepCache[s.id] = r; unsaved = true }
         return r
     }
 
     private fun morningHrv(s: Session): HrvReading? {
         val end = s.end ?: return null
-        if (hrvCache.containsKey(s.id)) return hrvCache[s.id]
+        hrvCache[s.id]?.let { return it.orElse(null) }
         val r = Metrics.hrvFromRr(db.rrBetween(s.start, end), db.hrBetween(s.start, end), SessionType.MORNING)
-        hrvCache[s.id] = r
+        hrvCache[s.id] = java.util.Optional.ofNullable(r)
         return r
     }
 
@@ -136,8 +188,8 @@ class Repository(context: Context) {
             parts = p; r
         }
 
-        val dayHr = if (withBaseline) awakeHr(dayStart, minOf(dayEnd, now)) else emptyList()
-        val ownStrain = if (withBaseline) dayStrain(dayStart) else 0.0
+        val stats = if (withBaseline) dayStats(dayStart) else null
+        val ownStrain = stats?.let { strainOf(it) } ?: 0.0
         val useImp = ownStrain < 0.1 && imp?.strain != null
         val strainVal = if (useImp) imp!!.strain!! else ownStrain
         return DaySummary(
@@ -148,12 +200,12 @@ class Repository(context: Context) {
             baselineRhr = baseRhr,
             recovery = recovery,
             strain = strainVal,
-            avgHr = if (dayHr.isNotEmpty()) dayHr.map { it.bpm }.average().toInt() else null,
-            maxHr = dayHr.maxOfOrNull { it.bpm },
+            avgHr = stats?.avgHr,
+            maxHr = stats?.maxHr,
             tempRaw = tempRaw,
             tempDev = tempDev ?: imp?.tempDev,
             recoveryParts = parts,
-            wornMin = dayHr.mapTo(HashSet()) { it.ts / 60_000L }.size,
+            wornMin = stats?.wornMin ?: 0,
             importedStrain = useImp,
         )
     }
@@ -170,8 +222,6 @@ class Repository(context: Context) {
         return h
     }
 
-    private val tempCache = ConcurrentHashMap<Long, Double>()
-
     /** Mediana temperaturii pielii (ADC brut) în timpul somnului; doar valori „purtat pe încheietură”. */
     fun nightTemp(s: Session): Double? {
         val end = s.end ?: return null
@@ -179,7 +229,7 @@ class Repository(context: Context) {
         val v = asleepParts(s.start, end).flatMap { db.tempBetween(it.first, it.last + 1) }.filter { it in 550..2040 }.sorted()
         if (v.size < 30) return null
         val m = v[v.size / 2].toDouble()
-        tempCache[s.id] = m
+        tempCache[s.id] = m; unsaved = true
         return m
     }
 
@@ -200,14 +250,26 @@ class Repository(context: Context) {
         }
     }
 
-    private val strainCache = ConcurrentHashMap<Long, Double>()
-
-    fun dayStrain(dayStart: Long): Double {
+    private fun dayStats(dayStart: Long): DayStats {
         val end = dayStart + DAY
         val now = System.currentTimeMillis()
-        if (end < now) strainCache[dayStart]?.let { return it }
-        val v = Metrics.strain(awakeHr(dayStart, minOf(end, now)), restHr(), prefs.maxHr)
-        if (end < now) strainCache[dayStart] = v
+        dayCache[dayStart]?.let { return it }
+        val hr = awakeHr(dayStart, minOf(end, now))
+        val st = DayStats(dayStart, Metrics.loadSeconds(hr).first,
+            if (hr.isEmpty()) null else hr.map { it.bpm }.average().toInt(), hr.maxOfOrNull { it.bpm }, hr.mapTo(HashSet()) { it.ts / 60_000L }.size)
+        if (end < now) { dayCache[dayStart] = st; unsaved = true }
+        return st
+    }
+
+    private fun strainOf(st: DayStats) = Metrics.strainOf(st.load, restHr(), prefs.maxHr)
+
+    fun dayStrain(dayStart: Long): Double = strainOf(dayStats(dayStart))
+
+    /** Minutele active ale zilei: [compute] doar dacă ziua nu e încheiată sau pragurile s-au schimbat. */
+    fun activeMinutes(dayStart: Long, rest: Int, compute: () -> Int?): Int? {
+        activeCache[dayStart]?.let { if (it.rest == rest && it.maxHr == prefs.maxHr) return it.minutes }
+        val v = compute()
+        if (dayStart + DAY < System.currentTimeMillis()) { activeCache[dayStart] = ActiveDay(rest, prefs.maxHr, v); unsaved = true }
         return v
     }
 
@@ -244,16 +306,12 @@ class Repository(context: Context) {
     }
 
     // ---------- senzori suplimentari ----------
-    private val respCache = ConcurrentHashMap<Long, Double>()
-    private val respNone = HashSet<Long>()
-
     fun respFor(s: Session): Double? {
         if (s.id < 0) return imported()[-s.id]?.resp
         val end = s.end ?: return null
-        respCache[s.id]?.let { return it }
-        if (s.id in respNone) return null
+        respCache[s.id]?.let { return if (it.isNaN()) null else it }
         val r = Metrics.respRate(asleepParts(s.start, end).flatMap { db.rrBetween(it.first, it.last + 1) })
-        if (r == null) respNone += s.id else respCache[s.id] = r
+        respCache[s.id] = r ?: Double.NaN; unsaved = true
         return r
     }
 
@@ -340,7 +398,7 @@ class Repository(context: Context) {
         val onset = Metrics.refineOnset(db.hrBetween(found.first - 3 * 3600_000L, found.first + 3600_000L), found.first)
         if (db.sessionsOverlapping(SessionType.SLEEP, onset, found.first).isNotEmpty()) return false
         db.addSession(SessionType.SLEEP, onset, found.second)
-        invalidate()
+        invalidateRange(onset, found.second)
         return true
     }
 
@@ -368,7 +426,7 @@ class Repository(context: Context) {
         db.setSession(id, start, end)
         prefs.lastWakePicked = end
         prefs.lastOnsetPicked = start
-        invalidate()
+        invalidateRange(start - DAY, end + DAY)
         learnWake(start, end)
     }
 
@@ -380,7 +438,7 @@ class Repository(context: Context) {
         db.saveNight(id, start, end, awake)
         prefs.lastWakePicked = end
         prefs.lastOnsetPicked = start
-        invalidate()
+        invalidateRange(start - DAY, end + DAY)
     }
 
     /**
@@ -420,9 +478,9 @@ class Repository(context: Context) {
     }
 
     private fun endSleepNowInner(now: Long): Long? {
-        db.openSession(SessionType.SLEEP)?.let { db.endSession(it.id, now); invalidate(); return it.start }
+        db.openSession(SessionType.SLEEP)?.let { db.endSession(it.id, now); invalidateRange(it.start - DAY, now + DAY); return it.start }
         val recent = db.sessionsOverlapping(SessionType.SLEEP, now - 16 * 3600_000L, now).maxByOrNull { it.end ?: now }
-        if (recent != null && now - (recent.end ?: now) < 3 * 3600_000L) { db.endSession(recent.id, now); invalidate(); return recent.start }
+        if (recent != null && now - (recent.end ?: now) < 3 * 3600_000L) { db.endSession(recent.id, now); invalidateRange(recent.start - DAY, now + DAY); return recent.start }
         val from = now - 16 * 3600_000L
         val hr = db.hrBetween(from, now)
         if (hr.size < 100) return null
@@ -446,11 +504,11 @@ class Repository(context: Context) {
         if (endIdx < 0 || (endIdx - start + 1) * 5 < 180) return null
         val st = from + start * ep
         db.addSession(SessionType.SLEEP, st, now)
-        invalidate()
+        invalidateRange(st - DAY, now + DAY)
         return st
     }
 
-    fun clearAll() { db.clearAll(); importedCache = null; invalidate(); strainCache.clear() }
+    fun clearAll() { db.clearAll(); importedCache = null; invalidate() }
 
     /** Generează 14 zile de date demonstrative (somn, RR, puls zilnic, un antrenament la două zile). */
     fun generateDemo() {
@@ -536,11 +594,14 @@ class Repository(context: Context) {
             }
             db.insertEnvMin(env)
         }
-        invalidate(); strainCache.clear()
+        invalidate()
     }
 
     companion object {
         const val DAY = 24 * 3600_000L
+        private const val CALC = "calcule.bin"
+        private const val TODAY = "azi.bin"
+        private const val KEEP_DAYS = 70
         /** Praguri provizorii de mișcare (variația gravitației, g pe secundă) */
         const val MOVE_SLEEP = 0.05
         const val MOVE_ACTIVE = 0.08

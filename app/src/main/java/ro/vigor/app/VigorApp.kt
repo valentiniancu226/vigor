@@ -37,6 +37,7 @@ class VigorApp : Application() {
         instance = this
         ro.vigor.app.ui.Fonts.init(this)
         repo = Repository(this)
+        io.execute { repo.loadCalc() }
         hr = HeartRateManager(this, repo)
         var first = true
         hr.imported.observe { if (first) first = false else { io.execute { repo.autoDetectSleep() }; main.postDelayed({ bump() }, 500) } }
@@ -63,7 +64,10 @@ class VigorApp : Application() {
         }
     }
 
-    fun bump() { dataVersion.value = dataVersion.value + 1; VigorWidget.updateAll(this) }
+    /** Ecranul există (chiar dacă nu se vede) și se reîncarcă singur la [bump]. */
+    @Volatile var screenAlive = false
+
+    fun bump() { if (!screenAlive) io.execute { try { repo.today() } catch (e: Exception) { e.printStackTrace() } }; dataVersion.value = dataVersion.value + 1; VigorWidget.updateAll(this) }
 
     fun <T> bg(work: () -> T, done: (T) -> Unit) {
         io.execute {

@@ -322,10 +322,17 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     override fun onShow() = load()
 
+    @Volatile private var queued = false
+
     private fun load() {
-        val day = pickedDay
         loadedAt = System.currentTimeMillis()
-        app.bg({ val r = Insights.today(app.repo); r to day?.let { forDay(r, it) } }) { (r, p) ->
+        // o încărcare care încă așteaptă la rând va citi oricum datele de atunci
+        if (queued) return
+        queued = true
+        // la pornire: cifrele salvate data trecută apar imediat, cele noi le înlocuiesc când sunt gata
+        if (t == null) app.bg({ app.repo.savedToday() }) { s -> if (t == null && s != null) { t = s; render(s) } }
+        val day = pickedDay
+        app.bg({ queued = false; val r = app.repo.today(); r to day?.let { forDay(r, it) } }) { (r, p) ->
             t = r
             // dacă între timp s-a ales altă zi, rămâne aceea
             if (pickedDay == day) { picked = p; if (p == null) pickedDay = null }

@@ -38,6 +38,7 @@ class MainActivity : Activity() {
         window.statusBarColor = C.bg
         window.navigationBarColor = C.card
 
+        VigorApp.instance.screenAlive = true
         screens = listOf(ro.vigor.app.ui.TodayScreen(this) { show(1) }, SettingsScreen(this, { requestPerms() }, { show(0) }))
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg) }
@@ -96,6 +97,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         screens.forEach { it.onHide(); it.dispose() }
+        if (!isChangingConfigurations) VigorApp.instance.screenAlive = false
         super.onDestroy()
     }
 

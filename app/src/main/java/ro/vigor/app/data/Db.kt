@@ -15,7 +15,7 @@ data class EnvMin(val minute: Long, val move: Double, val contact: Int, val ligh
 
 enum class SessionType { SLEEP, MORNING, WORKOUT }
 
-data class Session(val id: Long, val type: SessionType, val start: Long, val end: Long?)
+data class Session(val id: Long, val type: SessionType, val start: Long, val end: Long?) : java.io.Serializable
 
 /** Stocare locală simplă în SQLite: puls, intervale RR și sesiuni (somn / măsurare dimineață / antrenament). */
 class Db(context: Context) : SQLiteOpenHelper(context, "vigor.db", null, 8) {
