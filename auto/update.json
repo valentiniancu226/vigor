@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "2.12",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.12.apk",
-  "sha256": "c9b51be4b121668ac696fece4ce545b98c5336ab5399e73b7004ddd4f6ab39b2",
-  "notes": "Întrebările sunt în ordinea din ALLio, într-un singur meniu: „Starea mașinii”. La interior „Acceptabil” sau „Murdar” adaugi și poza."
+  "versionCode": 14,
+  "versionName": "2.13",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.13.apk",
+  "sha256": "f5e65c321776ee8023ea5528b61aa1518a1d8715dae248b9a3b3918466f11b62",
+  "notes": "Aspect nou, în stil Apple. Butoanele fac același lucru ca înainte."
 }
