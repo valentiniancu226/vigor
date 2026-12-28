@@ -171,6 +171,8 @@ class GlowRing(ctx: Context) : View(ctx) {
 class SmoothChart(ctx: Context) : View(ctx) {
     var values: List<Float?> = emptyList(); set(v) { field = v; invalidate() }
     var labels: List<String> = emptyList(); set(v) { field = v; invalidate() }
+    /** Linii drepte de la o valoare la alta, în loc de curbă. */
+    var straight = false
     var minY: Float? = null; var maxY: Float? = null
     /** linia întreruptă a mediei */
     var baseline: Float? = null; set(v) { field = v; invalidate() }
@@ -275,6 +277,7 @@ class SmoothChart(ctx: Context) : View(ctx) {
     /** Curbă cubică monotonă (Fritsch–Carlson): netedă, dar fără vârfuri inventate între două valori. */
     private fun curve(xs: List<Float>, ys: List<Float>) {
         val n = xs.size
+        if (straight) { line.rewind(); line.moveTo(xs[0], ys[0]); for (i in 1 until n) line.lineTo(xs[i], ys[i]); return }
         val dl = FloatArray(n - 1) { (ys[it + 1] - ys[it]) / (xs[it + 1] - xs[it]) }
         val t = FloatArray(n) { i -> when (i) {
             0 -> dl[0]; n - 1 -> dl[n - 2]

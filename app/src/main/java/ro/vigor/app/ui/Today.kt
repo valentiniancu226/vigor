@@ -538,7 +538,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val n = ranges.getOrPut(key) { 30 }
         val c = section(box, title)
         c.add(ctx.segmented(opts.map { it.first }, opts.indexOfFirst { it.second == n }, N.violet) { i -> ranges[key] = opts[i].second; reopen() }, top = 10)
-        val chart = SmoothChart(ctx).apply { format = fmt; baseline = base?.toFloat(); if (key == "effort") minY = 0f }
+        val chart = SmoothChart(ctx).apply { format = fmt; baseline = base?.toFloat(); if (key == "effort") minY = 0f; straight = key == "hrv" }
         c.add(chart, h = ctx.dp(176), top = 10)
         if (long != null && (n == 0 || n > 90)) app.bg({ app.repo.longHistory(n) }) { h ->
             chart.values = h.map { long(it)?.toFloat() }; chart.labels = sparseLabelsLong(h.map { it.start })
