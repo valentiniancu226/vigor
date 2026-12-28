@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "2.11",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.11.apk",
-  "sha256": "79950552417a6824c08912db5f28ae26cbe7040bd90a6d81016f1ef75fdff477",
-  "notes": "„Probleme și retururi” e închis la pornire și se deschide când apeși pe el. GPS-ul se oprește după ce ieși din Auto."
+  "versionCode": 13,
+  "versionName": "2.12",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/auto/Auto-2.12.apk",
+  "sha256": "c9b51be4b121668ac696fece4ce545b98c5336ab5399e73b7004ddd4f6ab39b2",
+  "notes": "Întrebările sunt în ordinea din ALLio, într-un singur meniu: „Starea mașinii”. La interior „Acceptabil” sau „Murdar” adaugi și poza."
 }
