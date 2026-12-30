@@ -52,6 +52,9 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         /** Cât tace brățara până refacem legătura: 3 minute, apoi tot mai rar (cel mult 15), ca să nu consume bateria. */
         fun silenceLimitMs(relinks: Int): Long = (3L * (relinks + 1)).coerceAtMost(15L) * 60_000L
 
+        /** Cât poate lipsi pulsul cât timp brățara răspunde: 5 minute, apoi tot mai rar (cel mult 30). */
+        fun pulseLimitMs(relinks: Int): Long = (5L * (relinks + 1)).coerceAtMost(30L) * 60_000L
+
         /** Decodează caracteristica standard Heart Rate Measurement (0x2A37). */
         fun parseHr(v: ByteArray): Pair<Int, List<Int>>? {
             if (v.isEmpty()) return null
@@ -189,6 +192,9 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     } catch (_: SecurityException) { false }
 
     private var generation = 0
+    /** Conexiunea deja anunțată, respectiv deja pregătită (servicii, abonări). */
+    @Volatile private var connectedFor: BluetoothGatt? = null
+    private var setupFor: BluetoothGatt? = null
     private var attempts = 0
     private var fail133 = 0
     private var lastRebond = 0L
@@ -484,9 +490,10 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private val keepAlive = object : Runnable {
         override fun run() {
             if (state.value == ConnState.CONNECTED && family != Family.GENERIC) {
-                if (linkSilent()) { relinkSilent(); return }
+                if (linkSilent()) { relinkSilent("brățara nu răspunde deși apare conectată"); return }
+                if (pulseSilent()) { pulseRelinks++; relinkSilent("brățara răspunde, dar pulsul nu vine"); return }
                 if (System.currentTimeMillis() - lastAnyHr > 30_000) armRealtime()
-                if (offloading && System.currentTimeMillis() - lastHistoryFrame > 90_000) { offloading = false; syncStatus.value = "Descărcarea s-a întrerupt, reîncerc mai târziu" }
+                if (offloading && System.currentTimeMillis() - lastHistoryFrame > 90_000 && onOffloadStall()) return
                 if (!offloading && System.currentTimeMillis() - lastOffloadStart > 30 * 60_000) startOffload()
                 whoopCmd(WhoopProtocol.CMD_GET_BATTERY, byteArrayOf(0))
             }
@@ -505,10 +512,34 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private fun linkSilent() = family == Family.WHOOP4 && lastFrameAt > 0 &&
         System.currentTimeMillis() - lastFrameAt > silenceLimitMs(silentRelinks)
 
-    private fun relinkSilent() {
+    // Noaptea de 29/30.12: bateria răspundea la fiecare minut, dar pulsul și istoricul nu mai veneau deloc.
+    /** Momentul ultimului mesaj de puls, chiar și cu valoarea 0, sau al începutului legăturii. */
+    @Volatile private var lastPulseFrame = 0L
+    @Volatile private var pulseRelinks = 0
+
+    // și brățara scoasă de pe mână poate tăcea, deci încercările se răresc până la 30 de minute
+    private fun pulseSilent() = family == Family.WHOOP4 && lastPulseFrame > 0 &&
+        System.currentTimeMillis() - lastPulseFrame > pulseLimitMs(pulseRelinks)
+
+    private fun onPulseFrame() { lastPulseFrame = System.currentTimeMillis(); pulseRelinks = 0 }
+
+    /** Descărcarea a înghețat: o reluăm de unde a rămas; a treia oară la rând fără nicio dată nouă refacem legătura. */
+    private fun onOffloadStall(): Boolean {
+        offloading = false
+        offloadStalls = if (histTotal > 0) 1 else offloadStalls + 1
+        log("descărcarea s-a întrerupt după ${histTotal / 60} min de date (#$offloadStalls)")
+        syncStatus.value = "Descărcarea s-a întrerupt, reîncerc mai târziu"
+        if (histTotal > 0) imported.value = imported.value + 1   // ce s-a adus deja se vede imediat
+        if (offloadStalls > 9) return false                      // rămâne încercarea obișnuită, la 30 de minute
+        if (offloadStalls % 3 == 0) { relinkSilent("descărcarea nu primește nimic"); return true }
+        startOffload()
+        return false
+    }
+
+    private fun relinkSilent(why: String) {
         val addr = repo.prefs.lastDeviceAddress ?: return
         silentRelinks++
-        log("brățara nu răspunde deși apare conectată, refac legătura (#$silentRelinks)")
+        log("$why, refac legătura (#$silentRelinks)")
         offloading = false
         syncStatus.value = null
         live.value = live.value.copy(battery = null)
@@ -522,6 +553,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private fun setupLink(g: BluetoothGatt) {
         ops.clear(); opBusy = false
         lastFrameAt = System.currentTimeMillis()
+        lastPulseFrame = lastFrameAt
         reassemblers.clear()
         family = when {
             g.getService(WhoopProtocol.W5_SERVICE) != null -> Family.WHOOP5
@@ -576,12 +608,20 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             if (g !== gatt) { try { g.close() } catch (_: Exception) {}; return }  // conexiune veche
             log("conexiune: ${if (newState == BluetoothProfile.STATE_CONNECTED) "conectat" else "deconectat"} (cod $status)")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                main.post { stopHunt() }
+                // Android anunță uneori de două ori aceeași conexiune; pregătită de două ori, abonarea la puls se pierde
+                if (connectedFor === g) return
+                connectedFor = g
+                main.post {
+                    stopHunt()
+                    // brățara a răspuns: termenul de conectare o ia de la capăt, altfel rupe o legătură abia făcută
+                    if (g === gatt && state.value != ConnState.CONNECTED) { main.removeCallbacks(watchdog); main.postDelayed(watchdog, 25_000) }
+                }
                 state.value = ConnState.CONNECTING
                 // golim cache-ul GATT al telefonului ca să citim mereu tabela reală a brățării
                 refreshCache(g)
                 main.postDelayed({ if (g === gatt) g.discoverServices() }, 800)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                connectedFor = null
                 main.removeCallbacks(keepAlive)
                 main.post { ops.clear(); opBusy = false }
                 if (userDisconnect) { g.close(); return }
@@ -611,7 +651,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                 log("descoperirea serviciilor a eșuat (cod $status)")
                 refreshCache(g); main.postDelayed({ if (g === gatt) g.discoverServices() }, 1000); return
             }
-            main.post { setupLink(g) }
+            main.post { if (g === gatt && setupFor !== g) { setupFor = g; setupLink(g) } }
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
@@ -652,6 +692,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         silentRelinks = 0
         if (uuid == HR_MEASUREMENT) {
             lastStdHr = System.currentTimeMillis()
+            onPulseFrame()
             onHr(value)
             return
         }
@@ -661,6 +702,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
         for (f in frames) {
             when (val p = WhoopProtocol.parse(family, f)) {
                 is WhoopProtocol.Parsed.Realtime -> {
+                    onPulseFrame()
                     // dacă vine deja puls pe profilul standard, nu dublăm datele
                     if (System.currentTimeMillis() - lastStdHr > 3000 && p.bpm in 25..230)
                         handleSample(System.currentTimeMillis(), p.bpm, p.rrMs)
@@ -687,7 +729,8 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private val envBuf = ArrayList<ro.vigor.app.data.EnvSample>()
     private val rawBuf = ArrayList<String>()
     private val spo2Buf = ArrayList<ro.vigor.app.data.Spo2Sample>()
-    private var histTotal = 0
+    @Volatile private var histTotal = 0
+    @Volatile private var offloadStalls = 0
     private var histSkippedVersion = -1
 
     fun startOffload() {
@@ -772,6 +815,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             WhoopProtocol.META_COMPLETE -> {
                 io.execute {
                     offloading = false
+                    offloadStalls = 0
                     val now = System.currentTimeMillis()
                     repo.prefs.lastSync = now
                     lastSync.value = now
