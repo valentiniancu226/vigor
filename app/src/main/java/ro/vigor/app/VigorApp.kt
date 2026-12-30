@@ -64,6 +64,45 @@ class VigorApp : Application() {
         }
     }
 
+    // ---- trasul în jos pe prima pagină ----
+    private var checking = false
+    private val waiting = ArrayList<(Repository.SleepCheck, Boolean) -> Unit>()
+
+    /**
+     * Cere datele din brățară, apoi calculează ultima noapte din ele. [done] primește noaptea și dacă datele sunt la zi
+     * (false = brățara nu e legată sau s-a oprit pe drum, deci e calculată din ce era deja în telefon).
+     */
+    fun checkSleep(done: (Repository.SleepCheck, Boolean) -> Unit) {
+        waiting += done
+        if (checking) return
+        checking = true
+        hr.autoReconnect()
+        val before = hr.imported.value
+        when (hr.requestHistory()) {
+            HeartRateManager.Pull.NO_LINK -> calcSleep(false)
+            HeartRateManager.Pull.FRESH -> calcSleep(true)
+            HeartRateManager.Pull.RUNNING -> main.postDelayed(object : Runnable {
+                var still = 0
+                override fun run() {
+                    if (hr.imported.value != before) { calcSleep(true); return }
+                    still = if (hr.historyFlowing()) 0 else still + 1
+                    if (still > 2) calcSleep(false) else main.postDelayed(this, 300)
+                }
+            }, 300)
+        }
+    }
+
+    private fun calcSleep(fresh: Boolean) {
+        io.execute {
+            val r = try { repo.checkSleep() } catch (e: Exception) { e.printStackTrace(); Repository.SleepCheck(Repository.Found.NONE, null, 0) }
+            main.post {
+                checking = false
+                bump()
+                val l = ArrayList(waiting); waiting.clear(); l.forEach { it(r, fresh) }
+            }
+        }
+    }
+
     /** Ecranul există (chiar dacă nu se vede) și se reîncarcă singur la [bump]. */
     @Volatile var screenAlive = false
 

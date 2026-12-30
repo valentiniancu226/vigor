@@ -90,9 +90,22 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         }
     }
 
+    // ---- trasul în jos: datele din brățară, apoi somnul ----
+    private val puller = PullSleep(ctx, scroll).apply {
+        ready = { t != null }
+        onRefresh = { app.checkSleep(::sleepChecked) }
+        onLate = { a, b -> android.widget.Toast.makeText(ctx, "$a · $b", android.widget.Toast.LENGTH_LONG).show() }
+    }
+    private fun sleepChecked(r: Repository.SleepCheck, fresh: Boolean) {
+        val s = r.night
+        if (s == null) puller.finish("Nu văd somnul încă", if (fresh) "Brățara nu are destul puls din noapte" else "Brățara nu răspunde acum", false)
+        else puller.finish("Somn ${hm(r.asleepMin)} h", "${clock(s.start)} – ${clock(s.end ?: System.currentTimeMillis())}" +
+            when { r.found == Repository.Found.HAND -> " · orele puse de tine"; !fresh -> " · fără date noi din brățară"; else -> "" }, true)
+    }
+
     // ---- ecranul parametrului apăsat ----
     private val detail = DetailScreen(ctx, scroll, { closeDetail() }, ::step)
-    override val root: View = android.widget.FrameLayout(ctx).apply { addView(scroll, -1, -1); addView(detail, -1, -1) }
+    override val root: View = android.widget.FrameLayout(ctx).apply { addView(puller, -1, -1); addView(detail, -1, -1) }
     private val ring = GlowRing(ctx)
     /** Intervalul ales pe graficul fiecărui parametru, în zile (0 = tot). */
     private val ranges = HashMap<String, Int>()

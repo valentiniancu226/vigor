@@ -1,6 +1,6 @@
 {
-  "versionCode": 65,
-  "versionName": "3.38",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.38.apk",
-  "notes": "Pe fiecare ecran ai săgeți sus, cu data între ele, ca să mergi o zi în spate sau în față. Legătura cu brățara se reface singură când pulsul nu mai vine. Descărcarea din brățară se reia dacă se oprește."
+  "versionCode": 66,
+  "versionName": "3.39",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.39.apk",
+  "notes": "Trage în jos prima pagină: Vigor citește brățara și calculează somnul, cu orele din brățară. Orele puse de tine rămân. Pe fiecare ecran ai săgeți lângă dată, pentru ziua dinainte sau următoare. Legătura cu brățara se reface singură când pulsul nu mai vine."
 }

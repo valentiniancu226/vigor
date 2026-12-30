@@ -759,6 +759,21 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     }
 
     private var emptyOffloads = 0
+    /** Descărcarea a cerut-o omul: dacă e goală, nu înseamnă că brățara nu mai scrie (vezi [emptyOffloads]). */
+    @Volatile private var asked = false
+    private var lastComplete = 0L
+
+    enum class Pull { NO_LINK, FRESH, RUNNING }
+    /** Cere acum datele din memoria brățării (trasul în jos pe prima pagină). Gata = [imported] crește. */
+    fun requestHistory(): Pull {
+        if (family != Family.WHOOP4 || state.value != ConnState.CONNECTED || simulating.value) return Pull.NO_LINK
+        if (System.currentTimeMillis() - lastComplete < 60_000) return Pull.FRESH
+        if (!offloading) asked = true
+        startOffload()
+        return Pull.RUNNING
+    }
+    /** Descărcarea merge și a primit ceva în ultimele secunde. */
+    fun historyFlowing() = offloading && System.currentTimeMillis() - lastHistoryFrame < 20_000
 
     private fun onHistory(p: WhoopProtocol.Parsed.History) {
         lastHistoryFrame = System.currentTimeMillis()
@@ -821,7 +836,9 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                     lastSync.value = now
                     log("descărcare completă: ${histTotal} secunde de date")
                     main.post { whoopCmd(WhoopProtocol.CMD_EXIT_HIGH_FREQ_SYNC, ByteArray(0)) }
-                    if (histTotal == 0) emptyOffloads++ else emptyOffloads = 0
+                    lastComplete = now
+                    if (histTotal > 0) emptyOffloads = 0 else if (!asked) emptyOffloads++
+                    asked = false
                     // după 2 descărcări goale cu ceasul setat: o singură repornire a brățării, ca să „prindă” ceasul
                     if (emptyOffloads >= 2 && !repo.prefs.strapClockReboot) {
                         repo.prefs.strapClockReboot = true

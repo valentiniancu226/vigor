@@ -34,6 +34,15 @@ class Prefs(context: Context) {
         get() = sp.getLong("lastWakePicked", 0L)
         set(v) = sp.edit().putLong("lastWakePicked", v).apply()
 
+    /** Nopțile ale căror ore le-a pus omul (id-urile sesiunilor): calculul automat nu le mai atinge. */
+    var handNights: Set<Long>
+        get() = (sp.getString("handNights", "") ?: "").split(",").mapNotNull { it.toLongOrNull() }.toSet()
+        set(v) = sp.edit().putString("handNights", v.sorted().takeLast(60).joinToString(",")).apply()
+    /** Noaptea calculată la trasul în jos: se mai corectează singură dacă brățara trimite date noi sau dacă adormi la loc. */
+    var followNight: Long
+        get() = sp.getLong("followNight", 0L)
+        set(v) = sp.edit().putLong("followNight", v).apply()
+
     var age: Int
         get() = sp.getInt("age", 30)
         set(v) = sp.edit().putInt("age", v).apply()

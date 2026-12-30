@@ -386,15 +386,14 @@ class Repository(context: Context) {
     fun firstDay(): Long = startOfDay(listOfNotNull(imported().keys.minOrNull(), db.firstHrTs(), db.firstSessionStart()).minOrNull() ?: System.currentTimeMillis())
 
     /** Creează automat sesiunea de somn a ultimei nopți dacă nu a fost pornită manual. */
-    fun autoDetectSleep(): Boolean {
-        val now = System.currentTimeMillis()
+    fun autoDetectSleep(now: Long = System.currentTimeMillis()): Boolean {
         val from = now - 20 * 3600_000L
         if (db.openSession(SessionType.SLEEP) != null) return false
+        if (followNight(now)) return true
         // după ce ai apăsat de câteva ori „M-am trezit”, folosesc tiparul tău: pragul de veghe = 60% din creșterea ta
         // obișnuită de puls la trezire, iar trezirea se confirmă după 10 minute în loc de 20
-        val rise = prefs.wakeRise.takeIf { it > 0 && prefs.wakeSamples >= 2 }?.toDouble()
-        val found = Metrics.detectSleep(db.hrBetween(from, now), from, now,
-            margin = rise?.let { (it * 0.6).coerceIn(5.0, 15.0) }, confirm = if (rise != null) 2 else 4) ?: return false
+        val margin = wakeMargin()
+        val found = Metrics.detectSleep(db.hrBetween(from, now), from, now, margin = margin, confirm = if (margin != null) 2 else 4) ?: return false
         if (db.sessionsOverlapping(SessionType.SLEEP, found.first - 3600_000L, found.second + 3600_000L).isNotEmpty()) return false
         val onset = Metrics.refineOnset(db.hrBetween(found.first - 3 * 3600_000L, found.first + 3600_000L), found.first)
         if (db.sessionsOverlapping(SessionType.SLEEP, onset, found.first).isNotEmpty()) return false
@@ -402,6 +401,96 @@ class Repository(context: Context) {
         invalidateRange(onset, found.second)
         return true
     }
+
+    /** Pragul de veghe învățat din „M-am trezit”; null = încă neînvățat. */
+    private fun wakeMargin(): Double? = prefs.wakeRise.takeIf { it > 0 && prefs.wakeSamples >= 2 }?.let { (it * 0.6).coerceIn(5.0, 15.0) }
+
+    enum class Found { NEW, CHANGED, SAME, HAND, NONE }
+    /** Rezultatul trasului în jos; [night] e null doar la NONE. */
+    class SleepCheck(val found: Found, val night: Session?, val asleepMin: Int)
+
+    /**
+     * Trasul în jos pe prima pagină: calculează acum ultima noapte din datele brățării. Fiindcă omul e deja treaz, nu mai așteaptă
+     * 10-20 de minute de veghe ca [autoDetectSleep]; ora trezirii e sfârșitul somnului din puls, nu ora la care a tras.
+     * O noapte pusă de om rămâne cum e.
+     */
+    fun checkSleep(now: Long = System.currentTimeMillis()): SleepCheck {
+        fun out(f: Found, s: Session) = SleepCheck(f, s, analyzeSleep(s, prefs.sleepNeedMin).asleepMin)
+        db.openSession(SessionType.SLEEP)?.let { return out(Found.SAME, it) }
+        val from = now - 20 * 3600_000L
+        val last = db.sessionsOverlapping(SessionType.SLEEP, from, now).maxByOrNull { it.end ?: now }
+        val lastEnd = last?.end
+        // întâi o noapte nouă, după cea deja salvată
+        val f = Metrics.detectSleep(db.hrBetween(from, now), from, now, margin = wakeMargin(), confirm = 0, after = lastEnd ?: 0L)
+            ?.takeIf { nightPulse(it) }
+        if (f != null && (lastEnd == null || f.first - lastEnd >= NEW_NIGHT)) {
+            val onset = maxOf(onsetOf(f), lastEnd ?: 0L)
+            var s = Session(db.addSession(SessionType.SLEEP, onset, f.second), SessionType.SLEEP, onset, f.second)
+            // fereastra de 20 de ore poate tăia începutul nopții, când tragi seara
+            remeasure(s, now)?.let { (a, b) -> db.setSession(s.id, a, b); s = s.copy(start = a, end = b) }
+            invalidateRange(s.start - DAY, now)
+            prefs.followNight = s.id
+            return out(Found.NEW, s)
+        }
+        if (last == null || lastEnd == null) return SleepCheck(Found.NONE, null, 0)
+        if (byHand(last)) return out(Found.HAND, last)
+        prefs.followNight = last.id
+        val (a, b) = remeasure(last, now)?.takeIf { differs(last, it) } ?: return out(Found.SAME, last)
+        return out(Found.CHANGED, move(last, a, b))
+    }
+
+    /** Pulsul perioadei e ca în nopțile tale. Când noaptea lipsește (brățara fără legătură), o după-amiază liniștită ar trece altfel drept somn. */
+    private fun nightPulse(f: Pair<Long, Long>): Boolean {
+        val usual = db.sessionsOverlapping(SessionType.SLEEP, f.first - 30 * DAY, f.first).takeLast(7)
+            .map { analyzeSleep(it, prefs.sleepNeedMin).avgHr }.filter { it > 0 }.sorted()
+        if (usual.isEmpty()) return true
+        return db.hrBetween(f.first, f.second).map { it.bpm }.average() <= usual[usual.size / 2] * 1.2
+    }
+
+    /** Noaptea calculată la trasul în jos se ține după date încă 20 de ore; după ce omul îi pune orele, nu mai e atinsă. */
+    private fun followNight(now: Long): Boolean {
+        val s = prefs.followNight.takeIf { it > 0 }?.let { db.session(it) } ?: return false
+        if (s.end == null || now - s.start > 20 * 3600_000L || byHand(s)) { prefs.followNight = 0L; return false }
+        val n = remeasure(s, now) ?: return false
+        // capătul de acum poate fi încă somn: aștept 20 de minute, ca la detectarea obișnuită
+        if (!differs(s, n) || n.second > s.end && now - n.second < 20 * 60_000L) return false
+        move(s, n.first, n.second)
+        return true
+    }
+
+    private fun move(s: Session, start: Long, end: Long): Session {
+        db.setSession(s.id, start, end)
+        invalidateRange(minOf(s.start, start) - DAY, maxOf(s.end ?: end, end) + DAY)
+        return s.copy(start = start, end = end)
+    }
+
+    private fun differs(s: Session, n: Pair<Long, Long>) =
+        kotlin.math.abs(n.first - s.start) > 5 * 60_000L || kotlin.math.abs(n.second - (s.end ?: 0L)) > 5 * 60_000L
+
+    private fun onsetOf(f: Pair<Long, Long>) = Metrics.refineOnset(db.hrBetween(f.first - 3 * 3600_000L, f.first + 3600_000L), f.first)
+
+    /**
+     * Orele nopții [s], luate din nou din puls. Fereastra se termină la o oră după noapte, ca pulsul de peste zi să nu schimbe
+     * rezultatul; dacă somnul continuă până la marginea ei, se mută mai departe. Null = nu se mai vede aceeași noapte.
+     */
+    private fun remeasure(s: Session, now: Long): Pair<Long, Long>? {
+        var end = s.end ?: return null
+        var found: Pair<Long, Long>
+        while (true) {
+            val to = minOf(now, end + 3600_000L); val from = to - 20 * 3600_000L
+            found = Metrics.detectSleep(db.hrBetween(from, to), from, to, margin = wakeMargin(), confirm = 0) ?: return null
+            if (found.first >= end || found.second <= s.start) return null
+            if (found.second <= end || to == now) break
+            end = found.second
+        }
+        val onset = onsetOf(found)
+        if (db.sessionsOverlapping(SessionType.SLEEP, onset, found.second).any { it.id != s.id }) return null
+        return onset to found.second
+    }
+
+    /** Orele nopții au fost puse de om (și înainte de 3.39, când se ținea minte doar ultima alegere). */
+    private fun byHand(s: Session): Boolean = s.id in prefs.handNights || s.end == prefs.lastWakePicked || s.start == prefs.lastOnsetPicked ||
+        db.awakeBetween(s.start, s.end ?: s.start).isNotEmpty()
 
     /**
      * Butonul „M-am trezit”: închide somnul acum. Dacă detectarea automată a găsit deja noaptea dar a închis-o
@@ -415,6 +504,7 @@ class Repository(context: Context) {
     fun endSleepAt(end: Long): Long? {
         val st = endSleepNowInner(end) ?: return null
         prefs.lastWakePicked = end
+        db.sessionsOverlapping(SessionType.SLEEP, st, end).filter { it.end == end }.forEach { prefs.handNights += it.id }
         learnWake(st, end)
         return st
     }
@@ -427,6 +517,7 @@ class Repository(context: Context) {
         db.setSession(id, start, end)
         prefs.lastWakePicked = end
         prefs.lastOnsetPicked = start
+        prefs.handNights += id
         invalidateRange(start - DAY, end + DAY)
         learnWake(start, end)
     }
@@ -439,6 +530,7 @@ class Repository(context: Context) {
         db.saveNight(id, start, end, awake)
         prefs.lastWakePicked = end
         prefs.lastOnsetPicked = start
+        prefs.handNights += id
         invalidateRange(start - DAY, end + DAY)
     }
 
@@ -603,6 +695,8 @@ class Repository(context: Context) {
         private const val CALC = "calcule.bin"
         private const val TODAY = "azi.bin"
         private const val KEEP_DAYS = 70
+        /** De la atâta pauză după ultimul somn, următorul e altă noapte. */
+        private const val NEW_NIGHT = 3 * 3600_000L
         /** Praguri provizorii de mișcare (variația gravitației, g pe secundă) */
         const val MOVE_SLEEP = 0.05
         const val MOVE_ACTIVE = 0.08
