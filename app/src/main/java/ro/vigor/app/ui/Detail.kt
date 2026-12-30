@@ -339,9 +339,11 @@ class DetailScreen(ctx: Context, private val under: View, onBack: () -> Unit, on
                 addView(title, LayoutParams(-1, -2, Gravity.CENTER))
                 addView(GlyphIcon(ctx, G.BACK, C.text).apply { setPadding(dp(14), dp(14), dp(14), dp(14)); contentDescription = "Înapoi"; setOnClickListener { onBack() } }, LayoutParams(dp(50), dp(50), Gravity.CENTER_VERTICAL or Gravity.START))
             }, h = dp(54))
-            add(ctx.hbox(Gravity.CENTER_VERTICAL) {
-                setPadding(dp(16), 0, dp(16), dp(4))
-                add(prev, dp(40), dp(40)); add(day, 0, weight = 1f); add(next, dp(40), dp(40))
+            // data are lățime fixă (cât cea mai lungă dată), ca săgețile să stea lângă ea și mereu în același loc
+            add(ctx.hbox(Gravity.CENTER) {
+                setPadding(0, 0, 0, dp(4))
+                val w = day.paint.measureText("Mie, 30 sept 2025").toInt() + dp(14)
+                add(prev, dp(40), dp(40)); add(day, w); add(next, dp(40), dp(40))
             }, LinearLayout.LayoutParams.MATCH_PARENT)
             add(scroll, h = 0, weight = 1f)
         }, LayoutParams(-1, -1))

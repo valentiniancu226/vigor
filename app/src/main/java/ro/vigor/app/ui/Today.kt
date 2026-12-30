@@ -150,11 +150,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val name = when (d) {
             today -> "Azi"
             Repository.daysBefore(today, 1) -> "Ieri"
-            else -> java.text.SimpleDateFormat("EEEE", RO).format(date).replaceFirstChar { it.uppercase() }
+            else -> java.text.SimpleDateFormat("EEE", RO).format(date).replaceFirstChar { it.uppercase() }
         }
         val year = java.text.SimpleDateFormat("yyyy", RO)
-        val f = if (year.format(date) == year.format(java.util.Date(today))) "d MMMM" else "d MMMM yyyy"
-        detail.day(name + ", " + java.text.SimpleDateFormat(f, RO).format(date), d > firstDay, d < today)
+        val f = if (year.format(date) == year.format(java.util.Date(today))) "d MMM" else "d MMM yyyy"
+        detail.day((name + ", " + java.text.SimpleDateFormat(f, RO).format(date)).replace(".", ""), d > firstDay, d < today)
     }
     /** Ultimele [n] zile de pe grafice: până azi sau, dacă ziua aleasă e mai veche de atât, până la ea. */
     private fun lastDays(n: Int): List<ro.vigor.app.data.DaySummary> {
