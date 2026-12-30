@@ -25,7 +25,7 @@ import kotlin.math.sqrt
 
 /**
  * Trasul în jos pe prima pagină (din 3.39). O coardă luminoasă se îndoaie după deget, iar luna din ea se umple; când e plină,
- * la ridicarea degetului coarda vibrează, luna sare și se citesc datele din brățară. La final apare noaptea găsită.
+ * la ridicarea degetului coarda vibrează, luna sare și se citesc datele din brățară. La final luna scânteiază și atât: cifrele noi se văd la locul lor de pe pagină.
  * Toată mișcarea e în [step], fără animatoare, ca un gest nou să poată prelua din mers.
  */
 class PullSleep(ctx: Context, private val page: ScrollView) : FrameLayout(ctx) {
@@ -33,14 +33,14 @@ class PullSleep(ctx: Context, private val page: ScrollView) : FrameLayout(ctx) {
 
     /** Pornește citirea; rezultatul vine prin [finish]. */
     var onRefresh: (() -> Unit)? = null
-    /** Rezultatul venit după ce pagina s-a strâns la loc. */
-    var onLate: ((String, String) -> Unit)? = null
     /** Gestul e permis (există deja o pagină de arătat). */
     var ready: () -> Boolean = { true }
 
     private val d = resources.displayMetrics.density
     private val sp = resources.displayMetrics.scaledDensity
     private val hold = 118 * d
+    /** La final, fără text, pagina urcă până sub lună. */
+    private val holdDone = 80 * d
     private val full = 84 * d
 
     private var state = S.IDLE
@@ -55,16 +55,16 @@ class PullSleep(ctx: Context, private val page: ScrollView) : FrameLayout(ctx) {
     private var fill = 0f
     private var pop = 1f; private var vpop = 0f
     private var clock = 0f; private var inState = 0f
-    private var title = ""; private var sub = ""; private var good = false
-    private var result: Triple<String, String, Boolean>? = null
+    private var title = ""; private var good = false
+    private var result: Pair<Boolean, String>? = null
 
     init { addView(page, LayoutParams(-1, -1)); setWillNotDraw(false) }
 
     private fun enter(s: S) { state = s; inState = 0f; run() }
 
-    /** Noaptea găsită ([ok]) sau motivul pentru care nu e. */
-    fun finish(title: String, sub: String, ok: Boolean) {
-        if (state == S.WORK) { result = Triple(title, sub, ok); run() } else onLate?.invoke(title, sub)
+    /** Gata: [ok] sau, pe scurt, ce n-a mers. După ce pagina s-a strâns nu mai apare nimic. */
+    fun finish(ok: Boolean, problem: String = "") {
+        if (state == S.WORK) { result = ok to problem; run() }
     }
 
     // ------------------------------------------------------------- deget
@@ -119,7 +119,7 @@ class PullSleep(ctx: Context, private val page: ScrollView) : FrameLayout(ctx) {
     private fun release(go: Boolean) {
         vsag = 0f; vmy = if (go) -520 * d else 0f
         if (!go) { enter(S.FOLD); return }
-        title = "Citesc brățara…"; sub = ""
+        title = "Citesc brățara…"
         enter(S.WORK)
         onRefresh?.invoke()
     }
@@ -149,13 +149,13 @@ class PullSleep(ctx: Context, private val page: ScrollView) : FrameLayout(ctx) {
                 val r = result
                 // cel puțin o clipă de căutare, altfel rezultatul ar clipi
                 if (r != null && inState > 0.9f) {
-                    title = r.first; sub = r.second; good = r.third; result = null
+                    good = r.first; title = if (good) "" else r.second; result = null
                     if (good) { vpop = 14f; vsag = 420 * d; buzz(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS) }
-                    announceForAccessibility("$title, $sub")
+                    announceForAccessibility(if (good) "Actualizat" else title)
                     enter(S.DONE)
                 } else if (r == null && inState > MAX_WORK) enter(S.FOLD)   // descărcare lungă: continuă în spate
             }
-            S.DONE -> if (inState > if (good) 2.4f else 3f) enter(S.FOLD)
+            S.DONE -> if (inState > if (good) 1.15f else 2.4f) enter(S.FOLD)
             S.FOLD -> if (abs(h) < 0.5f * d && abs(vh) < 8 * d) { h = 0f; vh = 0f; sag = 0f; vsag = 0f; enter(S.IDLE) }
             else -> {}
         }
@@ -167,7 +167,7 @@ class PullSleep(ctx: Context, private val page: ScrollView) : FrameLayout(ctx) {
     private fun move(s: Float) {
         val dragged = state == S.DRAG
         if (!dragged) {
-            val to = if (state == S.WORK || state == S.DONE) hold else 0f
+            val to = if (state == S.DONE && good) holdDone else if (state == S.WORK || state == S.DONE) hold else 0f
             vh += ((to - h) * 210f - vh * 2 * 0.72f * 14.5f) * s; h += vh * s
             flat += ((if (state == S.FOLD && inState < 0.02f) flat else 1f) - flat) * (s * 22f).coerceAtMost(1f)
             px += (width / 2f - px) * (s * 9f).coerceAtMost(1f)
@@ -259,7 +259,7 @@ class PullSleep(ctx: Context, private val page: ScrollView) : FrameLayout(ctx) {
         }
     }
 
-    /** Noapte găsită: două unde și scântei care pleacă din lună. */
+    /** Date citite: două unde și scântei care pleacă din lună. */
     private fun burst(c: Canvas) {
         if (state != S.DONE || !good) return
         for (i in 0..1) {
@@ -282,15 +282,10 @@ class PullSleep(ctx: Context, private val page: ScrollView) : FrameLayout(ctx) {
 
     private fun text(c: Canvas, w: Float) {
         val a = when (state) { S.WORK -> ((inState - 0.15f) * 5f).coerceIn(0f, 1f); S.DONE -> (inState * 6f).coerceIn(0f, 1f); S.FOLD -> if (title.isEmpty()) 0f else (1 - inState * 7f).coerceIn(0f, 1f); else -> 0f }
-        if (a <= 0f) { if (state == S.IDLE || state == S.DRAG) { title = ""; sub = "" }; return }
+        if (a <= 0f) { if (state == S.IDLE || state == S.DRAG) title = ""; return }
         val rise = (1 - a) * 8 * d
         p.style = Paint.Style.FILL
-        if (sub.isEmpty()) {
-            p.typeface = BOLD; p.textSize = 13.5f * sp; p.color = N.sub; p.alpha = (255 * a).toInt(); c.drawText(title, w / 2, 88 * d + rise, p)
-            return
-        }
-        p.typeface = BLACK; p.textSize = 18f * sp; p.color = C.text; p.alpha = (255 * a).toInt(); c.drawText(title, w / 2, 82 * d + rise, p)
-        p.typeface = BOLD; p.textSize = 13f * sp; p.color = if (good) N.light else N.sub; p.alpha = (255 * a).toInt(); c.drawText(sub, w / 2, 100 * d + rise, p)
+        p.typeface = BOLD; p.textSize = 13.5f * sp; p.color = N.sub; p.alpha = (255 * a).toInt(); c.drawText(title, w / 2, 88 * d + rise, p)
     }
 
     private companion object {

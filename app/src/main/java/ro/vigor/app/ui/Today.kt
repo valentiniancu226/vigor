@@ -93,14 +93,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     // ---- trasul în jos: datele din brățară, apoi somnul ----
     private val puller = PullSleep(ctx, scroll).apply {
         ready = { t != null }
-        onRefresh = { app.checkSleep(::sleepChecked) }
-        onLate = { a, b -> android.widget.Toast.makeText(ctx, "$a · $b", android.widget.Toast.LENGTH_LONG).show() }
-    }
-    private fun sleepChecked(r: Repository.SleepCheck, fresh: Boolean) {
-        val s = r.night
-        if (s == null) puller.finish("Nu văd somnul încă", if (fresh) "Brățara nu are destul puls din noapte" else "Brățara nu răspunde acum", false)
-        else puller.finish("Somn ${hm(r.asleepMin)} h", "${clock(s.start)} – ${clock(s.end ?: System.currentTimeMillis())}" +
-            when { r.found == Repository.Found.HAND -> " · orele puse de tine"; !fresh -> " · fără date noi din brățară"; else -> "" }, true)
+        // somnul nu se scrie aici (cererea lui, 30.12): se vede doar la locul lui, lângă om
+        onRefresh = { app.checkSleep { _, fresh -> finish(fresh, "Brățara nu răspunde acum") } }
     }
 
     // ---- ecranul parametrului apăsat ----

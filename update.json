@@ -1,6 +1,6 @@
 {
-  "versionCode": 66,
-  "versionName": "3.39",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.39.apk",
-  "notes": "Trage în jos prima pagină: Vigor citește brățara și calculează somnul, cu orele din brățară. Orele puse de tine rămân. Pe fiecare ecran ai săgeți lângă dată, pentru ziua dinainte sau următoare. Legătura cu brățara se reface singură când pulsul nu mai vine."
+  "versionCode": 67,
+  "versionName": "3.40",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.40.apk",
+  "notes": "Când tragi prima pagină în jos rămâne doar animația. Somnul apare numai la locul lui, fără mesajul Android de jos."
 }

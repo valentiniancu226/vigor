@@ -94,8 +94,12 @@ class VigorApp : Application() {
 
     private fun calcSleep(fresh: Boolean) {
         io.execute {
-            val r = try { repo.checkSleep() } catch (e: Exception) { e.printStackTrace(); Repository.SleepCheck(Repository.Found.NONE, null, 0) }
+            val r = try { repo.checkSleep() } catch (e: Exception) {
+                main.post { hr.log("tras în jos: eroare la calculul somnului: $e la ${e.stackTrace.firstOrNull()}") }
+                Repository.SleepCheck(Repository.Found.NONE, null, 0)
+            }
             main.post {
+                hr.log("tras în jos: ${if (fresh) "date la zi" else "fără date noi din brățară"}, somn ${r.found}" + (r.night?.let { n -> " ${ro.vigor.app.ui.clock(n.start)}–${n.end?.let { ro.vigor.app.ui.clock(it) } ?: "în curs"}" } ?: ""))
                 checking = false
                 bump()
                 val l = ArrayList(waiting); waiting.clear(); l.forEach { it(r, fresh) }
