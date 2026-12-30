@@ -1,6 +1,6 @@
 {
-  "versionCode": 63,
-  "versionName": "3.36",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.36.apk",
-  "notes": "Cifrele apar imediat când deschizi aplicația. Graficul HRV pe nopți are linii drepte."
+  "versionCode": 65,
+  "versionName": "3.38",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.38.apk",
+  "notes": "Pe fiecare ecran ai săgeți sus, cu data între ele, ca să mergi o zi în spate sau în față. Legătura cu brățara se reface singură când pulsul nu mai vine. Descărcarea din brățară se reia dacă se oprește."
 }
