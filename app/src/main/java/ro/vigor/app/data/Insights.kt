@@ -74,10 +74,15 @@ object Insights {
         return end
     }
 
-    fun today(repo: Repository): Today {
-        val hist = repo.history(30)
+    fun today(repo: Repository): Today = of(repo, Repository.startOfDay(System.currentTimeMillis()))
+
+    /** Tot ce arată pagina „Azi”, pentru ziua care începe la [day]. O zi încheiată se socotește până la ultima ei clipă. */
+    fun of(repo: Repository, day: Long): Today {
+        val hist = repo.history(30, day)
         val d = hist.last()
-        val now = System.currentTimeMillis()
+        val clock = System.currentTimeMillis()
+        val past = Repository.daysBefore(day, -1) <= clock
+        val now = if (past) Repository.daysBefore(day, -1) else clock
         val wake = d.sleep?.session?.end ?: (d.dayStart + 7 * 3600_000L)
         val rhr = d.hrv?.restingHr ?: repo.restHr()
         val baseHrv = d.baselineHrv ?: d.hrv?.rmssd
@@ -96,11 +101,11 @@ object Insights {
         // Trezirea: dacă noaptea de azi încă n-a fost închisă (detectarea automată așteaptă 10–20 min de veghe),
         // nu mai pornesc de la 7:00 fix (asta socotea și minutele de somn/trezire ca stres). Caut sesiunea deschisă
         // sau trezirea din puls; cât timp dormi nu există stres.
-        val openSleep = repo.db.openSession(SessionType.SLEEP)
+        val openSleep = if (past) null else repo.db.openSession(SessionType.SLEEP)
         val stressFrom: Long? = when {
             openSleep != null -> null
             sleepSess?.end != null -> sleepSess.end
-            else -> repo.db.sessionsOverlapping(SessionType.SLEEP, now - 16 * 3600_000L, now).mapNotNull { it.end }.maxOrNull()
+            else -> repo.db.sessionsOverlapping(SessionType.SLEEP, now - 16 * 3600_000L, now).mapNotNull { it.end?.takeIf { e -> e <= now } }.maxOrNull()
                 ?: Metrics.detectSleep(repo.db.hrBetween(now - 20 * 3600_000L, now), now - 20 * 3600_000L, now, confirm = 1)?.second
                 ?: wake
         }
@@ -137,7 +142,7 @@ object Insights {
                 w0 = w1
             }
             val dayHrv = raw.mapNotNull { it.second }
-            if (dayHrv.size >= 10) repo.prefs.saveDayCalmHrv(d.dayStart, dayHrv.sorted()[(dayHrv.size * 0.75).toInt()])
+            if (!past && dayHrv.size >= 10) repo.prefs.saveDayCalmHrv(d.dayStart, dayHrv.sorted()[(dayHrv.size * 0.75).toInt()])
             // Ca la WHOOP, stresul pornește „de la zero” în fiecare dimineață: referința se ajustează după noaptea de azi
             // (HRV somn azi / baza ta), ca o noapte proastă să scadă recuperarea, nu să ridice stresul toată ziua.
             // Referința de zi se folosește doar după 3 zile strânse; până atunci 0.65 × HRV-ul de somn.
@@ -150,7 +155,7 @@ object Insights {
             // Pulsul se compară cu pulsul tău de zi când stai liniștit (percentila 25 a ferestrelor, mediana pe 14 zile),
             // nu cu pulsul de repaus din somn: treaz și calm, pulsul stă firesc cu 8–12 bătăi peste cel din somn, iar până
             // în 3.15 asta singur dădea ~15–20 de stres. Până există o zi întreagă: 7% din rezerva de puls peste repaus.
-            if (raw.size >= 40) repo.prefs.saveDayCalmHrr(d.dayStart, raw.map { it.third }.sorted()[(raw.size * 0.25).toInt()])
+            if (!past && raw.size >= 40) repo.prefs.saveDayCalmHrr(d.dayStart, raw.map { it.third }.sorted()[(raw.size * 0.25).toInt()])
             val calmHrr = (repo.prefs.dayCalmHrrRef(d.dayStart) ?: 0.07).coerceIn(0.0, 0.2)
             for ((t, rm, hrr) in raw) {
                 val sHr = ((hrr - calmHrr) / 0.2).coerceIn(0.0, 1.0)
@@ -172,8 +177,11 @@ object Insights {
         val energyStart = d.recovery ?: if (d.sleep != null) 60 else null
         val series = ArrayList<Pair<Long, Int>>()
         var energyNow: Int? = null
-        if (energyStart != null && now > wake) {
-            val hrDay = repo.db.hrBetween(wake, now)
+        // o zi încheiată se oprește la culcare, dacă te-ai culcat înainte de miezul nopții
+        val until = if (!past) now else repo.db.sessionsOverlapping(SessionType.SLEEP, wake + 1, now).filter { it.start > wake + 6 * 3600_000L && (it.end ?: clock) > now }.minOfOrNull { it.start } ?: now
+        val hrDay = if (energyStart != null && until > wake) repo.db.hrBetween(wake, until) else emptyList()
+        // fără puls în ziua aceea (de exemplu zilele importate) nu știm cum s-a consumat energia
+        if (energyStart != null && until > wake && (!past || hrDay.isNotEmpty())) {
             val maxHr = repo.prefs.maxHr
             val stressAt = stressWin.toMap()
             var e = energyStart.toDouble()
@@ -182,8 +190,8 @@ object Insights {
             var hi = 0
             var w0 = wake
             var lastMark = wake
-            while (w0 < now) {
-                val w1 = minOf(w0 + win, now)
+            while (w0 < until) {
+                val w1 = minOf(w0 + win, until)
                 var sum = 0; var n = 0
                 while (hi < hrDay.size && hrDay[hi].ts < w0) hi++
                 var k = hi; while (k < hrDay.size && hrDay[k].ts < w1) { sum += hrDay[k].bpm; n++; k++ }
@@ -197,7 +205,7 @@ object Insights {
                     else -> -0.08                                               // treaz, fără măsurare (~1.6 pe oră)
                 }
                 e = (e + delta * frac).coerceIn(0.0, 100.0)
-                if (w1 - lastMark >= 3600_000L || w1 == now) { series += w1 to e.toInt(); lastMark = w1 }
+                if (w1 - lastMark >= 3600_000L || w1 == until) { series += w1 to e.toInt(); lastMark = w1 }
                 w0 = w1
             }
             energyNow = e.toInt()
@@ -240,13 +248,7 @@ object Insights {
         // ---- respirație și agitație (din extrasele existente) ----
         val ex = repo.extras(d)
 
-        // ---- scorul somnului: regularitatea orei de culcare din ultimele 14 nopți ----
-        val starts = hist.mapNotNull { it.sleep?.session?.start }.takeLast(14)
-        val bedSd = if (starts.size >= 5) {
-            val mins = starts.map { val c = java.util.Calendar.getInstance().apply { timeInMillis = it + 12 * 3600_000L }; c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE) }
-            val m = mins.average(); sqrt(mins.map { (it - m) * (it - m) }.average())
-        } else null
-        val sleepScore = d.sleep?.let { Metrics.sleepScore(it, bedSd) }
+        val sleepScore = sleepScore(hist)
 
         // ---- încărcarea cardio: 7 zile față de 28 (ziua de azi nu se pune, încă nu s-a terminat) ----
         // medii exponențiale (ca „acute load” / „chronic load” la Firstbeat/Garmin): zilele recente cântăresc mai mult.
@@ -273,6 +275,16 @@ object Insights {
         return Today(d, hist, stressHours, stress, energyNow, energyStart, series, week.last(), week,
             ex.resp, ex.respBase, ex.restless, bodyAge(repo, hist, week), sleepScore, acute, chronic, stressWin, loadSeries.takeLast(28), chronicSeries.takeLast(28), validMonth, stressRef, stressRaw,
             d.sleep?.session?.let { repo.nightSpo2(it) })
+    }
+
+    /** Scorul somnului din ultima zi din [hist], cu regularitatea orei de culcare din ultimele 14 nopți. */
+    fun sleepScore(hist: List<DaySummary>): Int? {
+        val starts = hist.mapNotNull { it.sleep?.session?.start }.takeLast(14)
+        val bedSd = if (starts.size >= 5) {
+            val mins = starts.map { val c = java.util.Calendar.getInstance().apply { timeInMillis = it + 12 * 3600_000L }; c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE) }
+            val m = mins.average(); sqrt(mins.map { (it - m) * (it - m) }.average())
+        } else null
+        return hist.last().sleep?.let { Metrics.sleepScore(it, bedSd) }
     }
 
     /**

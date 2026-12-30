@@ -139,9 +139,9 @@ object Why {
         val a = t.energyStart ?: return emptyList(); val n = t.energyNow ?: return emptyList()
         val wake = t.day.sleep?.session?.end
         return listOfNotNull(
-            if (t.day.recovery != null) Line("Ai pornit de la $a%, cât recuperarea de azi.") else Line("Ai pornit de la $a%."),
-            wake?.let { ((System.currentTimeMillis() - it) / 60_000L).toInt() }?.takeIf { it > 0 && a > n }?.let { Line("S-au dus ${a - n}% în ${hm(it)} de când te-ai trezit.") },
-            if (effort13(t.day.strain) >= 4) Line("Efortul de azi a consumat o parte: %.0f din 13.".format(effort13(t.day.strain)), false) else null)
+            if (t.day.recovery != null) Line("Ai pornit de la $a%, cât recuperarea din ziua asta.") else Line("Ai pornit de la $a%."),
+            wake?.let { (((t.energySeries.lastOrNull()?.first ?: it) - it) / 60_000L).toInt() }?.takeIf { it > 0 && a > n }?.let { Line("S-au dus ${a - n}% în ${hm(it)} de la trezire.") },
+            if (effort13(t.day.strain) >= 4) Line("Efortul zilei a consumat o parte: %.0f din 13.".format(effort13(t.day.strain)), false) else null)
     }
 
     private fun low(name: String) = name.substringBefore(" (").let { s -> if (s.length > 1 && s[1].isUpperCase()) s else s.replaceFirstChar { it.lowercase() } }

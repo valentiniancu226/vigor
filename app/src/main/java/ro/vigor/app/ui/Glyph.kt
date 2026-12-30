@@ -25,6 +25,7 @@ enum class G(val d: String, vararg val dots: Float) {
     IMPORT("M12 3.5v11M7.5 10.5L12 15l4.5-4.5M4.5 20h15"),
     UPDATE("M12 20V5M6 11l6-6 6 6"),
     BACK("M15 5l-7 7 7 7"),
+    NEXT("M9 5l7 7-7 7"),
     MIN("M4 6l6 7 3-3 7 8M20 12v6h-6"),
     MAX("M4 18l6-7 3 3 7-8M20 12V6h-6"),
     AVG("M3 12h3M9 12h6M18 12h3M4 5h16M4 19h16"),

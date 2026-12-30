@@ -86,6 +86,8 @@ fun Context.glass(radius: Float = 18f, tint: Int = 0) = Glass(resources.displayM
 /** Inelul mare: albastru deschis de sus în jos, apoi mov, cu lumină difuză în jur. */
 class GlowRing(ctx: Context) : View(ctx) {
     private var value = "–"; private var unit = ""; private var name = ""; private var pill = ""; private var side = ""
+    /** Nu există nicio valoare de arătat. */
+    val empty get() = value == "–"
     private var to = 0f; private var from = 0f; private var now = 0f
     private var anim: ValueAnimator? = null
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
@@ -314,10 +316,15 @@ fun Context.statCard(g: G, color: Int, name: String, value: String, sub: String)
     line(name, 12f, 0xFFC9CCE0.toInt(), null, 8); line(value, 19f, C.text, BLACK, 1); line(sub, 11.5f, N.sub, null, 1)
 }
 
-/** Ecranul de detaliu: antet fix, conținutul derulează. Vine lin din dreapta, peste pagina „Azi”. */
-class DetailScreen(ctx: Context, private val under: View, onBack: () -> Unit) : FrameLayout(ctx) {
+/** Ecranul de detaliu: antet fix cu ziua arătată între două săgeți, conținutul derulează. Vine lin din dreapta, peste pagina „Azi”. [onStep]: -1 = o zi în spate, +1 = o zi în față. */
+class DetailScreen(ctx: Context, private val under: View, onBack: () -> Unit, onStep: (Int) -> Unit) : FrameLayout(ctx) {
     private val title = ctx.label("", 18f, C.text, BLACK).apply { gravity = Gravity.CENTER; maxLines = 1 }
-    private val day = ctx.label("", 12f, N.sub).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+    private val day = ctx.label("", 15f, C.text, BOLD).apply { gravity = Gravity.CENTER; maxLines = 1 }
+    private fun arrow(g: G, name: String, step: () -> Unit) = GlyphIcon(context, g, C.text).apply {
+        background = context.glass(20f, N.violet); setPadding(dp(11), dp(11), dp(11), dp(11)); contentDescription = name; setOnClickListener { step() }
+    }
+    private val prev = arrow(G.BACK, "Ziua dinainte") { onStep(-1) }
+    private val next = arrow(G.NEXT, "Ziua următoare") { onStep(1) }
     val content = ctx.vbox { setPadding(dp(16), 0, dp(16), dp(28)) }
     private val scroll = ScrollView(ctx).apply { overScrollMode = OVER_SCROLL_NEVER; isVerticalScrollBarEnabled = false; addView(content) }
     var isOpen = false; private set
@@ -329,14 +336,23 @@ class DetailScreen(ctx: Context, private val under: View, onBack: () -> Unit) : 
         isClickable = true; visibility = View.GONE
         addView(ctx.vbox {
             add(FrameLayout(ctx).apply {
-                addView(ctx.vbox(Gravity.CENTER) { add(title); add(day) }, LayoutParams(-1, -2, Gravity.CENTER))
+                addView(title, LayoutParams(-1, -2, Gravity.CENTER))
                 addView(GlyphIcon(ctx, G.BACK, C.text).apply { setPadding(dp(14), dp(14), dp(14), dp(14)); contentDescription = "Înapoi"; setOnClickListener { onBack() } }, LayoutParams(dp(50), dp(50), Gravity.CENTER_VERTICAL or Gravity.START))
             }, h = dp(54))
+            add(ctx.hbox(Gravity.CENTER_VERTICAL) {
+                setPadding(dp(16), 0, dp(16), dp(4))
+                add(prev, dp(40), dp(40)); add(day, 0, weight = 1f); add(next, dp(40), dp(40))
+            }, LinearLayout.LayoutParams.MATCH_PARENT)
             add(scroll, h = 0, weight = 1f)
         }, LayoutParams(-1, -1))
     }
 
-    fun title(name: String, date: String?) { title.text = name; day.text = date ?: ""; day.visibility = if (date == null) View.GONE else View.VISIBLE }
+    fun title(name: String) { title.text = name }
+    /** Ziua dintre săgeți; săgeata fără zi mai departe e stinsă. */
+    fun day(date: String, back: Boolean, forward: Boolean) {
+        day.text = date
+        for ((v, on) in listOf(prev to back, next to forward)) { v.isEnabled = on; v.alpha = if (on) 1f else 0.3f }
+    }
 
     /**
      * Rulează [change] acum sau, dacă degetul e pe ecran, imediat după ce se ridică: conținutul nu are voie să se schimbe

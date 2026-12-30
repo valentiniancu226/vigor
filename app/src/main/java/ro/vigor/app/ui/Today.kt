@@ -19,6 +19,8 @@ import kotlin.math.roundToInt
 // =====================================================================
 // PAGINA „AZI” – singura pagină a aplicației
 // =====================================================================
+/** Zilele recente se arată din ce e deja calculat, cu toate cele 14 nopți de pe grafice în spate. */
+private const val QUICK_DAYS = 16
 /** Sub atâtea minute cu puls nu are sens să alegi pe grafic ora trezirii. */
 private const val MIN_PICK_MINUTES = 30
 
@@ -89,26 +91,35 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     }
 
     // ---- ecranul parametrului apăsat ----
-    private val detail = DetailScreen(ctx, scroll) { closeDetail() }
+    private val detail = DetailScreen(ctx, scroll, { closeDetail() }, ::step)
     override val root: View = android.widget.FrameLayout(ctx).apply { addView(scroll, -1, -1); addView(detail, -1, -1) }
     private val ring = GlowRing(ctx)
     /** Intervalul ales pe graficul fiecărui parametru, în zile (0 = tot). */
     private val ranges = HashMap<String, Int>()
     private var openKey: String? = null
-    /** Ziua aleasă pe barele din panou (începutul ei); null = azi. */
+    /** Ziua aleasă cu săgețile sau pe grafic (începutul ei); null = azi. */
     private var pickedDay: Long? = null
     /** Datele zilei alese, în aceeași formă ca pentru azi, ca panoul și detaliile să le arate la fel. */
     private var picked: Today? = null
+    /** Pulsul zilei alese, pe 10 minute, pentru ecranul „Puls”. */
+    private var pickedHr: List<ro.vigor.app.data.HrBucket> = emptyList()
+    /** Cea mai veche zi cu date; până se află, săgeata din stânga merge oricum. */
+    private var firstDay = 0L
     /** Ce arată panoul deschis: ziua aleasă sau azi. */
     private val shown: Today? get() = picked ?: t
     private fun isToday() = pickedDay == null
     /** [t], cu tot ce ține de o singură zi înlocuit cu datele zilei [day]. Citește din baza de date, deci nu pe firul ecranului. */
-    private fun forDay(t: Today, day: Long): Today? {
+    private fun forDay(t: Today, day: Long, key: String?): Today? {
+        if (firstDay == 0L) firstDay = app.repo.firstDay()
+        // s-a trecut deja la altă zi
+        if (pickedDay != day) return null
         val i = t.history.indexOfFirst { it.dayStart == day }
+        // energia, vârsta și minutele active țin de mai multe zile la rând; la fel zilele prea vechi pentru ce e deja calculat
+        if (i < t.history.size - QUICK_DAYS || key == "stress" || key == "age" || key == "active") return Insights.of(app.repo, day)
         val d = t.history.getOrNull(i) ?: return null
         val back = t.history.size - 1 - i
         val ex = app.repo.extras(d)
-        return t.copy(day = d, resp = ex.resp, respBase = ex.respBase, restless = ex.restless,
+        return t.copy(day = d, sleepScore = Insights.sleepScore(t.history.take(i + 1)), resp = ex.resp, respBase = ex.respBase, restless = ex.restless,
             spo2 = d.sleep?.session?.let { app.repo.nightSpo2(it) },
             activeMin = t.activeWeek.getOrNull(t.activeWeek.size - 1 - back),
             loadAcute = t.loadSeries.getOrNull(t.loadSeries.size - 1 - back)?.second,
@@ -119,7 +130,38 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         val t = t ?: return
         if (day == t.day.dayStart) { pickedDay = null; picked = null; renderDetail(); return }
         pickedDay = day
-        app.bg({ forDay(t, day) }) { p -> if (pickedDay == day && p != null) { picked = p; renderDetail() } }
+        renderDay()
+        val key = openKey
+        app.bg({ forDay(t, day, key)?.let { it to hrOf(day, key) } }) { r -> if (pickedDay == day && openKey == key && r != null) { picked = r.first; pickedHr = r.second; renderDetail() } }
+    }
+    private fun hrOf(day: Long, key: String?) = if (key == "pulse") app.repo.db.hrBuckets(day, Repository.daysBefore(day, -1), 600_000L) else emptyList()
+
+    /** Săgețile de sus: cu [n] zile mai în față sau mai în spate, nu după ziua de azi și nu înainte de prima zi cu date. */
+    private fun step(n: Int) {
+        val today = t?.day?.dayStart ?: return
+        val to = Repository.daysBefore(pickedDay ?: today, -n)
+        if (to in firstDay..today) pickDay(to)
+    }
+    /** Data dintre săgeți. */
+    private fun renderDay() {
+        val today = t?.day?.dayStart ?: return
+        val d = pickedDay ?: today
+        val date = java.util.Date(d)
+        val name = when (d) {
+            today -> "Azi"
+            Repository.daysBefore(today, 1) -> "Ieri"
+            else -> java.text.SimpleDateFormat("EEEE", RO).format(date).replaceFirstChar { it.uppercase() }
+        }
+        val year = java.text.SimpleDateFormat("yyyy", RO)
+        val f = if (year.format(date) == year.format(java.util.Date(today))) "d MMMM" else "d MMMM yyyy"
+        detail.day(name + ", " + java.text.SimpleDateFormat(f, RO).format(date), d > firstDay, d < today)
+    }
+    /** Ultimele [n] zile de pe grafice: până azi sau, dacă ziua aleasă e mai veche de atât, până la ea. */
+    private fun lastDays(n: Int): List<ro.vigor.app.data.DaySummary> {
+        val now = t?.history ?: return emptyList(); val day = pickedDay
+        if (day == null || now.takeLast(n).any { it.dayStart == day }) return now.takeLast(n)
+        val h = shown?.history ?: now
+        return h.take(h.indexOfFirst { it.dayStart == day } + 1).takeLast(n)
     }
     /** Deschide ecranul parametrului [key]. */
     private fun show(key: String) {
@@ -128,6 +170,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         ring.reset()
         buildDetail()
         detail.open()
+        if (firstDay == 0L) app.bg({ app.repo.firstDay() }) { firstDay = it; renderDay() }
     }
     private fun closeDetail(): Boolean {
         if (!detail.isOpen) return false
@@ -143,16 +186,19 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun buildDetail() {
         val key = openKey ?: return
         val t = shown ?: return
+        renderDay()
+        // ziua aleasă încă se citește; ecranul se schimbă când e gata
+        if (t.day.dayStart != (pickedDay ?: this.t?.day?.dayStart)) return
         for (v in listOf(explorer, explorerTitle, ring)) (v.parent as? android.view.ViewGroup)?.removeView(v)
         val box = detail.content
         box.removeAllViews()
-        detail.title(BodyFigure.Spot.values().first { it.key == key }.title, pickedDay?.let { tipDate(it).trimEnd('.') })
+        detail.title(BodyFigure.Spot.values().first { it.key == key }.title)
         setRing(key, t)
         box.add(ring)
-        val b = brief(key, t)
+        val b = if (!isToday() && ring.empty) Brief("Nu sunt date din ziua asta.") else brief(key, t)
         box.add(ctx.label(b.line, 13.5f, when (b.good) { true -> C.green; false -> C.yellow; null -> N.sub }).apply { gravity = Gravity.CENTER }, top = -6)
         page(key, t, box)
-        why(box, ro.vigor.app.data.Why.of(key, t, this.t?.history ?: t.history, app.repo.prefs.maxHr, if (key == "hrv") drivers?.unclear ?: emptyList() else emptyList()))
+        if (isToday() || !ring.empty) why(box, ro.vigor.app.data.Why.of(key, t, lastDays(30), app.repo.prefs.maxHr, if (key == "hrv") drivers?.unclear ?: emptyList() else emptyList()))
     }
 
     /** Caseta „De ce?” din josul fiecărui ecran. */
@@ -194,7 +240,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                     else -> "Ca de obicei, media ta e $b."
                 }, df?.let { it < 3 })
             }
-            "pulse" -> Brief(if (figure.bpm > 0) d.hrv?.restingHr?.takeIf { it > 0 }?.let { "În repaus ai $it." } ?: "" else "Brățara nu trimite acum.")
+            "pulse" -> if (!isToday()) Brief(d.hrv?.restingHr?.takeIf { it > 0 }?.let { "În repaus ai avut $it." } ?: "") else Brief(if (figure.bpm > 0) d.hrv?.restingHr?.takeIf { it > 0 }?.let { "În repaus ai $it." } ?: "" else "Brățara nu trimite acum.")
             "resp" -> {
                 val rr = t.resp; val b = t.respBase
                 Brief(when {
@@ -233,9 +279,10 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 val x = it.age - it.realAge; if (x <= 0) "Cu %.1f ani mai tânăr decât în acte.".format(-x) else "Cu %.1f ani peste vârsta din acte.".format(x)
             } ?: "Apare după 7 nopți cu brățara.", t.bodyAge?.let { it.age <= it.realAge })
             "recovery" -> Brief(d.recovery?.let {
-                if (it >= 67) "Ești odihnit, poți trage tare." else if (it >= 34) "O zi obișnuită pentru tine." else "Corpul cere o zi ușoară."
+                if (!isToday()) { if (it >= 67) "Erai odihnit." else if (it >= 34) "O zi obișnuită pentru tine." else "Corpul cerea o zi ușoară." }
+                else if (it >= 67) "Ești odihnit, poți trage tare." else if (it >= 34) "O zi obișnuită pentru tine." else "Corpul cere o zi ușoară."
             } ?: "Apare după o noapte cu brățara.", d.recovery?.let { if (it >= 67) true else if (it < 34) false else null })
-            "effort" -> Brief(effortTarget13(d.recovery)?.let { "Potrivit azi: %.0f–%.0f.".format(it.first, it.second) } ?: "Se adună peste 110 bpm.")
+            "effort" -> Brief(effortTarget13(d.recovery)?.let { (if (isToday()) "Potrivit azi" else "Potrivit atunci") + ": %.0f–%.0f.".format(it.first, it.second) } ?: "Se adună peste 110 bpm.")
             else -> Brief(t.energyStart?.let { "La trezire aveai $it%." } ?: "Apare după somnul nopții.")
         }
     }
@@ -331,11 +378,11 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         queued = true
         // la pornire: cifrele salvate data trecută apar imediat, cele noi le înlocuiesc când sunt gata
         if (t == null) app.bg({ app.repo.savedToday() }) { s -> if (t == null && s != null) { t = s; render(s) } }
-        val day = pickedDay
-        app.bg({ queued = false; val r = app.repo.today(); r to day?.let { forDay(r, it) } }) { (r, p) ->
+        val day = pickedDay; val key = openKey
+        app.bg({ queued = false; val r = app.repo.today(); Triple(r, day?.let { forDay(r, it, key) }, day?.let { hrOf(it, key) }) }) { (r, p, h) ->
             t = r
             // dacă între timp s-a ales altă zi, rămâne aceea
-            if (pickedDay == day) { picked = p; if (p == null) pickedDay = null }
+            if (pickedDay == day && openKey == key) { picked = p; pickedHr = h ?: emptyList(); if (p == null) pickedDay = null }
             render(r)
         }
     }
@@ -499,7 +546,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             ring.set(v ?: "–", if (v == null) "" else unit, name, if (v == null) "" else pill ?: "", if (v == null) "" else side ?: "", if (v == null) 0f else f?.toFloat() ?: 0f)
         when (key) {
             "sleep" -> {
-                val sc = s?.let { if (isToday()) t.sleepScore ?: it.performance else ro.vigor.app.data.Metrics.sleepScore(it, null) }
+                val sc = s?.let { t.sleepScore ?: it.performance }
                 put(sc?.toString(), "%", "Scor somn", sc?.let { if (it >= 85) "Excelent" else if (it >= 70) "Bun" else if (it >= 50) "Mediu" else "Slab" }, s?.let { hm(it.asleepMin) }, (sc ?: 0) / 100f)
             }
             "recovery" -> put(d.recovery?.toString(), "%", "Recuperare", d.recovery?.let { if (it >= 67) "Bună" else if (it >= 34) "Medie" else "Mică" }, null, (d.recovery ?: 0) / 100f)
@@ -507,7 +554,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 put(v?.roundToInt()?.toString(), "ms", "HRV", if (v == null || b == null) null else if (v > b * 1.05) "Peste medie" else if (v < b * 0.95) "Sub medie" else "Normal", null, if (v == null) 0 else v / ((b ?: v) * 1.5)) }
             "rhr" -> { val v = hrv?.restingHr?.takeIf { it > 0 }; val b = d.baselineRhr
                 put(v?.toString(), "bpm", "Puls în repaus", if (v == null || b == null) null else (v - b).roundToInt().let { if (it >= 2) "Mai mare" else if (it <= -2) "Mai mic" else "Normal" }, null, (v ?: 0) / 100f) }
-            "pulse" -> { val v = figure.bpm.takeIf { it > 0 }; val max = app.repo.prefs.maxHr
+            "pulse" -> if (!isToday()) { val max = app.repo.prefs.maxHr; val v = pickedHr.map { it.avg }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                put(v?.toString(), "bpm", "Puls mediu", null, null, (v ?: 0) / max.toFloat()) } else { val v = figure.bpm.takeIf { it > 0 }; val max = app.repo.prefs.maxHr
                 put(v?.toString(), "bpm", "Puls acum", v?.let { x -> ZONES.lastOrNull { x >= max * it.second }?.first ?: "Repaus" }, null, (v ?: 0) / max.toFloat()) }
             "resp" -> { val v = t.resp; val b = t.respBase
                 put(v?.let { "%.1f".format(it) }, "", "pe minut", if (v == null || b == null) null else if (v > b + 1.5) "Crescută" else "Normală", null, (v ?: 0.0) / 24) }
@@ -518,8 +566,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "active" -> { val m = t.activeMin; put(m?.toString(), "min", "Minute active", m?.let { if (it >= 30) "Atins" else "Mai ai ${30 - it}" }, null, (m ?: 0) / 30f) }
             "age" -> { val b = t.bodyAge; put(b?.let { "%.1f".format(it.age) }, "", "Vârsta corpului", b?.let { if (it.age <= it.realAge) "Mai tânăr" else "Peste acte" }, null, b?.let { it.age / 90 }) }
             "effort" -> { val tg = effortTarget13(d.recovery); val e = effort13(d.strain)
-                put(effortText(d.strain), "", "Efort, din 13", tg?.let { if (e < it.first) "Sub țintă" else if (e <= it.second) "În țintă" else "Peste țintă" }, null, e / 13) }
-            else -> put(t.energyNow?.toString(), "%", "Energie", t.energyNow?.let { if (it >= 50) "Bună" else if (it >= 25) "Medie" else "Mică" }, null, (t.energyNow ?: 0) / 100f)
+                put(effortText(d.strain).takeIf { isToday() || d.wornMin > 0 || d.importedStrain }, "", "Efort, din 13", tg?.let { if (e < it.first) "Sub țintă" else if (e <= it.second) "În țintă" else "Peste țintă" }, null, e / 13) }
+            else -> put(t.energyNow?.toString(), "%", if (isToday()) "Energie" else "Energie seara", t.energyNow?.let { if (it >= 50) "Bună" else if (it >= 25) "Medie" else "Mică" }, null, (t.energyNow ?: 0) / 100f)
         }
     }
 
@@ -543,6 +591,8 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun trend(box: LinearLayout, key: String, title: String, fmt: (Float) -> String, unit: String, long: ((Repository.LongPt) -> Double?)? = null, base: Double? = null, of: (ro.vigor.app.data.DaySummary) -> Double?) {
         val opts = if (long != null) RANGES else RANGES.take(3)
         val n = ranges.getOrPut(key) { 30 }
+        val recent = lastDays(minOf(n, 30).coerceAtLeast(1)); val today = t?.day?.dayStart ?: return
+        val last = (pickedDay ?: today).let { if (it > Repository.daysBefore(today, n)) today else it }
         val c = section(box, title)
         c.add(ctx.segmented(opts.map { it.first }, opts.indexOfFirst { it.second == n }, N.violet) { i -> ranges[key] = opts[i].second; reopen() }, top = 10)
         val chart = SmoothChart(ctx).apply { format = fmt; baseline = base?.toFloat(); if (key == "effort") minY = 0f; straight = key == "hrv" }
@@ -550,7 +600,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         if (long != null && (n == 0 || n > 90)) app.bg({ app.repo.longHistory(n) }) { h ->
             chart.values = h.map { long(it)?.toFloat() }; chart.labels = sparseLabelsLong(h.map { it.start })
             chart.scrub.tip = { i -> h.getOrNull(i)?.let { p -> rangeTip(p) + "\n" + (long(p)?.let { "în medie " + fmt(it.toFloat()) + unit } ?: "fără date") } }
-        } else app.bg({ if (n <= 30) (t?.history ?: emptyList()).takeLast(n) else app.repo.history(n) }) { h ->
+        } else app.bg({ if (n <= 30) recent else app.repo.history(n, last) }) { h ->
             daily(chart, h.map { it.dayStart }, h.map { of(it)?.toFloat() }, unit)
         }
     }
@@ -562,7 +612,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
         chart.values = v; chart.labels = sparseLabels(days)
         chart.sel = days.indexOf(pickedDay ?: t?.day?.dayStart ?: 0L)
         chart.scrub.tip = { i -> days.getOrNull(i)?.let { d -> tipDate(d) + "\n" + (v.getOrNull(i)?.let { chart.format(it) + unit } ?: "fără date") } }
-        chart.onPick = { i -> days.getOrNull(i)?.let { d -> if (t?.history?.any { it.dayStart == d } == true) pickDay(d) } }
+        chart.onPick = { i -> days.getOrNull(i)?.let { d -> pickDay(d) } }
     }
     /** Grafic pe ultimele zile, pentru parametrii fără istoric lung. */
     private fun short(box: LinearLayout, title: String, fmt: (Float) -> String, unit: String, base: Double? = null, load: () -> List<Pair<Long, Float?>>) {
@@ -574,7 +624,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun f1(v: Float) = "%.1f".format(v)
 
     private fun page(key: String, t: Today, box: LinearLayout) {
-        val d = t.day; val hist = this.t?.history ?: t.history
+        val d = t.day; val hist = lastDays(30)
         when (key) {
             "sleep" -> sleepPage(t, box)
             "recovery" -> {
@@ -618,6 +668,14 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 trend(box, key, "Pe nopți", ::f0, " bpm", { it.rhr }, d.baselineRhr) { it.hrv?.restingHr?.takeIf { x -> x > 0 }?.toDouble() }
             }
             "pulse" -> {
+                if (!isToday()) {
+                    val h = pickedHr; if (h.isEmpty()) return
+                    val v = arrayOfNulls<Float>(144); h.forEach { b -> ((b.ts - d.dayStart) / 600_000L).toInt().let { if (it in v.indices) v[it] = b.avg } }
+                    section(box, "Pulsul zilei").add(SmoothChart(ctx).apply { values = v.toList(); maxGap = 6; labels = hourLabels(d.dayStart, v.size)
+                        scrub.tip = { i -> v.getOrNull(i)?.let { clock(d.dayStart + i * 600_000L) + "\n${it.roundToInt()} bpm" } } }, h = ctx.dp(190), top = 8)
+                    stats(box, stat(G.MIN, N.violet, "Minim", "${h.minOf { it.min }}", "bpm"), stat(G.AVG, N.cyan, "Medie", "${h.map { it.avg }.average().roundToInt()}", "bpm"), stat(G.MAX, N.violet, "Maxim", "${h.maxOf { it.max }}", "bpm"))
+                    return
+                }
                 val c = section(box, null); c.add(explorerTitle); c.add(explorer, h = ctx.dp(190), top = 8); explorer.tick()
                 (pulseStats.parent as? LinearLayout)?.removeView(pulseStats); box.add(pulseStats, top = 12)
                 val max = app.repo.prefs.maxHr; val z = section(box, "Zonele tale")
@@ -630,7 +688,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 workoutButton(box)
             }
             "resp" -> {
-                val days = hist.takeLast(14)
+                val days = lastDays(14)
                 val row = ctx.hbox(); val vs = { v: List<Float> -> fillStats(row, stat(G.AVG, N.violet, "Media ta", t.respBase?.let { "%.1f".format(it) } ?: "–", "pe minut"),
                     stat(G.MIN, N.cyan, "Minim", v.minOrNull()?.let(::f1) ?: "–", "14 nopți"), stat(G.MAX, N.violet, "Maxim", v.maxOrNull()?.let(::f1) ?: "–", "14 nopți")) }
                 vs(emptyList())
@@ -639,7 +697,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 box.add(row, top = 12)
             }
             "spo2" -> {
-                val o = t.spo2
+                val o = t.spo2; val spo2Last = lastDays(14).last().dayStart
                 if (o != null && o.points.isNotEmpty()) section(box, "Pe parcursul nopții").add(SmoothChart(ctx).apply {
                     values = o.points.map { it.second.toFloat() }; minY = minOf(88f, o.points.minOf { it.second }.toFloat() - 1); maxY = 101f
                     labels = o.points.mapIndexed { i, p -> if (i == 0 || i == o.points.size / 2 || i == o.points.size - 1) clock(p.first) else "" }
@@ -647,11 +705,12 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                 }, h = ctx.dp(176), top = 8)
                 stats(box, stat(G.MIN, N.violet, "Minim", o?.min?.let { "$it%" } ?: "–", "azi-noapte".takeIf { isToday() } ?: "în noapte"), stat(G.MAX, N.cyan, "Maxim", o?.max?.let { "$it%" } ?: "–", "azi-noapte".takeIf { isToday() } ?: "în noapte"),
                     stat(G.DROP, N.violet, "Măsurări", o?.windows?.toString() ?: "–", "reușite"))
-                short(box, "Pe nopți", ::f0, "%") { app.repo.spo2History(14).map { it.first to it.second?.pct?.toFloat() } }
+                short(box, "Pe nopți", ::f0, "%") { app.repo.spo2History(14, spo2Last).map { it.first to it.second?.pct?.toFloat() } }
                 note(box, "Măsurat de brățară, orientativ, nu medical.", 12)
             }
             "load" -> {
-                val full = this.t ?: t
+                // încărcarea unei zile e socotită până în ziua dinainte
+                val full = this.t?.takeIf { x -> isToday() || x.loadSeries.any { it.first == d.dayStart } } ?: t
                 short(box, "Încărcarea pe zile", ::f1, "") { full.loadSeries.takeLast(28).map { p -> p.first to p.second?.let { effort13(it).toFloat() } } }
                 val a = t.loadAcute; val c = t.loadChronic
                 stats(box, stat(G.LOAD, N.violet, "7 zile", a?.let { "%.1f".format(effort13(it)) } ?: "–", "din 13"), stat(G.CLOCK, N.cyan, "28 de zile", c?.let { "%.1f".format(effort13(it)) } ?: "–", "din 13"),
@@ -664,9 +723,9 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
                     stat(G.MOON, N.violet, "Nopți", "${v.size}", "măsurate"))
             }
             "active" -> {
-                val wk = (this.t ?: t).activeWeek; val days = hist.takeLast(wk.size)
-                short(box, "Ultimele 7 zile", ::f0, " min", 30.0) { days.mapIndexed { i, x -> x.dayStart to wk.getOrNull(i)?.toFloat() } }
-                stats(box, stat(G.BOLT, N.violet, if (isToday()) "Azi" else "În ziua aceea", "${t.activeMin ?: 0}", "minute"), stat(G.LOAD, N.cyan, "7 zile", "${wk.filterNotNull().sum()}", "minute"), stat(G.TARGET, N.violet, "Zile bune", "${wk.count { (it ?: 0) >= 30 }}", "peste 30 min"))
+                val days = lastDays(7); val wk = (this.t?.takeIf { it.day.dayStart == days.last().dayStart } ?: t).activeWeek
+                short(box, if (days.last().dayStart == this.t?.day?.dayStart) "Ultimele 7 zile" else "Cele 7 zile de până atunci", ::f0, " min", 30.0) { days.mapIndexed { i, x -> x.dayStart to wk.getOrNull(i)?.toFloat() } }
+                stats(box, stat(G.BOLT, N.violet, if (isToday()) "Azi" else "În ziua aceea", t.activeMin?.toString() ?: if (isToday()) "0" else "–", "minute"), stat(G.LOAD, N.cyan, "7 zile", "${wk.filterNotNull().sum()}", "minute"), stat(G.TARGET, N.violet, "Zile bune", "${wk.count { (it ?: 0) >= 30 }}", "peste 30 min"))
             }
             "age" -> {
                 val b = t.bodyAge ?: return
@@ -681,13 +740,13 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
             "effort" -> effortPage(t, box)
             else -> {
                 val e = t.energySeries
-                if (e.size >= 2) section(box, "Energia de azi").add(SmoothChart(ctx).apply {
+                if (e.size >= 2) section(box, if (isToday()) "Energia de azi" else "Energia zilei").add(SmoothChart(ctx).apply {
                     minY = 0f; maxY = 100f; values = e.map { it.second.toFloat() }
                     labels = e.mapIndexed { i, p -> if (i == 0 || i == e.size - 1 || (e.size > 6 && i == e.size / 2)) clock(p.first) else "" }
                     scrub.tip = { i -> e.getOrNull(i)?.let { "${clock(it.first)}\nEnergie ${it.second}%" } }
                 }, h = ctx.dp(190), top = 8)
                 val a = t.energyStart; val n = t.energyNow
-                stats(box, stat(G.MOON, N.violet, "La trezire", a?.let { "$it%" } ?: "–", "după somn"), stat(G.BOLT, N.cyan, "Acum", n?.let { "$it%" } ?: "–", "rămasă"), stat(G.LOAD, N.violet, "Consumată", if (a != null && n != null) "${(a - n).coerceAtLeast(0)}%" else "–", "azi"))
+                stats(box, stat(G.MOON, N.violet, "La trezire", a?.let { "$it%" } ?: "–", "după somn"), stat(G.BOLT, N.cyan, if (isToday()) "Acum" else "Seara", n?.let { "$it%" } ?: "–", "rămasă"), stat(G.LOAD, N.violet, "Consumată", if (a != null && n != null) "${(a - n).coerceAtLeast(0)}%" else "–", if (isToday()) "azi" else "în zi"))
             }
         }
     }

@@ -150,7 +150,7 @@ class Repository(context: Context) {
         var base: Baseline? = null
         if (withBaseline) {
             // baza personală: ultimele 28 de nopți (WHOOP/Bevel folosesc ~30 de zile)
-            val prev = (1..28).mapNotNull { pastHrv(dayStart - it * DAY) }
+            val prev = (1..28).mapNotNull { pastHrv(daysBefore(dayStart, it)) }
             if (prev.size >= 3) {
                 baseHrv = prev.take(14).ifEmpty { prev }.map { it.rmssd }.average()
                 baseRhr = prev.take(14).ifEmpty { prev }.map { it.restingHr.toDouble() }.average()
@@ -242,10 +242,9 @@ class Repository(context: Context) {
     }
 
     /** SpO2-ul ultimelor [days] nopți: (ziua, noaptea). */
-    fun spo2History(days: Int): List<Pair<Long, Spo2Night?>> {
-        val today = startOfDay(System.currentTimeMillis())
+    fun spo2History(days: Int, last: Long = startOfDay(System.currentTimeMillis())): List<Pair<Long, Spo2Night?>> {
         return (days - 1 downTo 0).map { k ->
-            val d = startOfDay(today - k * DAY + DAY / 2)
+            val d = daysBefore(last, k)
             d to db.sessionsEndingBetween(SessionType.SLEEP, d, d + DAY).maxByOrNull { (it.end ?: 0) - it.start }?.let { nightSpo2(it) }
         }
     }
@@ -379,10 +378,12 @@ class Repository(context: Context) {
         }
     }
 
-    fun history(days: Int): List<DaySummary> {
-        val today = startOfDay(System.currentTimeMillis())
-        return (days - 1 downTo 0).map { daySummary(today - it * DAY) }
-    }
+    /** Ultimele [days] zile, până la [last] inclusiv (implicit azi). */
+    fun history(days: Int, last: Long = startOfDay(System.currentTimeMillis())): List<DaySummary> =
+        (days - 1 downTo 0).map { daySummary(daysBefore(last, it)) }
+
+    /** Prima zi cu date, proprii sau importate; mai în spate nu are ce să se vadă. */
+    fun firstDay(): Long = startOfDay(listOfNotNull(imported().keys.minOrNull(), db.firstHrTs(), db.firstSessionStart()).minOrNull() ?: System.currentTimeMillis())
 
     /** Creează automat sesiunea de somn a ultimei nopți dacă nu a fost pornită manual. */
     fun autoDetectSleep(): Boolean {
@@ -607,6 +608,8 @@ class Repository(context: Context) {
         const val MOVE_ACTIVE = 0.08
         /** Pantă provizorie pentru senzorul WHOOP 4.0 (°C pe unitate ADC); valoarea absolută nu e calibrată. */
         const val TEMP_C_PER_RAW = 0.05
+        /** Începutul zilei de acum [n] zile față de [day] (negativ = mai târziu), corect și când se schimbă ora. */
+        fun daysBefore(day: Long, n: Int): Long = startOfDay(day - n * DAY + DAY / 2)
         fun startOfDay(ts: Long): Long = Calendar.getInstance().apply {
             timeInMillis = ts
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
