@@ -59,9 +59,34 @@ class VigorApp : Application() {
 
     private val autoSleep = object : Runnable {
         override fun run() {
-            io.execute { if (repo.autoDetectSleep()) main.post { bump() } }
+            io.execute { if (repo.autoDetectSleep()) main.post { bump() }; checkNight() }
             main.postDelayed(this, 15 * 60_000L)
         }
+    }
+
+    private var alertDay = 0L
+    private var alertTries = 0
+
+    /** Verificarea de dimineață a nopții (vezi NightCheck). Rezultatul merge în jurnal; dacă e o problemă, îl cheamă pe Claude. */
+    private fun checkNight(now: Long = System.currentTimeMillis()) {
+        try {
+            val day = Repository.startOfDay(now); val p = repo.prefs
+            if (p.nightChecked == day) return
+            val found = ro.vigor.app.data.NightCheck.of(repo.daySummary(day), now) ?: return
+            fun log(s: String) = main.post { hr.log("verificarea nopții: $s") }
+            val what = if (found.isEmpty()) "totul în regulă" else found.joinToString { it.text }
+            if (found.isEmpty() || !ClaudeAlert.valid(p.alertUrl, p.alertKey)) { p.nightChecked = day; log(what); return }
+            // fără internet mai încearcă la următoarele verificări, de cel mult 4 ori pe zi
+            if (alertDay != day) { alertDay = day; alertTries = 0 }
+            if (++alertTries >= 4) p.nightChecked = day
+            val url = p.alertUrl; val key = p.alertKey; val body = ClaudeAlert.body(day, found)
+            // pe firul lui, ca o rețea lentă să nu țină în loc calculele
+            Thread {
+                val r = try { ClaudeAlert.send(url, key, body).let { if (it in 200..299) { p.nightChecked = day; "Claude anunțat" } else "Claude nu a putut fi anunțat (cod $it)" } }
+                catch (e: Exception) { "Claude nu a putut fi anunțat (${e.javaClass.simpleName})" }
+                log("$what. $r")
+            }.start()
+        } catch (e: Exception) { main.post { hr.log("verificarea nopții: eroare $e") } }
     }
 
     // ---- trasul în jos pe prima pagină ----

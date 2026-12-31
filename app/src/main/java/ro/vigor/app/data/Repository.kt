@@ -212,12 +212,15 @@ class Repository(context: Context) {
 
     private val pastHrvCache = ConcurrentHashMap<Long, java.util.Optional<HrvReading>>()
 
+    /** O noapte cu semnal slab nu intră în media ta. */
+    private fun baseHrvOf(dayStart: Long): HrvReading? = daySummary(dayStart, withBaseline = false).let { d -> d.hrv?.takeIf { d.sleep?.weak != true || it.source != SessionType.SLEEP } }
+
     /** HRV-ul unei zile trecute (fără bază), ținut minte ca baza pe 28 de zile să nu refacă toate calculele. */
     private fun pastHrv(dayStart: Long): HrvReading? {
         val today = System.currentTimeMillis() - DAY
-        if (dayStart + DAY > today) return daySummary(dayStart, withBaseline = false).hrv
+        if (dayStart + DAY > today) return baseHrvOf(dayStart)
         pastHrvCache[dayStart]?.let { return it.orElse(null) }
-        val h = daySummary(dayStart, withBaseline = false).hrv
+        val h = baseHrvOf(dayStart)
         pastHrvCache[dayStart] = java.util.Optional.ofNullable(h)
         return h
     }
@@ -395,10 +398,10 @@ class Repository(context: Context) {
         val margin = wakeMargin()
         val found = Metrics.detectSleep(db.hrBetween(from, now), from, now, margin = margin, confirm = if (margin != null) 2 else 4) ?: return false
         if (db.sessionsOverlapping(SessionType.SLEEP, found.first - 3600_000L, found.second + 3600_000L).isNotEmpty()) return false
-        val onset = Metrics.refineOnset(db.hrBetween(found.first - 3 * 3600_000L, found.first + 3600_000L), found.first)
+        val (onset, end) = trimmed(onsetOf(found), found.second)
         if (db.sessionsOverlapping(SessionType.SLEEP, onset, found.first).isNotEmpty()) return false
-        db.addSession(SessionType.SLEEP, onset, found.second)
-        invalidateRange(onset, found.second)
+        db.addSession(SessionType.SLEEP, onset, end)
+        invalidateRange(onset, end)
         return true
     }
 
@@ -424,8 +427,8 @@ class Repository(context: Context) {
         val f = Metrics.detectSleep(db.hrBetween(from, now), from, now, margin = wakeMargin(), confirm = 0, after = lastEnd ?: 0L)
             ?.takeIf { nightPulse(it) }
         if (f != null && (lastEnd == null || f.first - lastEnd >= NEW_NIGHT)) {
-            val onset = maxOf(onsetOf(f), lastEnd ?: 0L)
-            var s = Session(db.addSession(SessionType.SLEEP, onset, f.second), SessionType.SLEEP, onset, f.second)
+            val (onset, end) = trimmed(maxOf(onsetOf(f), lastEnd ?: 0L), f.second)
+            var s = Session(db.addSession(SessionType.SLEEP, onset, end), SessionType.SLEEP, onset, end)
             // fereastra de 20 de ore poate tăia începutul nopții, când tragi seara
             remeasure(s, now)?.let { (a, b) -> db.setSession(s.id, a, b); s = s.copy(start = a, end = b) }
             invalidateRange(s.start - DAY, now)
@@ -467,6 +470,8 @@ class Repository(context: Context) {
     private fun differs(s: Session, n: Pair<Long, Long>) =
         kotlin.math.abs(n.first - s.start) > 5 * 60_000L || kotlin.math.abs(n.second - (s.end ?: 0L)) > 5 * 60_000L
 
+    private fun trimmed(start: Long, end: Long) = Metrics.trimRestless(db.envBetween(start, end), start, end)
+
     private fun onsetOf(f: Pair<Long, Long>) = Metrics.refineOnset(db.hrBetween(f.first - 3 * 3600_000L, f.first + 3600_000L), f.first)
 
     /**
@@ -483,9 +488,9 @@ class Repository(context: Context) {
             if (found.second <= end || to == now) break
             end = found.second
         }
-        val onset = onsetOf(found)
-        if (db.sessionsOverlapping(SessionType.SLEEP, onset, found.second).any { it.id != s.id }) return null
-        return onset to found.second
+        val r = trimmed(onsetOf(found), found.second)
+        if (db.sessionsOverlapping(SessionType.SLEEP, r.first, r.second).any { it.id != s.id }) return null
+        return r
     }
 
     /** Orele nopții au fost puse de om (și înainte de 3.39, când se ținea minte doar ultima alegere). */
@@ -510,7 +515,7 @@ class Repository(context: Context) {
     }
 
     /** Ora probabilă a adormirii pentru o noapte deja salvată (poziția inițială a mânerului din stânga). */
-    fun suggestOnset(start: Long): Long = Metrics.refineOnset(db.hrBetween(start - 3 * 3600_000L, start + 3600_000L), start)
+    fun suggestOnset(start: Long): Long = trimmed(Metrics.refineOnset(db.hrBetween(start - 3 * 3600_000L, start + 3600_000L), start), start + 4 * 3600_000L).first
 
     /** Salvează ora adormirii și a trezirii alese pe grafic. Ora trezirii se învață ca la „M-am trezit”. */
     fun setSleepTimes(id: Long, start: Long, end: Long) {

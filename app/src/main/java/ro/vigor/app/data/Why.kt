@@ -11,6 +11,8 @@ object Why {
     class Out(val lines: List<Line>, val maybe: Boolean = false)
 
     private const val MAX = 3
+    /** Rândul pentru o noapte în care brățara a pierdut multe bătăi. */
+    fun weak(d: DaySummary) = if (d.hrv == null) "Brățara a pierdut prea multe bătăi noaptea." else "Semnal slab noaptea, cifra e orientativă."
     /** Sub o abatere mai mică de atât (minute) ora de culcare e cea obișnuită. */
     private const val BED_SHIFT = 45
 
@@ -57,6 +59,8 @@ object Why {
                 Line("Peste ${Metrics.STRAIN_MIN_BPM} bpm începe să se adune efortul.")))
             else -> Out(energy(t))
         }
+        if ((key == "hrv" || key == "recovery") && d.sleep?.weak == true)
+            return Out((listOf(Line(weak(d), false)) + out.lines).take(MAX), out.maybe)
         return Out(out.lines.take(MAX), out.maybe)
     }
 

@@ -95,6 +95,17 @@ class Prefs(context: Context) {
     var relayKey: String
         get() = sp.getString("relayKey", "") ?: ""
         set(v) = sp.edit().putString("relayKey", v).apply()
+    /** adresa și cheia sarcinii din claude.ai pe care o pornește verificarea de dimineață; goale = oprit (vezi ClaudeAlert) */
+    var alertUrl: String
+        get() = sp.getString("alertUrl", "") ?: ""
+        set(v) = sp.edit().putString("alertUrl", v).apply()
+    var alertKey: String
+        get() = sp.getString("alertKey", "") ?: ""
+        set(v) = sp.edit().putString("alertKey", v).apply()
+    /** ziua (începutul ei) pentru care verificarea nopții e gata */
+    var nightChecked: Long
+        get() = sp.getLong("nightChecked", 0L)
+        set(v) = sp.edit().putLong("nightChecked", v).apply()
     /** codul de 6 cifre cerut de aplicația Vigor de pe calculator */
     var pcCode: String
         get() = sp.getString("pcCode", "") ?: ""

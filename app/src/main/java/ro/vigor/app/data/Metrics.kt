@@ -22,7 +22,11 @@ data class SleepResult(
     val hrPerMinute: List<Int>,
     /** RMSSD pe fiecare interval de 5 minute */
     val hrvPerEpoch: List<Double>,
+    /** din câte intervale de somn a ieșit HRV-ul și câte intervale de somn au fost; null = noapte importată */
+    val hrvGood: Int? = null, val hrvOf: Int = 0,
 ) : java.io.Serializable {
+    /** Brățara a pierdut prea multe bătăi: sub o oră de semnal bun, sau sub 40% din somn. HRV-ul nopții e doar orientativ. */
+    val weak get() = hrvGood != null && (hrvGood < Metrics.HRV_MIN_WINDOWS || hrvGood < hrvOf * 0.4)
     fun stageMin(s: Stage) = hypnogram.count { it == s } * 5
     val asleepMin get() = durationMin - stageMin(Stage.AWAKE)
     val efficiency get() = if (durationMin > 0) asleepMin * 100 / durationMin else 0
@@ -59,6 +63,13 @@ data class RecoveryPart(val name: String, val detail: String, val score: Int, va
 data class Baseline(val lnHrv: Double, val lnHrvSd: Double, val rhr: Double, val rhrSd: Double, val nights: Int)
 
 object Metrics {
+    /** Cât din interval trebuie acoperit de bătăi curate ca RMSSD-ul lui să conteze. */
+    const val HRV_COVER = 0.8
+    /** Intervale de 5 minute cu semnal bun (o oră) fără de care HRV-ul nopții nu e sigur. */
+    const val HRV_MIN_WINDOWS = 12
+    /** Minute cu mișcare, din 30, de la care nu mai e somn. */
+    const val RESTLESS = 10
+
     const val STRAIN_MIN_BPM = 110
 
     /** Elimină artefactele: valori în afara 300–2000 ms și salturi >20% față de valoarea anterioară acceptată. */
@@ -134,13 +145,22 @@ object Metrics {
         val byEpochRr = Array(epochs) { ArrayList<Int>() }
         for (s in hr) { val i = ((s.ts - session.start) / epochMs).toInt(); if (i in 0 until epochs) byEpochHr[i].add(s.bpm) }
         for (s in rr) { val i = ((s.ts - session.start) / epochMs).toInt(); if (i in 0 until epochs) byEpochRr[i].add(s.ms) }
+        // cât din fiecare interval e acoperit de bătăi prinse curat, față de cât a fost puls (în bucăți de 15 s)
+        val seen = Array(epochs) { BooleanArray(20) }
+        for (s in hr) { val d = s.ts - session.start; val i = (d / epochMs).toInt(); if (d >= 0 && i in 0 until epochs) seen[i][(d % epochMs / 15_000).toInt()] = true }
+        val cover = DoubleArray(epochs)
         for (i in 0 until epochs) {
             val h = byEpochHr[i]
             if (h.size >= 5) {
                 val m = h.average(); epochHr[i] = m
                 epochHrSd[i] = sqrt(h.sumOf { (it - m) * (it - m) } / h.size)
             }
-            epochHrv[i] = rmssd(cleanRr(byEpochRr[i]))
+            val clean = cleanRr(byEpochRr[i])
+            val sec = seen[i].count { it } * 15
+            cover[i] = if (sec < 120) 0.0 else clean.sumOf { it } / 1000.0 / sec
+            // Când lipsesc multe bătăi, cele rămase nu mai sunt una după alta și RMSSD-ul iese de câteva ori mai mare
+            // (31.12: 70–300 ms în loc de ~28, HRV-ul nopții 67). Intervalul nu intră nici în HRV, nici în etape.
+            epochHrv[i] = if (cover[i] >= HRV_COVER) rmssd(clean) else 0.0
         }
 
         // pauzele de veghe spuse de om nu intră în nimic din ce descrie somnul: nici în puls, nici în HRV, nici în mediile după care se aleg etapele
@@ -161,7 +181,10 @@ object Metrics {
         val staged = stageEpochs(part(epochHr), part(epochHrSd), part(epochHrv), IntArray(sleepIdx.size) { moved[sleepIdx[it]] })
         val hypnogram = MutableList(epochs) { Stage.AWAKE }.also { h -> sleepIdx.forEachIndexed { k, i -> h[i] = staged[k] } }
         val sleepEpochHrv = epochHrv.indices.filter { hypnogram[it] != Stage.AWAKE && epochHrv[it] > 0 }.map { epochHrv[it] }
-        val nightRmssd = if (sleepEpochHrv.isNotEmpty()) sleepEpochHrv.average() else rmssd(cleanAll)
+        val asleepIdx = epochHrv.indices.filter { hypnogram[it] != Stage.AWAKE }
+        // prea puține intervale bune: calculul strict, care știe să sară peste bătăile lipsă, din tot ce e cât de cât acoperit
+        val nightRmssd = if (sleepEpochHrv.size >= HRV_MIN_WINDOWS) sleepEpochHrv.average()
+        else asleepIdx.filter { cover[it] >= 0.4 }.mapNotNull { rmssdStrict(byEpochRr[it]) }.sorted().let { if (it.size < 3) 0.0 else it[it.size / 2] }
 
         val asleep = durationMin - hypnogram.count { it == Stage.AWAKE } * 5
         val performance = if (needMin > 0) (asleep * 100 / needMin).coerceIn(0, 100) else 0
@@ -178,6 +201,7 @@ object Metrics {
             hypnogram = hypnogram,
             hrPerMinute = hrPerMinute,
             hrvPerEpoch = epochHrv.toList(),
+            hrvGood = sleepEpochHrv.size, hrvOf = asleepIdx.size,
         )
     }
 
@@ -483,6 +507,33 @@ object Metrics {
             else if (++bad > 1) break     // un singur interval mai agitat e tolerat (te întorci în pat)
         }
         return onset
+    }
+
+    /**
+     * Taie de la capetele nopții timpul în care mâna se mișca des: pulsul liniștit seara, pe canapea, trece altfel drept somn
+     * (31.12: „adormit” 22:13, de fapt 01:10). Cât timp în jumătatea de oră de la margine mâna s-a mișcat în cel puțin
+     * [RESTLESS] minute, marginea se mută; apoi se așază pe primul minut după care e liniște. Fără date de mișcare nu schimbă nimic.
+     */
+    fun trimRestless(env: List<EnvMin>, start: Long, end: Long): Pair<Long, Long> {
+        val m = 60_000L; val a = start / m; val n = (end / m - a).toInt()
+        if (n < 180) return start to end
+        val mv = BooleanArray(n); val has = BooleanArray(n)
+        for (e in env) { val i = (e.minute / m - a).toInt(); if (i in 0 until n) { has[i] = true; mv[i] = e.move > Repository.MOVE_SLEEP } }
+        if (has.count { it } < n * 0.6) return start to end
+        /** Câte minute se taie de la un capăt; [at] numără de la capătul acela spre mijloc. */
+        fun cut(at: (Int) -> Boolean): Int {
+            fun moves(from: Int, len: Int) = (from until minOf(from + len, n)).count { at(it) }
+            var t = 0
+            while (t + 30 <= n && moves(t, 30) >= RESTLESS) t += 5
+            if (t == 0) return 0
+            while (t < n - 10 && moves(t, 10) > 1) t++
+            while (t < n && at(t)) t++
+            return t
+        }
+        val x = cut { mv[it] }; val y = cut { mv[n - 1 - it] }
+        // rămâne prea puțin: mai bine noaptea întreagă decât una greșită altfel
+        if (n - x - y < 180) return start to end
+        return (if (x == 0) start else (a + x) * m) to (if (y == 0) end else (a + n - y) * m)
     }
 
     /**

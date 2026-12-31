@@ -79,7 +79,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
     private fun renderHints(t: Today) {
         val d = t.day; val rhr = d.hrv?.restingHr?.takeIf { it > 0 }
         val asks = listOf(
-            "recovery" to d.recovery?.let { "De ce ai recuperare $it%?" }, "hrv" to d.hrv?.rmssd?.let { "De ce ai HRV ${it.roundToInt()} ms?" },
+            "recovery" to d.recovery?.let { "De ce ai recuperare $it%?" }, "hrv" to (d.hrv?.rmssd?.let { "De ce ai HRV ${it.roundToInt()} ms?" } ?: if (d.sleep?.weak == true) "De ce lipsește HRV-ul?" else null),
             "sleep" to t.sleepScore?.let { "De ce ai scor de somn $it%?" }, "stress" to t.energyNow?.let { "De ce ai energie $it%?" },
             "rhr" to rhr?.let { "De ce ai puls în repaus $it?" }, "effort" to "De ce ai efort ${effortText(d.strain)}?",
             "load" to t.loadAcute?.let { "De ce ai cardio %.1f?".format(effort13(it)) }, "age" to t.bodyAge?.let { "De ce ai vârsta corpului %.0f?".format(it.age) },
@@ -222,6 +222,7 @@ class TodayScreen(ctx: Context, private val openSettings: () -> Unit) : Screen(c
 
     private fun brief(key: String, t: Today): Brief {
         val d = t.day; val s = d.sleep; val hrv = d.hrv
+        if (s?.weak == true && (key == "hrv" || key == "recovery")) return Brief(ro.vigor.app.data.Why.weak(d), false)
         return when (key) {
             "sleep" -> if (s == null) Brief("Niciun somn înregistrat.") else {
                 val miss = s.needMin - s.asleepMin

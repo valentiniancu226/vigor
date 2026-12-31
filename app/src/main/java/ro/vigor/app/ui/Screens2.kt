@@ -482,6 +482,8 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             cm?.setPrimaryClip(android.content.ClipData.newPlainText("Vigor", app.hr.diag.value.joinToString("\n")))
             Toast.makeText(ctx, "Copiat", Toast.LENGTH_SHORT).show()
         }, top = 10)
+        val on = ro.vigor.app.ClaudeAlert.valid(app.repo.prefs.alertUrl, app.repo.prefs.alertKey)
+        advanced.add(ctx.button("Anunță-l pe Claude: " + if (on) "pornit" else "oprit", N.violet, filled = false) { alertDialog() }, top = 10)
         advanced.add(ctx.button("Încarcă date demo (14 zile)", N.cyan, filled = false) {
             AlertDialog.Builder(ctx).setTitle("Încarci date demo?")
                 .setMessage("Datele demo ÎNLOCUIESC datele tale reale (se șterg). Folosește doar ca să vezi cum arată aplicația.")
@@ -495,6 +497,24 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
                 .setPositiveButton("Șterge") { _, _ -> app.bg({ app.repo.clearAll(); true }) { app.bump() } }
                 .setNegativeButton("Renunță", null).show()
         }, top = 10)
+    }
+
+    /** Adresa și cheia sarcinii din claude.ai; goale = oprit. Cheia salvată nu se mai arată. */
+    private fun alertDialog() {
+        val p = app.repo.prefs
+        fun field(h: String, v: String) = android.widget.EditText(ctx).apply { hint = h; setText(v); setSingleLine() }
+        val url = field("Adresa sarcinii", p.alertUrl); val key = field(if (p.alertKey.isEmpty()) "Cheia" else "Cheia e salvată", "")
+        val form = ctx.vbox { setPadding(dp(22), dp(8), dp(22), 0); add(url, android.widget.LinearLayout.LayoutParams.MATCH_PARENT); add(key, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, top = 8) }
+        AlertDialog.Builder(ctx).setTitle("Anunță-l pe Claude")
+            .setMessage("Când noaptea are date slabe, Vigor îi trimite lui Claude ziua și felul problemei. Nicio cifră de sănătate.")
+            .setView(form)
+            .setPositiveButton("Salvează") { _, _ ->
+                val u = url.text.toString().trim(); val k = key.text.toString().trim().ifEmpty { p.alertKey }
+                if (ro.vigor.app.ClaudeAlert.valid(u, k)) { p.alertUrl = u; p.alertKey = k } else Toast.makeText(ctx, "Adresa sau cheia nu e bună", Toast.LENGTH_LONG).show()
+                renderAdvanced()
+            }
+            .setNeutralButton("Oprește") { _, _ -> p.alertUrl = ""; p.alertKey = ""; renderAdvanced() }
+            .setNegativeButton("Renunță", null).show()
     }
 
     private val errBox = ctx.label("", 11f, C.red)
