@@ -1,6 +1,6 @@
 {
-  "versionCode": 67,
-  "versionName": "3.40",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.40.apk",
-  "notes": "Când tragi prima pagină în jos rămâne doar animația. Somnul apare numai la locul lui, fără mesajul Android de jos."
+  "versionCode": 68,
+  "versionName": "3.41",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.41.apk",
+  "notes": "HRV-ul se calculează doar din semnal bun. Ora adormirii ține cont și de mișcarea mâinii. Vigor verifică singur noaptea și îți spune când semnalul a fost slab."
 }
