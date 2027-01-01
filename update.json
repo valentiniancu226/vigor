@@ -1,6 +1,6 @@
 {
-  "versionCode": 68,
-  "versionName": "3.41",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.41.apk",
-  "notes": "HRV-ul se calculează doar din semnal bun. Ora adormirii ține cont și de mișcarea mâinii. Vigor verifică singur noaptea și îți spune când semnalul a fost slab."
+  "versionCode": 69,
+  "versionName": "3.42",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.42.apk",
+  "notes": "Trasul în jos calculează noaptea și când ai dormit puțin și seara, înainte de ea."
 }

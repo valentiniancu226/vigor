@@ -700,8 +700,11 @@ class Repository(context: Context) {
         private const val CALC = "calcule.bin"
         private const val TODAY = "azi.bin"
         private const val KEEP_DAYS = 70
-        /** De la atâta pauză după ultimul somn, următorul e altă noapte. */
-        private const val NEW_NIGHT = 3 * 3600_000L
+        /**
+         * De la atâta pauză, somnul următor se salvează separat. Până aici [Metrics.detectSleep] leagă singur bucățile. Cu 3 ore (până la 3.41)
+         * un pui de somn de seară, 19:25-23:00, ținea pe loc noaptea începută la două ore după el (1 ianuarie).
+         */
+        private const val NEW_NIGHT = 30 * 60_000L
         /** Praguri provizorii de mișcare (variația gravitației, g pe secundă) */
         const val MOVE_SLEEP = 0.05
         const val MOVE_ACTIVE = 0.08
