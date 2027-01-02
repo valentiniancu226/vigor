@@ -68,6 +68,11 @@ class Prefs(context: Context) {
         get() = sp.getLong("lastSync", 0L)
         set(v) = sp.edit().putLong("lastSync", v).apply()
 
+    /** brățara vibrează la notificările telefonului (vezi StrapNotify) */
+    var notifyBuzz: Boolean
+        get() = sp.getBoolean("notifyBuzz", false)
+        set(v) = sp.edit().putBoolean("notifyBuzz", v).apply()
+
     // ---- alarmă blândă ----
     var alarmOn: Boolean
         get() = sp.getBoolean("alarmOn", false)

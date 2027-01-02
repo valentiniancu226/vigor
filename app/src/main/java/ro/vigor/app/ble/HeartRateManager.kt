@@ -441,10 +441,10 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     val familyName = Obs<String?>(null)
     /** Jurnal scurt pentru diagnostic (servicii găsite, comenzi trimise, primul puls). */
     private val diagFile = java.io.File(ctx.filesDir, "diag.log")
-    val diag = Obs<List<String>>(try { diagFile.readLines().takeLast(200) } catch (_: Exception) { emptyList() })
+    val diag = Obs<List<String>>(try { diagFile.readLines().takeLast(500) } catch (_: Exception) { emptyList() })
     fun log(msg: String) {
         val t = java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        val lines = (diag.value + "$t $msg").takeLast(200)
+        val lines = (diag.value + "$t $msg").takeLast(500)
         diag.value = lines
         try { diagFile.writeText(lines.joinToString("\n")) } catch (_: Exception) {}
     }
@@ -459,13 +459,17 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     // ---------- vibrație și alarmă pe brățară (WHOOP 4) ----------
     val canBuzz: Boolean get() = family == Family.WHOOP4 && state.value == ConnState.CONNECTED
 
+    /** Momentul ultimei vibrații cerute și neconfirmate încă de brățară (0 = niciuna). */
+    @Volatile private var buzzSent = 0L
+
     /** Vibrație scurtă, presetul cel mai blând documentat (2, de 3 ori). */
-    fun buzz() {
+    fun buzz(why: String = "") {
         if (!canBuzz) return
         main.post {
-            whoopCmd(79, byteArrayOf(2, 3, 0, 0, 0))
+            whoopCmd(WhoopProtocol.CMD_HAPTICS, byteArrayOf(2, 3, 0, 0, 0))
             whoopCmd(68, byteArrayOf(1))
-            log("vibrație trimisă")
+            buzzSent = System.currentTimeMillis()
+            log(if (why.isEmpty()) "vibrație trimisă" else "$why: vibrație trimisă")
         }
     }
 
@@ -708,6 +712,10 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                         handleSample(System.currentTimeMillis(), p.bpm, p.rrMs)
                 }
                 is WhoopProtocol.Parsed.Battery -> live.value = live.value.copy(battery = p.percent)
+                is WhoopProtocol.Parsed.Buzzed -> main.post {
+                    if (System.currentTimeMillis() - buzzSent < 15_000) log("brățara confirmă: a vibrat")
+                    buzzSent = 0
+                }
                 is WhoopProtocol.Parsed.History -> onHistory(p)
                 is WhoopProtocol.Parsed.Meta -> onMeta(p)
                 null -> {}

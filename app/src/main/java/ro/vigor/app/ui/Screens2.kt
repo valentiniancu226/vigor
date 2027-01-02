@@ -139,6 +139,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     private val strap = ctx.vbox()
     private val profile = ctx.vbox()
     private val night = ctx.vbox()
+    private val bell = ctx.vbox()
     private val updBox = ctx.vbox()
     private val advanced = ctx.vbox()
     private val impBox = ctx.vbox()
@@ -214,6 +215,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             background = ctx.glass()
             setPadding(dp(16), dp(4), dp(14), dp(4))
             addView(block(strap)); addView(divider())
+            addView(block(bell)); addView(divider())
             addView(profile)
             addView(block(night)); addView(divider())
             addView(block(pcBox)); addView(divider())
@@ -233,7 +235,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         watch(ro.vigor.app.Updater.available.observe { renderUpdate() })
         watch(ro.vigor.app.Updater.status.observe { renderUpdate() })
         watch(ro.vigor.app.PcSync.lastClient.observe { renderPc() })
-        renderProfile(); renderNight(); renderImport(); renderPc(); renderAdvanced()
+        renderBell(); renderProfile(); renderNight(); renderImport(); renderPc(); renderAdvanced()
     }
 
     // ---------------------------------------------------------------- brățara
@@ -336,6 +338,32 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
         gravity = Gravity.CENTER
         layoutParams = android.widget.LinearLayout.LayoutParams(dp(38), dp(40))
         setOnClickListener { f() }
+    }
+
+    // ---------------------------------------------------------------- notificări pe brățară
+    private fun renderBell() {
+        bell.removeAllViews()
+        val S = ro.vigor.app.StrapNotify
+        val p = app.repo.prefs
+        val on = p.notifyBuzz; val ok = S.allowed(ctx)
+        bell.addView(section(G.BELL, "Vibrează la notificări", when {
+            !on -> "brățara îți bâzâie la mână"
+            !ok -> "mai trebuie accesul la notificări"
+            else -> "pornit, în afară de cele mute"
+        }, Toggle(ctx, on && ok, "Vibrează la notificări") {
+            if (on && ok) { p.notifyBuzz = false; app.hr.log("vibrația la notificări: oprită") }
+            else {
+                p.notifyBuzz = true; app.hr.log("vibrația la notificări: pornită" + if (ok) "" else ", fără acces încă")
+                if (ok) tryBuzz() else S.openAccess(ctx)
+            }
+            renderBell()
+        }))
+        if (on && !ok) bell.add(ctx.label("Dacă Android nu te lasă: Setări > Aplicații > Vigor > ⋮ sus > „Permite setările restricționate”, apoi încearcă din nou.", 12f, C.sub), top = 8)
+        else if (on) bell.add(ctx.button("Probează vibrația", N.cyan, filled = false) { tryBuzz() }, top = 10)
+    }
+
+    private fun tryBuzz() {
+        if (app.hr.canBuzz) app.hr.buzz("probă") else Toast.makeText(ctx, "Brățara nu e conectată acum", Toast.LENGTH_SHORT).show()
     }
 
     // ---------------------------------------------------------------- noaptea
@@ -529,7 +557,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
     override fun onShow() {
         errBox.text = ""; errBox.visibility = android.view.View.GONE
         if (errBox.parent == null) col.addView(errBox, 1)
-        safe("profil sus") { renderHead() }; safe("brățară") { renderStrap() }; safe("noapte") { renderNight() }; safe("actualizări") { renderUpdate() }
+        safe("profil sus") { renderHead() }; safe("brățară") { renderStrap() }; safe("notificări") { renderBell() }; safe("noapte") { renderNight() }; safe("actualizări") { renderUpdate() }
         safe("profil") { renderProfile() }; safe("import") { renderImport() }; safe("pc") { renderPc() }
         root.scrollTo(0, 0)
         root.post { root.scrollTo(0, 0) }

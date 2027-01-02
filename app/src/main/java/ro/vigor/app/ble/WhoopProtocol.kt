@@ -31,7 +31,11 @@ object WhoopProtocol {
     const val TYPE_RESPONSE = 36
     const val TYPE_REALTIME = 40
     const val TYPE_HISTORY = 47
+    const val TYPE_EVENT = 48
     const val TYPE_META = 49
+    const val CMD_HAPTICS = 79
+    /** Motorașul brățării a pornit. */
+    const val EVENT_HAPTICS_FIRED = 60
     const val META_START = 1
     const val META_END = 2
     const val META_COMPLETE = 3
@@ -112,6 +116,8 @@ object WhoopProtocol {
     sealed class Parsed {
         data class Realtime(val bpm: Int, val rrMs: List<Int>) : Parsed()
         data class Battery(val percent: Int) : Parsed()
+        /** Brățara anunță că a vibrat. */
+        object Buzzed : Parsed()
         /** Înregistrare din memoria brățării (o secundă). hr = 0 dacă formatul nu e cunoscut. */
         class History(val version: Int, val unix: Long, val hr: Int, val rr: List<Int>, val tempRaw: Int?,
             val grav: FloatArray? = null, val contact: Int? = null, val light: Int? = null,
@@ -194,6 +200,7 @@ object WhoopProtocol {
                 }
                 return Parsed.History(version, unix, 0, emptyList(), null)
             }
+            TYPE_EVENT -> if ((f[6].toInt() and 0xFF) == EVENT_HAPTICS_FIRED) return Parsed.Buzzed
             TYPE_META -> {
                 val kind = f[6].toInt() and 0xFF
                 val ack = if (kind == META_END && length >= 25) f.copyOfRange(17, 25) else null
