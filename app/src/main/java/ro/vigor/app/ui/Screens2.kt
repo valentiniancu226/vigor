@@ -359,18 +359,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             renderBell()
         }))
         if (on && !ok) bell.add(ctx.label("Dacă Android nu te lasă: Setări > Aplicații > Vigor > ⋮ sus > „Permite setările restricționate”, apoi încearcă din nou.", 12f, C.sub), top = 8)
-        else if (on) bell.add(ctx.button("Alege vibrația", N.cyan, filled = false) { pickBuzz() }, top = 10)
-    }
-
-    /** Brățara are mai multe modele gata făcute; cum se simt se află doar pe mână, așa că fiecare se aude la atingere. */
-    private fun pickBuzz() {
-        val p = app.repo.prefs; val ids = listOf(2, 0, 1, 3, 4, 5, 6, 7)
-        AlertDialog.Builder(ctx).setTitle("Apasă și simte pe mână")
-            .setSingleChoiceItems(Array(ids.size) { "Varianta ${it + 1}" }, ids.indexOf(p.buzzPattern.first)) { _, i ->
-                p.buzzPattern = ids[i] to 0
-                if (app.hr.canBuzz) app.hr.buzz("varianta ${i + 1}") else Toast.makeText(ctx, "Brățara nu e conectată acum", Toast.LENGTH_SHORT).show()
-            }
-            .setPositiveButton("Gata", null).show()
+        else if (on) bell.add(ctx.button("Probează vibrația", N.cyan, filled = false) { tryBuzz() }, top = 10)
     }
 
     private fun tryBuzz() {

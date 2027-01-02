@@ -466,29 +466,21 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     private var buzzDone = true
 
     /**
-     * Vibrație scurtă, cu modelul ales în Setări: [modelul din brățară, repetări după prima].
-     * Modelul 2 cu o repetare = 4 bâzâituri în ~2 s (simțit de Valentin, 3.44). Oprirea (122) cerută la 600 ms n-a scurtat-o.
+     * Vibrație scurtă: modelul 0 din brățară, fără repetări (~1 s), ales de Valentin pe mână din cele 3 care merg (0, 1, 2).
+     * Oprirea (122) cerută la 600 ms n-a scurtat modelul 2.
      * NU trimite comanda 68 (RUN_ALARM): pornește alarma brățării, care vibrează fără oprire (2.01.2027, 3.43).
      */
-    fun buzz(why: String = "", pattern: Pair<Int, Int> = repo.prefs.buzzPattern) {
+    fun buzz(why: String = "") {
         if (!canBuzz) return
         main.post {
             main.removeCallbacksAndMessages(BUZZ_TOKEN)
-            play(pattern)
-            log("${why.ifEmpty { "alarmă" }}: vibrație trimisă, model ${pattern.first}/${pattern.second}")
-            // fără repetări brățara poate să nu facă nimic: atunci cerem una și ținem minte
-            if (pattern.second == 0) later(1500) {
-                if (!buzzFired) {
-                    val p = pattern.first to 1
-                    if (repo.prefs.buzzPattern == pattern) repo.prefs.buzzPattern = p
-                    log("modelul ${pattern.first}/0 nu a pornit, încerc ${p.first}/1"); play(p)
-                }
-            }
+            play()
+            log("${why.ifEmpty { "alarmă" }}: vibrație trimisă")
             // nicio vibrație nu are voie să țină mai mult de atât
             later(5000) {
                 if (buzzFired && !buzzDone) {
                     log("vibrația nu s-a terminat singură, o opresc")
-                    whoopCmd(WhoopProtocol.CMD_STOP_HAPTICS, byteArrayOf(0)); whoopCmd(69, byteArrayOf(1)); play(2 to 1)
+                    whoopCmd(WhoopProtocol.CMD_STOP_HAPTICS, byteArrayOf(0)); whoopCmd(69, byteArrayOf(1)); play()
                 }
             }
         }
@@ -496,9 +488,9 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
 
     private fun later(ms: Long, f: () -> Unit) { main.postAtTime(f, BUZZ_TOKEN, android.os.SystemClock.uptimeMillis() + ms) }
 
-    private fun play(p: Pair<Int, Int>) {
+    private fun play() {
         buzzFired = false; buzzDone = false; buzzSent = System.currentTimeMillis()
-        if (canBuzz) whoopCmd(WhoopProtocol.CMD_HAPTICS, byteArrayOf(p.first.toByte(), p.second.toByte(), 0, 0, 0))
+        if (canBuzz) whoopCmd(WhoopProtocol.CMD_HAPTICS, byteArrayOf(0, 0, 0, 0, 0))
     }
 
     /** Oprește orice vibrație sau alarmă care merge acum pe brățară. */
