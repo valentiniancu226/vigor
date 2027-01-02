@@ -73,6 +73,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("notifyBuzz", false)
         set(v) = sp.edit().putBoolean("notifyBuzz", v).apply()
 
+    /** modelul de vibrație din brățară și de câte ori se repetă după prima */
+    var buzzPattern: Pair<Int, Int>
+        get() = (sp.getString("buzzPattern", null) ?: "2/0").split("/").let { it[0].toInt() to it[1].toInt() }
+        set(v) = sp.edit().putString("buzzPattern", "${v.first}/${v.second}").apply()
+
     // ---- alarmă blândă ----
     var alarmOn: Boolean
         get() = sp.getBoolean("alarmOn", false)

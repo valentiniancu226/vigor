@@ -43,6 +43,7 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
 
     companion object {
         private val RECONNECT_TOKEN = Any()
+        private val BUZZ_TOKEN = Any()
         val HR_SERVICE: UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
         val HR_MEASUREMENT: UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
         val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
@@ -459,31 +460,52 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     // ---------- vibrație și alarmă pe brățară (WHOOP 4) ----------
     val canBuzz: Boolean get() = family == Family.WHOOP4 && state.value == ConnState.CONNECTED
 
-    /** Momentul ultimei vibrații cerute și neconfirmate încă de brățară (0 = niciuna). */
+    /** Momentul ultimei vibrații cerute și dacă brățara a anunțat că a pornit-o / terminat-o. */
     @Volatile private var buzzSent = 0L
+    private var buzzFired = false
+    private var buzzDone = true
 
     /**
-     * Vibrație scurtă: presetul 2, o singură dată, tăiat la jumătate (cererea lui Valentin) prin oprire explicită.
+     * Vibrație scurtă, cu modelul ales în Setări: [modelul din brățară, repetări după prima].
+     * Modelul 2 cu o repetare = 4 bâzâituri în ~2 s (simțit de Valentin, 3.44). Oprirea (122) cerută la 600 ms n-a scurtat-o.
      * NU trimite comanda 68 (RUN_ALARM): pornește alarma brățării, care vibrează fără oprire (2.01.2027, 3.43).
      */
-    fun buzz(why: String = "") {
+    fun buzz(why: String = "", pattern: Pair<Int, Int> = repo.prefs.buzzPattern) {
         if (!canBuzz) return
         main.post {
-            whoopCmd(WhoopProtocol.CMD_HAPTICS, byteArrayOf(2, 1, 0, 0, 0))
-            buzzSent = System.currentTimeMillis()
-            log(if (why.isEmpty()) "vibrație trimisă" else "$why: vibrație trimisă")
-            main.removeCallbacks(buzzEnd); main.postDelayed(buzzEnd, BUZZ_MS)
+            main.removeCallbacksAndMessages(BUZZ_TOKEN)
+            play(pattern)
+            log("${why.ifEmpty { "alarmă" }}: vibrație trimisă, model ${pattern.first}/${pattern.second}")
+            // fără repetări brățara poate să nu facă nimic: atunci cerem una și ținem minte
+            if (pattern.second == 0) later(1500) {
+                if (!buzzFired) {
+                    val p = pattern.first to 1
+                    if (repo.prefs.buzzPattern == pattern) repo.prefs.buzzPattern = p
+                    log("modelul ${pattern.first}/0 nu a pornit, încerc ${p.first}/1"); play(p)
+                }
+            }
+            // nicio vibrație nu are voie să țină mai mult de atât
+            later(5000) {
+                if (buzzFired && !buzzDone) {
+                    log("vibrația nu s-a terminat singură, o opresc")
+                    whoopCmd(WhoopProtocol.CMD_STOP_HAPTICS, byteArrayOf(0)); whoopCmd(69, byteArrayOf(1)); play(2 to 1)
+                }
+            }
         }
     }
 
-    private val BUZZ_MS = 600L
-    private val buzzEnd = Runnable { if (canBuzz) whoopCmd(WhoopProtocol.CMD_STOP_HAPTICS, byteArrayOf(0)) }
+    private fun later(ms: Long, f: () -> Unit) { main.postAtTime(f, BUZZ_TOKEN, android.os.SystemClock.uptimeMillis() + ms) }
+
+    private fun play(p: Pair<Int, Int>) {
+        buzzFired = false; buzzDone = false; buzzSent = System.currentTimeMillis()
+        if (canBuzz) whoopCmd(WhoopProtocol.CMD_HAPTICS, byteArrayOf(p.first.toByte(), p.second.toByte(), 0, 0, 0))
+    }
 
     /** Oprește orice vibrație sau alarmă care merge acum pe brățară. */
     fun stopBuzz() {
         if (!canBuzz) return
         main.post {
-            main.removeCallbacks(buzzEnd)
+            main.removeCallbacksAndMessages(BUZZ_TOKEN)
             whoopCmd(WhoopProtocol.CMD_STOP_HAPTICS, byteArrayOf(0))
             whoopCmd(69, byteArrayOf(1))
             log("vibrația brățării: oprire cerută")
@@ -732,8 +754,10 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                         handleSample(System.currentTimeMillis(), p.bpm, p.rrMs)
                 }
                 is WhoopProtocol.Parsed.Battery -> live.value = live.value.copy(battery = p.percent)
-                is WhoopProtocol.Parsed.Buzzed -> if (!offloading || System.currentTimeMillis() - buzzSent < 15_000)
-                    main.post { log(if (p.on) "brățara confirmă: a vibrat" else "brățara confirmă: s-a oprit (${System.currentTimeMillis() - buzzSent} ms de la cerere)") }
+                is WhoopProtocol.Parsed.Buzzed -> if (!offloading || System.currentTimeMillis() - buzzSent < 15_000) main.post {
+                    if (p.on) buzzFired = true else buzzDone = true
+                    log(if (p.on) "brățara confirmă: a vibrat" else "brățara confirmă: s-a oprit (${System.currentTimeMillis() - buzzSent} ms de la cerere)")
+                }
                 is WhoopProtocol.Parsed.History -> onHistory(p)
                 is WhoopProtocol.Parsed.Meta -> onMeta(p)
                 null -> {}
