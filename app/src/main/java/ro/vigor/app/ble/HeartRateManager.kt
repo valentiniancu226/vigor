@@ -462,14 +462,31 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
     /** Momentul ultimei vibrații cerute și neconfirmate încă de brățară (0 = niciuna). */
     @Volatile private var buzzSent = 0L
 
-    /** Vibrație scurtă, presetul cel mai blând documentat (2, de 3 ori). */
+    /**
+     * Vibrație scurtă: presetul 2, o singură dată, tăiat la jumătate (cererea lui Valentin) prin oprire explicită.
+     * NU trimite comanda 68 (RUN_ALARM): pornește alarma brățării, care vibrează fără oprire (2.01.2027, 3.43).
+     */
     fun buzz(why: String = "") {
         if (!canBuzz) return
         main.post {
-            whoopCmd(WhoopProtocol.CMD_HAPTICS, byteArrayOf(2, 3, 0, 0, 0))
-            whoopCmd(68, byteArrayOf(1))
+            whoopCmd(WhoopProtocol.CMD_HAPTICS, byteArrayOf(2, 1, 0, 0, 0))
             buzzSent = System.currentTimeMillis()
             log(if (why.isEmpty()) "vibrație trimisă" else "$why: vibrație trimisă")
+            main.removeCallbacks(buzzEnd); main.postDelayed(buzzEnd, BUZZ_MS)
+        }
+    }
+
+    private val BUZZ_MS = 600L
+    private val buzzEnd = Runnable { if (canBuzz) whoopCmd(WhoopProtocol.CMD_STOP_HAPTICS, byteArrayOf(0)) }
+
+    /** Oprește orice vibrație sau alarmă care merge acum pe brățară. */
+    fun stopBuzz() {
+        if (!canBuzz) return
+        main.post {
+            main.removeCallbacks(buzzEnd)
+            whoopCmd(WhoopProtocol.CMD_STOP_HAPTICS, byteArrayOf(0))
+            whoopCmd(69, byteArrayOf(1))
+            log("vibrația brățării: oprire cerută")
         }
     }
 
@@ -602,7 +619,10 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
             }
         }
         enqueue { state.value = ConnState.CONNECTED; attempts = 0; fail133 = 0; main.removeCallbacks(watchdog); log("legătură gata"); false }
-        if (family == Family.WHOOP4) main.postDelayed({ startOffload() }, 4000)
+        if (family == Family.WHOOP4) {
+            main.postDelayed({ stopBuzz() }, 1500)   // o vibrație rămasă pornită nu supraviețuiește reconectării
+            main.postDelayed({ startOffload() }, 4000)
+        }
         main.removeCallbacks(keepAlive)
         main.postDelayed(keepAlive, 20_000)
     }
@@ -712,10 +732,8 @@ class HeartRateManager(private val ctx: Context, private val repo: Repository) {
                         handleSample(System.currentTimeMillis(), p.bpm, p.rrMs)
                 }
                 is WhoopProtocol.Parsed.Battery -> live.value = live.value.copy(battery = p.percent)
-                is WhoopProtocol.Parsed.Buzzed -> main.post {
-                    if (System.currentTimeMillis() - buzzSent < 15_000) log("brățara confirmă: a vibrat")
-                    buzzSent = 0
-                }
+                is WhoopProtocol.Parsed.Buzzed -> if (!offloading || System.currentTimeMillis() - buzzSent < 15_000)
+                    main.post { log(if (p.on) "brățara confirmă: a vibrat" else "brățara confirmă: s-a oprit (${System.currentTimeMillis() - buzzSent} ms de la cerere)") }
                 is WhoopProtocol.Parsed.History -> onHistory(p)
                 is WhoopProtocol.Parsed.Meta -> onMeta(p)
                 null -> {}

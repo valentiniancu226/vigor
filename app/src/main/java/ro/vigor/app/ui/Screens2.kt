@@ -351,7 +351,7 @@ class SettingsScreen(ctx: Context, private val requestPerms: () -> Unit, private
             !ok -> "mai trebuie accesul la notificări"
             else -> "pornit, în afară de cele mute"
         }, Toggle(ctx, on && ok, "Vibrează la notificări") {
-            if (on && ok) { p.notifyBuzz = false; app.hr.log("vibrația la notificări: oprită") }
+            if (on && ok) { p.notifyBuzz = false; app.hr.log("vibrația la notificări: oprită"); app.hr.stopBuzz() }
             else {
                 p.notifyBuzz = true; app.hr.log("vibrația la notificări: pornită" + if (ok) "" else ", fără acces încă")
                 if (ok) tryBuzz() else S.openAccess(ctx)

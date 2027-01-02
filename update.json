@@ -1,6 +1,6 @@
 {
-  "versionCode": 70,
-  "versionName": "3.43",
-  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.43.apk",
-  "notes": "Nou în Setări: „Vibrează la notificări”. Brățara îți bâzâie la mână când primești o notificare sau un apel."
+  "versionCode": 71,
+  "versionName": "3.44",
+  "url": "https://raw.githubusercontent.com/valentiniancu226/vigor/main/releases/Vigor-3.44.apk",
+  "notes": "Reparat: brățara nu mai vibrează fără oprire la notificări. Acum bâzâie scurt, o singură dată."
 }
